@@ -25,10 +25,8 @@ from fractions import Fraction
 from functools import partial
 
 __all__ = [
-    "MAX_BITS",
-    "are_different", "are_equal", "is_at_least", "is_at_most", "is_greater", "is_less",
-    "power_of_two_numbers", "product_of_two_numbers", "real_part_of_a_number",
-    "sum_of_two_numbers",
+    "MAX_BITS", "are_different", "are_equal", "is_at_least", "is_at_most", "is_greater", "is_less",
+    "power_of_two_numbers", "product_of_two_numbers", "real_part_of_a_number", "sum_of_two_numbers",
 ]
 
 MAX_BITS = 14_000
