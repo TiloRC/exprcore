@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 from exprcore import traversal
-from exprcore_numbers import Add, FunctionKind, Lambda, Mul, NumberKind, sin
+from exprcore_numbers import Add, FunctionKind, Lambda, Mul, NumberKind, Pow, cos, sin
 from exprcore._core import Many
 from exprcore.functions import is_lambda
-from exprcore.traversal import bottom_up, bottom_up_every_node
+from exprcore.traversal import arguments_in_order, arranged, bottom_up, bottom_up_every_node
 
 x, y, z, u, v = (NumberKind(name) for name in "xyzuv")
 a = NumberKind("a")
@@ -49,6 +49,17 @@ def calls_of(walker, e, **options):
     calls, at_node = recorder()
     assert walker(at_node, **options)(e) is not None
     return calls
+
+
+def rounds_of(e, at_node=lambda node: node):
+    rounds = []
+
+    def recording(node):
+        rounds.append((node.head, list(node.args)))
+        return at_node(node)
+
+    assert bottom_up_every_node(recording)(e) is not None
+    return rounds
 
 
 def flat_add(head):
@@ -286,23 +297,23 @@ def test_deeper_than_the_recursion_limit():
 
 
 def test_every_node_is_handled_including_one_with_the_head_of_the_node_around_it():
-    assert calls_of(bottom_up_every_node, Mul(Mul(x, y), z)) == [
+    assert rounds_of(Mul(Mul(x, y), z)) == [
         (Mul, [x, y]),
         (Mul, [x, y, z]),
     ]
 
 
 def test_an_argument_with_the_associative_head_of_its_node_is_replaced_by_its_arguments():
-    assert calls_of(bottom_up_every_node, Add(Add(x, y), Add(z, Add(u, v)))) == [
+    assert rounds_of(Add(Add(x, y), Add(z, Add(u, v)))) == [
         (Add, [x, y]),
         (Add, [u, v]),
-        (Add, [z, u, v]),
-        (Add, [x, y, z, u, v]),
+        (Add, [u, v, z]),
+        (Add, [u, v, x, y, z]),
     ]
 
 
 def test_every_node_is_handled_head_first_then_arguments_in_written_order():
-    assert calls_of(bottom_up_every_node, h(f)(sin(x), Add(y, z))) == [
+    assert rounds_of(h(f)(sin(x), Add(y, z))) == [
         (h, [f]),
         (sin, [x]),
         (Add, [y, z]),
@@ -311,7 +322,7 @@ def test_every_node_is_handled_head_first_then_arguments_in_written_order():
 
 
 def test_every_node_is_handled_again_each_time_it_is_repeated():
-    assert calls_of(bottom_up_every_node, sin(x) * sin(x)) == [
+    assert rounds_of(sin(x) * sin(x)) == [
         (sin, [x]),
         (sin, [x]),
         (Mul, [sin(x), sin(x)]),
@@ -319,32 +330,32 @@ def test_every_node_is_handled_again_each_time_it_is_repeated():
 
 
 def test_every_node_gets_what_the_handler_returned_for_its_head_and_arguments():
-    swap = bottom_up_every_node(lambda head, args: head(*reversed(args)))
-    assert swap(Add(Mul(x, y), sin(Add(z, u)))) == Add(sin(Add(u, z)), Mul(y, x))
+    without_sin = bottom_up_every_node(lambda node: node.args[0] if node.head == sin else node)
+    assert without_sin(Add(Mul(y, sin(x)), sin(Add(z, u)))) == Add(Mul(x, y), u, z)
 
 
 def test_every_node_walk_skips_a_lambda_whole():
-    assert calls_of(bottom_up_every_node, plus_one(x) + x) == [
+    assert rounds_of(plus_one(x) + x) == [
         (plus_one, [x]),
         (Add, [plus_one(x), x]),
     ]
 
 
 def test_every_node_walk_of_an_atom_returns_it_without_calling_the_handler():
-    assert calls_of(bottom_up_every_node, x) == []
+    assert rounds_of(x) == []
 
 
 def test_every_node_walk_called_from_inside_the_handler():
-    def at_node(head, args):
-        calls.append((head, args))
-        if head == Mul:
+    def at_node(node):
+        calls.append(node)
+        if node.head == Mul:
             assert walk(sin(z)) == sin(z)
-        return head(*args)
+        return node
 
     calls = []
     walk = bottom_up_every_node(at_node)
     assert walk(Add(Mul(x, y), u)) == Add(Mul(x, y), u)
-    assert calls == [(Mul, [x, y]), (sin, [z]), (Add, [Mul(x, y), u])]
+    assert calls == [Mul(x, y), sin(z), Add(Mul(x, y), u)]
 
 
 @pytest.mark.xfail(
@@ -352,7 +363,7 @@ def test_every_node_walk_called_from_inside_the_handler():
 )
 def test_every_node_walk_deeper_than_the_recursion_limit():
     depth = 3 * sys.getrecursionlimit()
-    assert len(calls_of(bottom_up_every_node, chain(depth))) == depth
+    assert len(rounds_of(chain(depth))) == depth
 
 
 DEEP = (
@@ -390,7 +401,80 @@ def test_the_walker_imports_only_is_lambda():
     ]
     names = {name for name in vars(traversal) if not name.startswith("__")}
     assert names == {
-        "bottom_up", "bottom_up_every_node", "_args_if_headed_by", "is_lambda", "_never", "annotations", "Callable", "Iterator", "Expr"
+        "arguments_in_order", "arranged", "bottom_up", "bottom_up_every_node",
+        "_args_with_those_headed_by_spliced_in", "_arranged_before_each_round", "is_lambda", "_never",
+        "annotations", "Callable", "Iterator", "Expr",
     }
     assert traversal.is_lambda is is_lambda
 
+
+
+def test_the_arguments_of_a_commutative_head_are_put_in_order_by_repr():
+    args = [y, sin(x), NumberKind(9), x, NumberKind(10), Mul(y, x), x]
+    assert arguments_in_order(Add, args) == [NumberKind(10), NumberKind(9), Mul(y, x), sin(x), x, x, y]
+    assert arguments_in_order(Add, args) == sorted(args, key=repr)
+    assert arguments_in_order(Add, []) == []
+
+
+def test_the_arguments_of_a_head_that_is_not_commutative_are_left_as_they_are():
+    assert not Pow.properties.is_commutative and not sin.properties.is_commutative
+    assert arguments_in_order(Pow, [y, x]) == [y, x]
+    assert arguments_in_order(f, [z]) == [z]
+
+
+def test_arranged_flattens_an_associative_head_at_every_depth_and_orders_a_commutative_one():
+    assert arranged(Add(z, Add(y, Add(z, Add(), x)), Mul(y, x))) == Add(Mul(y, x), x, y, z, z)
+    assert arranged(Add()) == Add()
+    assert arranged(Pow(Pow(z, y), x)) == Pow(Pow(z, y), x)
+    assert arranged(h(f)(z, y, h(f)(x))) == h(f)(z, y, h(f)(x))
+
+
+def test_the_every_node_walk_arranges_each_node_and_the_stack_walk_does_not():
+    e = Add(z, Add(y, x))
+    assert bottom_up_every_node(lambda node: node)(e) == Add(x, y, z)
+    assert rounds_of(e) == [(Add, [x, y]), (Add, [x, y, z])]
+    assert bottom_up(lambda head, args: head(*args))(e) == e
+    assert calls_of(bottom_up, e) == [(Add, [y, x]), (Add, [z, Add(y, x)])]
+
+
+def test_a_node_is_arranged_again_after_each_round_until_a_round_changes_nothing():
+    def u_is_a_sum(node):
+        args = [Add(z, x) if arg == u else arg for arg in node.args]
+        return node.head(*args)
+
+    assert rounds_of(Add(y, u), u_is_a_sum) == [(Add, [u, y]), (Add, [x, y, z])]
+    assert bottom_up_every_node(u_is_a_sum)(Add(y, u)) == Add(x, y, z)
+
+
+def test_a_round_that_changes_nothing_is_the_only_round():
+    assert rounds_of(Add(y, sin(x))) == [(sin, [x]), (Add, [sin(x), y])]
+
+
+def test_a_round_that_returns_an_atom_or_a_lambda_ends_the_node():
+    assert rounds_of(sin(z), lambda node: x) == [(sin, [z])]
+    assert bottom_up_every_node(lambda node: x)(sin(z)) is x
+    assert rounds_of(sin(z), lambda node: square) == [(sin, [z])]
+    assert bottom_up_every_node(lambda node: square)(sin(z)) is square
+
+
+def test_a_round_that_returns_another_head_ends_the_node_with_what_it_returned():
+    def sin_is_a_sum(node):
+        return Add(y, Add(x, node.args[0])) if node.head == sin else node
+
+    assert rounds_of(sin(z), sin_is_a_sum) == [(sin, [z])]
+    assert bottom_up_every_node(sin_is_a_sum)(sin(z)) == Add(y, Add(x, z))
+    assert rounds_of(cos(sin(z)), sin_is_a_sum) == [(sin, [z]), (cos, [Add(y, Add(x, z))])]
+    assert rounds_of(Add(u, sin(z)), sin_is_a_sum) == [(sin, [z]), (Add, [u, x, y, z])]
+
+
+def test_rounds_that_come_back_to_a_node_they_left_raise():
+    def swap(node):
+        return {sin(x): sin(y), sin(y): sin(x)}.get(node, node)
+
+    assert bottom_up_every_node(swap)(sin(z)) == sin(z)
+    with pytest.raises(RuntimeError, match="the rounds for sin never stop changing \\[x\\]"):
+        bottom_up_every_node(swap)(sin(x))
+    with pytest.raises(RuntimeError, match="never stop changing"):
+        bottom_up_every_node(lambda node: node.head(*reversed(node.args)))(Add(y, x))
+    with pytest.raises(RuntimeError, match="never stop changing"):
+        bottom_up_every_node(lambda node: node.head(*reversed(node.args)))(Pow(y, x))

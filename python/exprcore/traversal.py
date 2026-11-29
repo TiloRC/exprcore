@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterator
 from ._core import Expr
 from .functions import is_lambda
 
-__all__ = ["bottom_up", "bottom_up_every_node"]
+__all__ = ["arguments_in_order", "arranged", "bottom_up", "bottom_up_every_node"]
 
 
 def _never(head: Expr) -> bool:
@@ -86,62 +86,131 @@ def bottom_up(
     return walk
 
 
-def _args_if_headed_by(head: Expr, e: Expr) -> list[Expr]:
+def _args_with_those_headed_by_spliced_in(head: Expr, args: tuple[Expr, ...]) -> Iterator[Expr]:
     """
     >>> from exprcore_numbers import Add, Mul, NumberKind
-    >>> x, y = NumberKind("x"), NumberKind("y")
-    >>> _args_if_headed_by(Add, Add(x, y)), _args_if_headed_by(Add, Mul(x, y)), _args_if_headed_by(Add, x)
-    ([x, y], [Mul(x, y)], [x])
+    >>> x, y, z = NumberKind("x"), NumberKind("y"), NumberKind("z")
+    >>> list(_args_with_those_headed_by_spliced_in(Add, (Add(y, Add(z, x)), Mul(x, y), Add(), x)))
+    [y, z, x, Mul(x, y), x]
     """
-    return [e] if e.is_atom or e.head != head else list(e.args)
+    for arg in args:
+        if not arg.is_atom and arg.head == head:
+            yield from _args_with_those_headed_by_spliced_in(head, arg.args)
+        else:
+            yield arg
 
 
-def bottom_up_every_node(at_node: Callable[[Expr, list[Expr]], Expr]) -> Callable[[Expr], Expr]:
-    """Return a function walk(e) that calls at_node wherever a constructor would run.
+def arguments_in_order(head: Expr, args: list[Expr]) -> list[Expr]:
+    """
+    >>> from exprcore_numbers import Add, NumberKind, Pow, sin
+    >>> x, y = NumberKind("x"), NumberKind("y")
+    >>> Add.properties.is_commutative, Pow.properties.is_commutative
+    (True, False)
+    >>> arguments_in_order(Add, [y, sin(x), x, NumberKind(9), NumberKind(10), x])
+    [10, 9, sin(x), x, x, y]
+    >>> arguments_in_order(Pow, [y, x])
+    [y, x]
+    """
+    return sorted(args, key=repr) if head.properties.is_commutative else args
+
+
+def arranged(e: Expr) -> Expr:
+    """Flatten and order the arguments of e, as far as e.head.properties allows.
+
+    >>> from exprcore_numbers import Add, Many, NumberKind, Pow, declare_function
+    >>> from exprcore.logic import true
+    >>> from exprcore.properties import declare_properties
+    >>> x, y, z = NumberKind("x"), NumberKind("y"), NumberKind("z")
+    >>> arranged(Add(z, Add(y, Add(z, x)), Pow(y, x)))
+    Add(Pow(y, x), x, y, z, z)
+    >>> Chain = declare_function("Chain", Many(NumberKind), returns=NumberKind, domain=true)
+    >>> declare_properties(Chain, is_associative=True)
+    >>> arranged(Chain(z, Chain(y, x), Add(y, x))), arranged(Pow(Pow(z, y), x))
+    (Chain(z, y, x, Add(y, x)), Pow(Pow(z, y), x))
+    """
+    head, args = e.head, e.args
+    if head.properties.is_associative:
+        args = _args_with_those_headed_by_spliced_in(head, args)
+    return head(*arguments_in_order(head, list(args)))
+
+
+def _arranged_before_each_round(at_node: Callable[[Expr], Expr], e: Expr) -> Expr:
+    """
+    >>> from exprcore_numbers import Add, NumberKind, sin
+    >>> x, y, z = NumberKind("x"), NumberKind("y"), NumberKind("z")
+    >>> def without_z(node):
+    ...     print(node)
+    ...     return node.head(*(Add(y, x) if arg == z else arg for arg in node.args))
+    >>> _arranged_before_each_round(without_z, Add(z, sin(z)))
+    Add(sin(z), z)
+    Add(sin(z), x, y)
+    Add(sin(z), x, y)
+
+    An atom, or another head applied to arguments, is returned as at_node gave it.
+
+    >>> _arranged_before_each_round(lambda node: node.args[0], sin(sin(Add(y, x))))
+    Add(y, x)
+    >>> _arranged_before_each_round(lambda node: sin(z) if node == sin(x) else sin(x), sin(x))
+    Traceback (most recent call last):
+        ...
+    RuntimeError: the rounds for sin never stop changing [x]
+    """
+    seen_before = set()
+    while True:
+        e = arranged(e)
+        if e in seen_before:
+            raise RuntimeError(f"the rounds for {e.head!r} never stop changing {list(e.args)!r}")
+        seen_before.add(e)
+        after_a_round = at_node(e)
+        if after_a_round.is_atom or after_a_round.head != e.head or after_a_round == e:
+            return after_a_round
+        e = after_a_round
+
+
+def bottom_up_every_node(at_node: Callable[[Expr], Expr]) -> Callable[[Expr], Expr]:
+    """Return a function walk(e) that calls at_node on each node until at_node returns it as it is.
 
     Args:
-        at_node: Called as at_node(head, args) for e and for everything inside it that
-            has a head, innermost first, skipping lambdas whole. head and args are what
-            walk returned for e.head and each of e.args, except that where
-            head.properties.is_associative an argument with that same head is replaced by
-            its own arguments.
+        at_node: Called as at_node(node) for e and for everything inside it that has a
+            head, innermost first, skipping lambdas whole. node is arranged(node), first
+            of what walk returned for e.head applied to what it returned for each of
+            e.args, and then of what at_node returned the time before.
 
     Returns:
-        walk, where walk(e) is what at_node returned for e, or e itself if at_node
-        was not called for e.
+        walk, where walk(e) is the first thing at_node returned for e that is the node
+        it was given, an atom, or another head applied to arguments, or e itself if
+        at_node was not called for e.
 
     >>> from exprcore_numbers import Add, Mul, NumberKind, sin
     >>> x, y, z = NumberKind("x"), NumberKind("y"), NumberKind("z")
-    >>> def show(head, args):
-    ...     print(head, args)
-    ...     return head(*args)
-    >>> bottom_up_every_node(show)((x + y) + z)
-    Add [x, y]
-    Add [x, y, z]
+    >>> def show(node):
+    ...     print(node)
+    ...     return node
+    >>> bottom_up_every_node(show)((z + x) + y)
+    Add(x, z)
     Add(x, y, z)
-    >>> bottom_up(show, flat=lambda head: head == Add)((x + y) + z)
-    Add [x, y, z]
-    Add(x, y, z)
-
-    An Add that appears once at_node has handled the Mul around it is merged too.
-
-    >>> def unwrap(head, args):
-    ...     return args[1] if head == Mul and args[0] == NumberKind(1) else head(*args)
-    >>> bottom_up_every_node(unwrap)(x + Mul(1, y + z))
     Add(x, y, z)
     >>> bottom_up_every_node(show)(sin(x) * sin(x))
-    sin [x]
-    sin [x]
-    Mul [sin(x), sin(x)]
+    sin(x)
+    sin(x)
     Mul(sin(x), sin(x))
+    Mul(sin(x), sin(x))
+
+    What at_node returns with the same head is arranged and handed to at_node again.
+
+    >>> def without_one(node):
+    ...     print(node)
+    ...     return node.head(*(arg for arg in node.args if arg != NumberKind(1)))
+    >>> bottom_up_every_node(without_one)(x + Mul(z, 1, y + z))
+    Add(y, z)
+    Mul(1, Add(y, z), z)
+    Mul(Add(y, z), z)
+    Add(Mul(Add(y, z), z), x)
+    Add(Mul(Add(y, z), z), x)
     """
     def walk(e: Expr) -> Expr:
         if e.is_atom or is_lambda(e):
             return e
-        head = walk(e.head)
-        args = [walk(arg) for arg in e.args]
-        if head.properties.is_associative:
-            args = [inner for arg in args for inner in _args_if_headed_by(head, arg)]
-        return at_node(head, args)
+        return _arranged_before_each_round(at_node, walk(e.head)(*map(walk, e.args)))
 
     return walk

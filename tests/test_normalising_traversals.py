@@ -5,15 +5,30 @@ import pytest
 from exprcore_numbers import Add, BoolKind, Lt, Mul, NumberKind, Pow, log, sin
 from exprcore.logic import And, Not, Or, false, true
 from exprcore.normalising import _normalise_with, normalise
-from exprcore.traversal import bottom_up
+from exprcore.traversal import arguments_in_order, bottom_up
 
 x, y, z = (NumberKind(name) for name in "xyz")
 p, q = BoolKind("p"), BoolKind("q")
 n = NumberKind
 
 
+def in_order_before_each_round(at_node, head, args):
+    seen_before = set()
+    while True:
+        e = head(*arguments_in_order(head, args))
+        assert e not in seen_before
+        seen_before.add(e)
+        after_a_round = at_node(e)
+        if after_a_round == e or after_a_round.is_atom or after_a_round.head != head:
+            return after_a_round
+        args = list(after_a_round.args)
+
+
 def flattening_associative_heads_first(at_node):
-    return bottom_up(at_node, flat=lambda head: head.properties.is_associative)
+    return bottom_up(
+        lambda head, args: in_order_before_each_round(at_node, head, args),
+        flat=lambda head: head.properties.is_associative,
+    )
 
 
 def normalise_flattening_first(e, known=None):

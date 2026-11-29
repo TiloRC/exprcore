@@ -6,9 +6,7 @@ from typing import Callable, NamedTuple
 from ._core import Expr
 from .properties import is_property
 
-__all__ = ["apply_property_steps", "step"]
-
-_sort_key = repr
+__all__ = ["apply_each_step_once", "step"]
 
 
 class _Step(NamedTuple):
@@ -88,70 +86,45 @@ def step(name: str, commutative_only: bool = False, per_argument: bool = False) 
     return register
 
 
-def apply_property_steps(head: Expr, args: list[Expr], has_a_value: Callable) -> Expr:
-    """Build head(*args), with args changed by the functions that step registered.
+def apply_each_step_once(head: Expr, args: list[Expr], has_a_value: Callable) -> list[Expr]:
+    """Apply once each function that step registered for a property of head.
 
     Args:
         head: A function.
-        args: Its arguments, each already normalised. Where head.properties.is_associative,
-            none of them has head as its own head.
+        args: Its arguments.
         has_a_value: Called as has_a_value(arg). An argument is removed only where this
             returns True.
 
     Returns:
-        head applied to the arguments that are left. If one is left, that argument.
-        If none is left, head.properties.identity_element unless that is None.
+        The arguments that are left, which may be args itself.
 
-    >>> from exprcore_numbers import Add, Mul, NumberKind, log, sin
+    >>> from exprcore_numbers import BoolKind, Mul, NumberKind, log, sin
+    >>> from exprcore.logic import And, true
     >>> from exprcore.rewriting import _has_a_value
-    >>> x, y = NumberKind("x"), NumberKind("y")
+    >>> x, y, p, q = NumberKind("x"), NumberKind("y"), BoolKind("p"), BoolKind("q")
     >>> has_a_value = lambda e: _has_a_value(e, lambda condition: False)
-    >>> apply_property_steps(Mul, [y, x, NumberKind(2), NumberKind(1)], has_a_value)
-    Mul(2, x, y)
+    >>> apply_each_step_once(Mul, [y, NumberKind(1), x, NumberKind(1)], has_a_value)
+    [y, x]
+    >>> apply_each_step_once(And, [p, p, q, true], has_a_value)
+    [p, q]
+    >>> apply_each_step_once(And, [p, q, p], has_a_value)
+    [p, q, p]
     >>> zero = NumberKind(0)
-    >>> apply_property_steps(Mul, [sin(x), zero], has_a_value)
-    0
-    >>> apply_property_steps(Mul, [log(x), zero], has_a_value)
-    Mul(0, log(x))
-    >>> apply_property_steps(Add, [], has_a_value), apply_property_steps(sin, [x], has_a_value)
-    (0, sin(x))
+    >>> apply_each_step_once(Mul, [sin(x), zero], has_a_value)
+    [0]
+    >>> apply_each_step_once(Mul, [log(x), zero], has_a_value)
+    [log(x), 0]
     """
-    properties = head.properties
-    commutative = properties.is_commutative
-    if properties.is_associative or len(args) == 2:
-        args = _apply_steps_until_unchanged(head, args, commutative, has_a_value)
-        if len(args) == 1:
-            return args[0]
-        if not args and properties.identity_element is not None:
-            return properties.identity_element
-    if commutative:
-        args = sorted(args, key=_sort_key)
-    return head(*args)
-
-
-def _apply_steps_until_unchanged(
-    head: Expr, args: list[Expr], commutative: bool, has_a_value: Callable,
-) -> list[Expr]:
-    properties = head.properties
-    seen_before = set()
-    while True:
-        if commutative:
-            args = sorted(args, key=_sort_key)
-        if tuple(args) in seen_before:
-            raise RuntimeError(f"the steps for {head!r} never stop changing {args!r}")
-        seen_before.add(tuple(args))
-        args_after_steps = args
-        for name, value in properties:
-            registered = _step_of_property.get(name)
-            if registered is None or (registered.commutative_only and not commutative):
-                continue
-            declared_value = () if name.startswith("is_") else (value,)
-            args_after_steps = _apply_step_keeping_arguments_without_a_value(
-                registered, head, args_after_steps, declared_value, has_a_value,
-            )
-        if args_after_steps == args:
-            return args
-        args = args_after_steps
+    commutative = head.properties.is_commutative
+    for name, value in head.properties:
+        registered = _step_of_property.get(name)
+        if registered is None or (registered.commutative_only and not commutative):
+            continue
+        declared_value = () if name.startswith("is_") else (value,)
+        args = _apply_step_keeping_arguments_without_a_value(
+            registered, head, args, declared_value, has_a_value,
+        )
+    return args
 
 
 def _apply_step_keeping_arguments_without_a_value(
@@ -159,8 +132,6 @@ def _apply_step_keeping_arguments_without_a_value(
 ) -> list[Expr]:
     if not registered.per_argument:
         new_args = registered.function(head, args, *declared_value)
-        if head.properties.is_associative:
-            _raise_if_an_added_argument_has_the_head(head, args, new_args, registered)
         removed = set(args) - set(new_args)
         return new_args if all(map(has_a_value, removed)) else args
     new_args = []
@@ -171,18 +142,6 @@ def _apply_step_keeping_arguments_without_a_value(
             copies_to_keep = copies
         new_args += [arg] * copies_to_keep
     return new_args
-
-
-def _raise_if_an_added_argument_has_the_head(
-    head: Expr, args: list[Expr], new_args: list[Expr], registered: _Step,
-) -> None:
-    for added in set(new_args) - set(args):
-        if not added.is_atom and added.head == head:
-            raise ValueError(
-                f"the step {registered.function.__name__} put {added!r} among the arguments "
-                f"of {head!r}: {head!r} is associative, so the step has to put the arguments "
-                f"of {added!r} there instead"
-            )
 
 
 @step("identity_element", per_argument=True)
