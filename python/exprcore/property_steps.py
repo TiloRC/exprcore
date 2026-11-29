@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from itertools import groupby
 from typing import Callable, NamedTuple
 
@@ -8,7 +9,28 @@ from .properties import is_property
 
 __all__ = ["apply_property_steps", "step"]
 
-_sort_key = repr
+
+def _in_order(args: list[Expr]) -> list[Expr]:
+    """
+    >>> from exprcore_numbers import E, Many, NumberKind, Rational, declare_kind
+    >>> x, X, half = NumberKind("x"), NumberKind("X"), Rational(1, 2)
+    >>> _in_order([x, E, NumberKind(10), half, X, NumberKind(-3), NumberKind(9)])
+    [-3, Rational(1, 2), 9, 10, E, X, x]
+
+    Literals whose values Python cannot put in order:
+
+    >>> Complex = declare_kind("ComplexInOrder", literals=(complex, int))
+    >>> _in_order([Complex("z"), Complex(2j), Complex(10), Complex(1j), Complex(9)])
+    [10, 1j, 2j, 9, z]
+    """
+    copies = Counter(arg for arg in args if arg.is_literal)
+    literals = sorted(copies, key=repr)
+    try:
+        literals = sorted(literals, key=lambda arg: arg.value)
+    except TypeError:
+        pass
+    others = sorted((arg for arg in args if not arg.is_literal), key=repr)
+    return [arg for arg in literals for _ in range(copies[arg])] + others
 
 
 class _Step(NamedTuple):
@@ -125,7 +147,7 @@ def apply_property_steps(head: Expr, args: list[Expr], has_a_value: Callable) ->
         if not args and properties.identity_element is not None:
             return properties.identity_element
     if commutative:
-        args = sorted(args, key=_sort_key)
+        args = _in_order(args)
     return head(*args)
 
 
@@ -136,7 +158,7 @@ def _apply_steps_until_unchanged(
     seen_before = set()
     while True:
         if commutative:
-            args = sorted(args, key=_sort_key)
+            args = _in_order(args)
         if tuple(args) in seen_before:
             raise RuntimeError(f"the steps for {head!r} never stop changing {args!r}")
         seen_before.add(tuple(args))
