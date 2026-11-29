@@ -103,8 +103,8 @@ def bottom_up_every_node(at_node: Callable[[Expr, list[Expr]], Expr]) -> Callabl
         at_node: Called as at_node(head, args) for e and for everything inside it that
             has a head, innermost first, skipping lambdas whole. head and args are what
             walk returned for e.head and each of e.args, except that where
-            head.is_associative an argument with that same head is replaced by its own
-            arguments.
+            head.properties.is_associative an argument with that same head is replaced by
+            its own arguments.
 
     Returns:
         walk, where walk(e) is what at_node returned for e, or e itself if at_node
@@ -140,7 +140,7 @@ def bottom_up_every_node(at_node: Callable[[Expr, list[Expr]], Expr]) -> Callabl
             return e
         head = walk(e.head)
         args = [walk(arg) for arg in e.args]
-        if head.is_associative:
+        if head.properties.is_associative:
             args = [inner for arg in args for inner in _args_if_headed_by(head, arg)]
         return at_node(head, args)
 

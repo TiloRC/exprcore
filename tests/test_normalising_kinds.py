@@ -53,7 +53,7 @@ def test_a_kind_with_bytes_literals_drops_the_empty_literal():
     declare_properties(Join, is_associative=True, identity_element=b"")
     t = Text("t")
 
-    assert Join.identity_element == Text(b"")
+    assert Join.properties.identity_element == Text(b"")
     assert normalise(Join(b"ab", b"", t, Join(b"", b"cd"))) == Join(b"ab", t, b"cd")
     assert normalise(Join(b"", b"")) == Text(b"")
 
@@ -138,7 +138,7 @@ def test_an_element_cannot_be_declared_where_the_output_kind_differs():
         declare_properties(Close, absorbing_element=true)
     with pytest.raises(ValueError, match="flat needs a function"):
         declare_properties(Close, is_associative=True)
-    assert Close.identity_element is None and Close.is_commutative is False
+    assert Close.properties.identity_element is None and Close.properties.is_commutative is False
 
 
 @pytest.mark.xfail(strict=True, reason="is_idempotent is accepted on a head with a different output kind")
