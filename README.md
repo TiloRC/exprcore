@@ -18,6 +18,10 @@ class Element(NamedTuple):
     rotations: int
     flipped: bool
 
+    def __repr__(self):
+        turned = {0: "", 1: "r"}.get(self.rotations, f"r^{self.rotations}")
+        return turned + "s" * self.flipped or "1"
+
 
 def element(rotations, flipped):
     return Element(rotations % 4, bool(flipped))
@@ -54,18 +58,31 @@ declare_properties(
 )
 ```
 
-The author wrote how two elements compose, and declared which function inverts and which repeats. Everything below would follow from that, with `x` and `y` standing for any elements:
+With that declared, these simplifications would follow. `x` and `y` stand for any elements.
 
 ```python
-x, y = DihedralKind("x"), DihedralKind("y")
+>>> x, y = DihedralKind("x"), DihedralKind("y")
 
-r * s                        # nothing is simplified until you ask: Compose(r, s)
-normalise(r * r * s)         # the element with two quarter turns and a flip
-normalise(s * r) == normalise(r * s)   # False: the order matters
-normalise(r * s * x)         # Compose(rs, x): neighbouring elements are combined
-normalise(r * x * s)         # unchanged: x is between them
-normalise(x * Inverse(x))    # identity
-normalise(x * x * x)         # Inverse(x): four copies of anything are the identity
-normalise(Inverse(x * y))    # Compose(Inverse(y), Inverse(x))
-normalise(r ** 3)            # worked out from composed, with no evaluator for Power
+>>> r * s
+Compose(r, s)
+>>> normalise(r * s)
+rs
+>>> normalise(s * r)
+r^3s
+
+>>> normalise(r * s * x)
+Compose(rs, x)
+>>> normalise(r * x * s)
+Compose(r, x, s)
+
+>>> normalise(x * Inverse(x))
+1
+>>> normalise(Inverse(x * y))
+Compose(Inverse(y), Inverse(x))
+>>> normalise(x * x * x)
+Inverse(x)
+>>> normalise(r ** 3)
+r^3
 ```
+
+Nothing is simplified until `normalise` is called. Elements next to each other are combined, and the order matters, so `r` and `s` on either side of `x` stay where they are. The last four results come from the declared properties alone: nothing was written for `Inverse` or `Power` beyond naming them.
