@@ -615,65 +615,35 @@ fn compare_names(a: &Bound<'_, PyString>, b: &Bound<'_, PyString>) -> PyResult<c
     Ok(a.to_cow()?.cmp(&b.to_cow()?))
 }
 
-fn is_comparable_with_itself(x: &Bound<'_, PyAny>) -> bool {
-    !matches!(x.lt(x), Err(error) if error.is_instance_of::<PyTypeError>(x.py()))
-}
-
-fn compare_values_that_have_less_than(
-    kind: KindRef,
-    x: &Bound<'_, PyAny>,
-    y: &Bound<'_, PyAny>,
-) -> PyResult<Option<cmp::Ordering>> {
-    let not_ordered = || {
-        PyValueError::new_err(format!(
-            "{}: its literals {} and {} are not ordered by <, so declare literal_sort_key",
-            kind.name,
-            describe(x),
-            describe(y)
-        ))
-    };
-    match (x.lt(y), y.lt(x)) {
-        (Ok(true), Ok(false)) => Ok(Some(cmp::Ordering::Less)),
-        (Ok(false), Ok(true)) => Ok(Some(cmp::Ordering::Greater)),
-        (Ok(_), Ok(_)) => Err(not_ordered()),
-        (Err(error), _) | (_, Err(error)) => {
-            if !error.is_instance_of::<PyTypeError>(x.py()) {
-                Err(error)
-            } else if is_comparable_with_itself(x) || is_comparable_with_itself(y) {
-                Err(not_ordered())
-            } else {
-                Ok(None)
-            }
-        }
-    }
-}
-
 fn compare_literals(
     kind: KindRef,
     x: &Bound<'_, PyAny>,
     y: &Bound<'_, PyAny>,
 ) -> PyResult<cmp::Ordering> {
+    let py = x.py();
     if is_same_value(x, y)? {
         return Ok(cmp::Ordering::Equal);
     }
-    if let Some(key) = kind.literal_sort_key.get(x.py()) {
-        let key = key.bind(x.py());
-        let by_declared_key = key.call1((x,))?.compare(key.call1((y,))?)?;
-        if by_declared_key.is_ne() {
-            return Ok(by_declared_key);
-        }
-    } else if let Some(by_less_than) = compare_values_that_have_less_than(kind, x, y)? {
-        return Ok(by_less_than);
+    let key = kind.literal_sort_key.get(py);
+    let (x_key, y_key) = match key {
+        Some(key) => (key.bind(py).call1((x,))?, key.bind(py).call1((y,))?),
+        None => (x.clone(), y.clone()),
+    };
+    let not_ordered = |cause: Option<PyErr>| {
+        let (name, literals) = (&kind.name, format!("its literals {} and {}", describe(x), describe(y)));
+        let error = PyValueError::new_err(match key {
+            Some(_) => format!("{name}: literal_sort_key does not order {literals}"),
+            None => format!("{name}: {literals} are not ordered by <, so declare literal_sort_key"),
+        });
+        error.set_cause(py, cause);
+        error
+    };
+    match (x_key.lt(&y_key), y_key.lt(&x_key)) {
+        (Ok(true), Ok(false)) => Ok(cmp::Ordering::Less),
+        (Ok(false), Ok(true)) => Ok(cmp::Ordering::Greater),
+        (Ok(_), Ok(_)) => Err(not_ordered(None)),
+        (Err(error), _) | (_, Err(error)) => Err(not_ordered(Some(error))),
     }
-    let by_repr = compare_names(&x.repr()?, &y.repr()?)?;
-    if by_repr.is_eq() {
-        return Err(PyValueError::new_err(format!(
-            "{}: two different literals print as {} and literal_sort_key does not order them",
-            kind.name,
-            describe(x)
-        )));
-    }
-    Ok(by_repr)
 }
 
 fn form_rank(form: &Form) -> u8 {

@@ -131,10 +131,11 @@ def test_literals_of_a_kind_are_ordered_by_its_literal_sort_key():
     assert in_order(cards) == [cards[2], cards[1], cards[0]]
 
 
-def test_literals_that_literal_sort_key_does_not_tell_apart_are_ordered_by_repr():
+def test_two_different_literals_with_equal_keys_raise():
     CardKind = declare_kind("CardBySuit", literals=Card, literal_sort_key=lambda card: card.suit)
-    cards = [CardKind(Card(2, "spades")), CardKind(Card(3, "hearts")), CardKind(Card(10, "hearts"))]
-    assert in_order(cards) == [cards[2], cards[1], cards[0]]
+    message = r"^CardBySuit: literal_sort_key does not order its literals Card\(rank=3, .* and Card\(rank=10, "
+    with pytest.raises(ValueError, match=message):
+        compare_expressions(CardKind(Card(3, "hearts")), CardKind(Card(10, "hearts")))
 
 
 def test_literals_of_a_kind_with_no_literal_sort_key_are_ordered_as_python_orders_their_values():
@@ -175,9 +176,18 @@ def test_a_nan_asks_for_a_literal_sort_key():
         compare_expressions(Floats(float("nan")), Floats(1.0))
 
 
-def test_literals_whose_values_have_no_less_than_are_ordered_by_repr():
-    Complex = declare_kind("ComplexByRepr", literals=complex)
-    assert in_order([Complex(2j), Complex(10j)]) == [Complex(10j), Complex(2j)]
+def test_literals_whose_values_have_no_less_than_ask_for_a_literal_sort_key():
+    Complex = declare_kind("ComplexWithNoKey", literals=complex)
+    message = "^ComplexWithNoKey: its literals 2j and 10j are not ordered by <, so declare literal_sort_key$"
+    with pytest.raises(ValueError, match=message):
+        compare_expressions(Complex(2j), Complex(10j))
+
+
+def test_the_error_of_less_than_is_the_cause_of_the_error_that_asks_for_a_literal_sort_key():
+    Complex = declare_kind("ComplexWithACause", literals=complex)
+    with pytest.raises(ValueError) as raised:
+        compare_expressions(Complex(2j), Complex(10j))
+    assert "'<' not supported" in str(raised.value.__cause__)
 
 
 def test_an_int_and_bytes_in_one_kind_ask_for_a_literal_sort_key():
@@ -192,9 +202,9 @@ def test_an_int_and_a_complex_in_one_kind_ask_for_a_literal_sort_key():
         compare_expressions(Mixed(1j), Mixed(2))
 
 
-def test_values_that_literal_sort_key_cannot_order_raise_the_error_of_the_comparison():
+def test_keys_that_have_no_less_than_raise():
     Complex = declare_kind("ComplexWithKey", literals=complex, literal_sort_key=lambda value: value)
-    with pytest.raises(TypeError, match="not supported"):
+    with pytest.raises(ValueError, match="^ComplexWithKey: literal_sort_key does not order its literals 1j and 2j$"):
         compare_expressions(Complex(1j), Complex(2j))
 
 
@@ -203,9 +213,9 @@ class Opaque:
         return "opaque"
 
 
-def test_two_different_literals_with_one_repr_and_no_literal_sort_key_raise():
+def test_literals_of_a_plain_class_ask_for_a_literal_sort_key():
     OpaqueKind = declare_kind("OpaqueKind", literals=Opaque)
-    with pytest.raises(ValueError, match="OpaqueKind: two different literals print as opaque"):
+    with pytest.raises(ValueError, match="^OpaqueKind: its literals opaque and opaque are not ordered by <, so"):
         compare_expressions(OpaqueKind(Opaque()), OpaqueKind(Opaque()))
 
 
@@ -253,27 +263,24 @@ PRINT_IN_ORDER = """
 from functools import cmp_to_key
 from exprcore._core import _compare_expressions as compare_expressions
 from exprcore_numbers import Add, E, NumberKind, Rational, declare_kind, pi, sin
-class Tags:
-    def __init__(self, names):
-        self.names = set(names)
-    def __repr__(self):
-        return f"Tags({{self.names}})"
-x, y, Other = NumberKind("x"), NumberKind("y"), declare_kind("Other", literals={literals})
+x, y = NumberKind("x"), NumberKind("y")
+Other = declare_kind("Other", literals={literals}, literal_sort_key={literal_sort_key})
 numbers = [sin(x), Add(y, x), y, pi, NumberKind(10), x, E, Rational(1, 2), sin(y), Add(x, y), NumberKind(2)]
 others = [Other("b"), *map(Other, {values}), Other("a")]
 print(*(sorted(expressions, key=cmp_to_key(compare_expressions)) for expressions in (numbers, others)))
 """
 
 
-def printed_in_a_fresh_process(hash_seed, literals, values):
+def printed_in_a_fresh_process(hash_seed, **others):
     return subprocess.run(
-        [sys.executable, "-c", PRINT_IN_ORDER.format(literals=literals, values=values)],
+        [sys.executable, "-c", PRINT_IN_ORDER.format(**others)],
         check=True, capture_output=True, text=True, env={"PYTHONHASHSEED": hash_seed},
     ).stdout
 
 
-def printed_with_two_different_string_hashes(literals, values):
-    return [printed_in_a_fresh_process(hash_seed, literals, values) for hash_seed in "12"]
+def printed_with_two_different_string_hashes(literals, values, literal_sort_key=None):
+    others = dict(literals=literals, values=values, literal_sort_key=literal_sort_key)
+    return [printed_in_a_fresh_process(hash_seed, **others) for hash_seed in "12"]
 
 
 def test_two_fresh_processes_with_different_string_hashes_give_the_same_order():
@@ -282,8 +289,26 @@ def test_two_fresh_processes_with_different_string_hashes_give_the_same_order():
     assert first == second == in_order
 
 
-@pytest.mark.xfail(strict=True, reason="values with no < are ordered by repr, and this repr prints a set of strings")
-def test_two_fresh_processes_give_the_same_order_of_literals_with_no_less_than_and_a_changing_repr():
-    values = "[Tags('abcdefghij'), Tags('abcdefghik')]"
-    first, second = printed_with_two_different_string_hashes("Tags", values)
-    assert first == second
+def test_two_fresh_processes_give_the_same_order_of_sets_of_strings_with_a_literal_sort_key():
+    values = [frozenset("abcdefghik"), frozenset("abcdefghij")]
+    printed = printed_with_two_different_string_hashes("frozenset", values, "sorted")
+    assert [text.index("j") < text.index("k") for text in printed] == [True, True]
+
+
+class Counted:
+    printed = 0
+
+    def __init__(self, n):
+        self.n = n
+
+    def __lt__(self, other):
+        return self.n < other.n
+
+    def __repr__(self):
+        Counted.printed += 1
+        return f"Counted({self.n})"
+
+
+def test_ordering_two_literals_does_not_print_them():
+    CountedKind = declare_kind("CountedKind", literals=Counted)
+    assert (compare_expressions(CountedKind(Counted(1)), CountedKind(Counted(2))), Counted.printed) == (-1, 0)

@@ -263,9 +263,10 @@ def sorting_head(name, literals, literal_sort_key=None, **properties):
     return kind, head
 
 
-def test_normalise_orders_literals_by_repr_where_their_kind_declares_no_literal_sort_key():
+def test_normalise_asks_for_a_literal_sort_key_where_the_values_have_no_less_than():
     Complex, Total = sorting_head("ComplexForSorting", complex)
-    assert repr(normalise(Total(2j, Complex("z"), 1j))) == "ComplexForSorting(1j, 2j, z)"
+    with pytest.raises(ValueError, match="are not ordered by <, so declare literal_sort_key"):
+        normalise(Total(2j, Complex("z"), 1j))
 
 
 def test_normalise_orders_literals_of_any_kind_by_value_where_their_values_have_an_order():
@@ -298,20 +299,20 @@ class Colour:
         return hash(self.name)
 
 
-def test_normalise_orders_literals_of_a_class_with_no_ordering_by_repr():
-    ColourKind, Mix = sorting_head("ColourForSorting", Colour)
+def test_normalise_orders_literals_of_a_class_with_no_ordering_by_the_literal_sort_key():
+    ColourKind, Mix = sorting_head("ColourForSorting", Colour, literal_sort_key=lambda colour: colour.name)
     e = normalise(Mix(Colour("red"), ColourKind("c"), Colour("blue"), Colour("green")))
     assert repr(e) == "ColourForSorting(Colour('blue'), Colour('green'), Colour('red'), c)"
 
 
 LITERALS_IN_ANY_ORDER = {
     "IntAndFraction": ((int, Fraction), [10, Fraction(1, 2), 9, -3, Fraction(1, 2)]),
-    "Complex": (complex, [10j, 2j, 9j, 1j, 9j]),
     "FrozensetsInAChain": (frozenset, [frozenset({1}), frozenset({1, 2, 3}), frozenset({1, 2}), frozenset(), frozenset({1})]),
     "FloatWithInfinity": (float, [float("inf"), 2.0, 1.0, float("-inf"), 1.0]),
-    "Colour": (Colour, [Colour("red"), Colour("blue"), Colour("red")]),
 }
 LITERALS_WITH_NO_ORDER = {
+    "Complex": (complex, [10j, 2j, 9j, 1j, 9j]),
+    "Colour": (Colour, [Colour("red"), Colour("blue"), Colour("red")]),
     "IntAndComplex": ((int, complex), [10, 2j, 9, 1j, 9]),
     "Frozenset": (frozenset, [frozenset({1}), frozenset({2}), frozenset({1, 2}), frozenset(), frozenset({2})]),
     "FloatWithNan": (float, [float("inf"), 2.0, 1.0, float("nan"), 1.0]),
