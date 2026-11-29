@@ -6,9 +6,7 @@ from typing import Callable, NamedTuple
 from ._core import Expr
 from .properties import is_property
 
-__all__ = ["apply_property_steps", "step"]
-
-_sort_key = repr
+__all__ = ["apply_each_step_once", "step"]
 
 
 class _Step(NamedTuple):
@@ -88,70 +86,37 @@ def step(name: str, commutative_only: bool = False, per_argument: bool = False) 
     return register
 
 
-def apply_property_steps(head: Expr, args: list[Expr], has_a_value: Callable) -> Expr:
-    """Build head(*args), with args changed by the functions that step registered.
+def apply_each_step_once(head: Expr, args: list[Expr], has_a_value: Callable) -> list[Expr]:
+    """Call each function that step registered for a property of head, on what the one before it returned.
 
     Args:
         head: A function.
-        args: Its arguments, each already normalised. Where head.properties.is_associative,
-            none of them has head as its own head.
+        args: Its arguments.
         has_a_value: Called as has_a_value(arg). An argument is removed only where this
             returns True.
 
     Returns:
-        head applied to the arguments that are left. If one is left, that argument.
-        If none is left, head.properties.identity_element unless that is None.
+        The arguments that are left.
 
-    >>> from exprcore_numbers import Add, Mul, NumberKind, log, sin
+    >>> from exprcore_numbers import Mul, NumberKind, log, sin
     >>> from exprcore.rewriting import _has_a_value
-    >>> x, y = NumberKind("x"), NumberKind("y")
+    >>> x, y, one, zero = NumberKind("x"), NumberKind("y"), NumberKind(1), NumberKind(0)
     >>> has_a_value = lambda e: _has_a_value(e, lambda condition: False)
-    >>> apply_property_steps(Mul, [y, x, NumberKind(2), NumberKind(1)], has_a_value)
-    Mul(2, x, y)
-    >>> zero = NumberKind(0)
-    >>> apply_property_steps(Mul, [sin(x), zero], has_a_value)
-    0
-    >>> apply_property_steps(Mul, [log(x), zero], has_a_value)
-    Mul(0, log(x))
-    >>> apply_property_steps(Add, [], has_a_value), apply_property_steps(sin, [x], has_a_value)
-    (0, sin(x))
+    >>> apply_each_step_once(Mul, [one, x, y, one], has_a_value), apply_each_step_once(Mul, [one], has_a_value)
+    ([x, y], [])
+    >>> apply_each_step_once(Mul, [zero, sin(x)], has_a_value), apply_each_step_once(Mul, [zero, log(x)], has_a_value)
+    ([0], [0, log(x)])
     """
     properties = head.properties
-    commutative = properties.is_commutative
-    if properties.is_associative or len(args) == 2:
-        args = _apply_steps_until_unchanged(head, args, commutative, has_a_value)
-        if len(args) == 1:
-            return args[0]
-        if not args and properties.identity_element is not None:
-            return properties.identity_element
-    if commutative:
-        args = sorted(args, key=_sort_key)
-    return head(*args)
-
-
-def _apply_steps_until_unchanged(
-    head: Expr, args: list[Expr], commutative: bool, has_a_value: Callable,
-) -> list[Expr]:
-    properties = head.properties
-    seen_before = set()
-    while True:
-        if commutative:
-            args = sorted(args, key=_sort_key)
-        if tuple(args) in seen_before:
-            raise RuntimeError(f"the steps for {head!r} never stop changing {args!r}")
-        seen_before.add(tuple(args))
-        args_after_steps = args
-        for name, value in properties:
-            registered = _step_of_property.get(name)
-            if registered is None or (registered.commutative_only and not commutative):
-                continue
-            declared_value = () if name.startswith("is_") else (value,)
-            args_after_steps = _apply_step_keeping_arguments_without_a_value(
-                registered, head, args_after_steps, declared_value, has_a_value,
-            )
-        if args_after_steps == args:
-            return args
-        args = args_after_steps
+    for name, value in properties:
+        registered = _step_of_property.get(name)
+        if registered is None or (registered.commutative_only and not properties.is_commutative):
+            continue
+        declared_value = () if name.startswith("is_") else (value,)
+        args = _apply_step_keeping_arguments_without_a_value(
+            registered, head, args, declared_value, has_a_value,
+        )
+    return args
 
 
 def _apply_step_keeping_arguments_without_a_value(

@@ -22,12 +22,12 @@ from exprcore_numbers._numbers import evaluate
 
 from . import logic_rules  # noqa: F401
 from ._core import Expr
-from .property_steps import apply_property_steps
+from .property_steps import apply_each_step_once
 from .logic import true
 from .rewriting import _has_a_value
-from .traversal import bottom_up_every_node
+from .traversal import bottom_up
 
-__all__ = ["normalise"]
+__all__ = ["normalise", "normalised_application"]
 
 
 def normalise(e: Expr, known: Callable[[Expr], object] | None = None) -> Expr:
@@ -48,7 +48,7 @@ def normalise(e: Expr, known: Callable[[Expr], object] | None = None) -> Expr:
     >>> normalise(log(x) * 0), normalise(log(x) * 0, lambda condition: condition == Ne(x, 0))
     (Mul(0, log(x)), 0)
     """
-    return _normalise_with(bottom_up_every_node, e, known)
+    return _normalise_with(bottom_up, e, known)
 
 
 def _normalise_with(
@@ -56,7 +56,6 @@ def _normalise_with(
 ) -> Expr:
     """
     >>> from exprcore_numbers import NumberKind
-    >>> from exprcore.traversal import bottom_up
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> is_associative = lambda head: head.properties.is_associative
     >>> flattening_first = lambda at_node: bottom_up(at_node, flat=is_associative)
@@ -67,11 +66,10 @@ def _normalise_with(
         raise TypeError(f"normalise expects an expression, got {e!r}")
     known = known or (lambda condition: False)
 
-    def literal_or_property_steps(head: Expr, args: list[Expr]) -> Expr:
-        literal = evaluate(head, args)
-        return apply_property_steps(head, args, has_a_value) if literal is None else literal
+    def at_node(head: Expr, args: list[Expr]) -> Expr:
+        return normalised_application(head, args, has_a_value)
 
-    walk = traversal(literal_or_property_steps)
+    walk = traversal(at_node)
 
     def holds(condition: Expr) -> bool:
         condition = walk(condition)
@@ -81,3 +79,61 @@ def _normalise_with(
         return _has_a_value(e, holds)
 
     return walk(e)
+
+
+def normalised_application(head: Expr, args: list[Expr], has_a_value: Callable) -> Expr:
+    """Build head(*args) with nothing left for normalise to do to it, given arguments that are like that already.
+
+    Args:
+        head: A function.
+        args: Its arguments, each already normalised.
+        has_a_value: Called as has_a_value(arg). An argument is removed only where this
+            returns True.
+
+    Returns:
+        A number literal where evaluate(head, args) gives one. Otherwise head applied to
+        the arguments that are left. If one is left, that argument. If none is left,
+        head.properties.identity_element unless that is None.
+
+    >>> from exprcore_numbers import Add, Mul, NumberKind, log, sin
+    >>> x, y, zero, two = NumberKind("x"), NumberKind("y"), NumberKind(0), NumberKind(2)
+    >>> def at_node(head, args):
+    ...     return normalised_application(head, args, lambda arg: _has_a_value(arg, lambda condition: False))
+    >>> at_node(Mul, [y, Mul(two, x), NumberKind(1)]), at_node(Add, [two, Add(two, two)])
+    (Mul(2, x, y), 6)
+    >>> at_node(Mul, [sin(x), zero]), at_node(Mul, [log(x), zero])
+    (0, Mul(0, log(x)))
+    >>> at_node(Add, [zero, x]), at_node(Add, []), at_node(sin, [x])
+    (x, 0, sin(x))
+    """
+    properties = head.properties
+    if properties.is_associative:
+        args = [inner for arg in args for inner in _args_if_headed_by(head, arg)]
+    literal = evaluate(head, args)
+    if literal is not None:
+        return literal
+    if properties.is_associative or len(args) == 2:
+        args = _after_the_steps_until_unchanged(head, args, has_a_value)
+        if len(args) == 1:
+            return args[0]
+        if not args and properties.identity_element is not None:
+            return properties.identity_element
+    return head(*(sorted(args, key=repr) if properties.is_commutative else args))
+
+
+def _args_if_headed_by(head: Expr, e: Expr) -> list[Expr]:
+    return [e] if e.is_atom or e.head != head else list(e.args)
+
+
+def _after_the_steps_until_unchanged(head: Expr, args: list[Expr], has_a_value: Callable) -> list[Expr]:
+    seen_before = set()
+    while True:
+        if head.properties.is_commutative:
+            args = sorted(args, key=repr)
+        if tuple(args) in seen_before:
+            raise RuntimeError(f"the steps for {head!r} never stop changing {args!r}")
+        seen_before.add(tuple(args))
+        args_after_steps = apply_each_step_once(head, args, has_a_value)
+        if args_after_steps == args:
+            return args
+        args = args_after_steps
