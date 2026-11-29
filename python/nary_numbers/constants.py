@@ -1,4 +1,5 @@
-from ._core import declare_constant
+from nary._core import declare_constant
+
 from .kinds import NumberKind
 
 __all__ = ["E", "I", "pi"]

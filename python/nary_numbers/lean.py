@@ -1,8 +1,8 @@
 """to_lean writes an expression as a Lean term.
 
-    >>> from nary import Lambda, NumberKind, sin
-    >>> from nary.calculus import Derivative, Integral, NumberFunction
-    >>> from nary.lean import to_lean, to_lean_example
+    >>> from nary_numbers import Lambda, NumberKind, sin
+    >>> from nary_numbers.calculus import Derivative, Integral, NumberFunction
+    >>> from nary_numbers.lean import to_lean, to_lean_example
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> to_lean(x - y)
     'Nary.Add [some x, Nary.Mul [Nary.lit (-1), some y]]'
@@ -32,11 +32,11 @@ A function with no Lean definition is refused.
     >>> to_lean(Integral(sin, 0, x))
     Traceback (most recent call last):
         ...
-    ValueError: Integral has no Lean definition: it is not in nary.lean.LEAN_NAMES
+    ValueError: Integral has no Lean definition: it is not in nary_numbers.lean.LEAN_NAMES
 
 to_lean_rule writes the claim of a rule as a Lean proposition.
 
-    >>> from nary import Add, Ne
+    >>> from nary_numbers import Add, Ne
     >>> from nary.rules import rule
     >>> a = NumberKind("a")
     >>> print(to_lean_rule(rule(a / a, 1, when=Ne(a, 0), name="div_self")))
@@ -56,12 +56,15 @@ to_lean_facts writes the facts recorded for a function.
 import re as _re
 from fractions import Fraction
 
-from . import arithmetic, calculus, constants, elementary, logic, relational
-from ._core import Expr
+from nary import logic
+from nary._core import Expr
+from nary.functions import is_lambda
+from nary.kinds import BoolKind, Many
+from nary.rules import Rule, is_flat, is_unordered
+
+from . import arithmetic, calculus, constants, elementary, relational
 from .calculus import NumberFunction
-from .functions import is_lambda
-from .kinds import BoolKind, Many, NumberKind
-from .rules import Rule, is_flat, is_unordered
+from .kinds import NumberKind
 
 __all__ = ["LEAN_NAMES", "to_lean", "to_lean_example", "to_lean_facts", "to_lean_rule"]
 
@@ -185,7 +188,7 @@ def _no_definition(e, why=""):
 
 
 def _not_in_table(e):
-    return _no_definition(e, ": it is not in nary.lean.LEAN_NAMES")
+    return _no_definition(e, ": it is not in nary_numbers.lean.LEAN_NAMES")
 
 
 def _is_declared_function(e):

@@ -1,10 +1,11 @@
 import copy
 import pickle
 
-import nary as nr
+import nary_numbers as nr
 import pytest
-from nary import BoolKind, NumberKind, _core, declare_constant, declare_kind
-from nary.lean import to_lean
+from nary import _core
+from nary_numbers import BoolKind, NumberKind, declare_constant, declare_kind
+from nary_numbers.lean import to_lean
 from nary.logic import And, Not, Or, false, true
 
 x, p = NumberKind("x"), BoolKind("p")

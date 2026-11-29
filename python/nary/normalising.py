@@ -1,6 +1,6 @@
 """normalise applies the steps of the properties that act on each head's arguments, from the leaves up.
 
-    >>> from nary import BoolKind, NumberKind, Pow, log, sin
+    >>> from nary_numbers import BoolKind, NumberKind, Pow, log, sin
     >>> from nary.logic import And, Not, Or, false, true
     >>> from nary.normalising import normalise
     >>> x, y, p, q = NumberKind("x"), NumberKind("y"), BoolKind("p"), BoolKind("q")
@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from . import arithmetic_rules, logic_rules  # noqa: F401
+from . import logic_rules  # noqa: F401
 from ._core import Expr
 from .ground_evaluation import evaluated_where_every_argument_is_ground
 from .property_steps import apply_property_steps
@@ -40,7 +40,7 @@ def normalise(e: Expr, known: Callable[[Expr], object] | None = None) -> Expr:
     Returns:
         The rewritten expression.
 
-    >>> from nary import Ne, NumberKind, log
+    >>> from nary_numbers import Ne, NumberKind, log
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> normalise((y + 0) + (x + y) * 1)
     Add(x, y, y)
@@ -54,7 +54,7 @@ def _normalise_with(
     traversal: Callable, e: Expr, known: Callable[[Expr], object] | None = None,
 ) -> Expr:
     """
-    >>> from nary import NumberKind
+    >>> from nary_numbers import NumberKind
     >>> from nary.traversal import bottom_up
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> is_associative = lambda head: head.properties.is_associative

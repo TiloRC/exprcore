@@ -1,13 +1,13 @@
 import importlib.util
 from pathlib import Path
 
-import nary as nr
+import nary_numbers as nr
 import pytest
-from nary.arithmetic_rules import rules
-from nary.calculus import Derivative, Integral, NumberFunction
-from nary.lean import to_lean, to_lean_example, to_lean_facts, to_lean_rule
+from nary_numbers.arithmetic_rules import rules
+from nary_numbers.calculus import Derivative, Integral, NumberFunction
+from nary_numbers.lean import to_lean, to_lean_example, to_lean_facts, to_lean_rule
 from nary.logic import And, Not, true
-from nary.matrices import Matrix, Trace
+from nary_numbers.matrices import Matrix, Trace
 from nary.rules import rule
 
 x, y = nr.NumberKind("x"), nr.NumberKind("y")

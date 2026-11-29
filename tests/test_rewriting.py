@@ -1,6 +1,6 @@
-from nary import Add, Lambda, Mul, Ne, NumberKind, Pow, cos, log, sin, tan
-from nary.arithmetic_rules import rules
-from nary.calculus import Integral, NumberFunction
+from nary_numbers import Add, Lambda, Mul, Ne, NumberKind, Pow, cos, log, sin, tan
+from nary_numbers.arithmetic_rules import rules
+from nary_numbers.calculus import Integral, NumberFunction
 from nary.rewriting import rewrite
 from nary.rules import rule
 

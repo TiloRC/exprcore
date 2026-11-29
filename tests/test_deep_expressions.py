@@ -6,9 +6,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from nary import Add, Lambda, NumberKind, declare_function, declare_kind, sin
-from nary.arithmetic_rules import rules
-from nary.lean import to_lean
+from nary_numbers import Add, Lambda, NumberKind, declare_function, declare_kind, sin
+from nary_numbers.arithmetic_rules import rules
+from nary_numbers.lean import to_lean
 from nary.logic import true
 from nary.rewriting import rewrite
 from nary.rules import rule
@@ -25,9 +25,9 @@ PRELUDE = f"""
 import ctypes, sys
 if sys.platform == "linux":
     ctypes.CDLL(None).prctl({PR_SET_DUMPABLE}, 0, 0, 0, 0)
-from nary import Add, Lambda, NumberKind, cos, sin
-from nary.arithmetic_rules import rules
-from nary.lean import to_lean
+from nary_numbers import Add, Lambda, NumberKind, cos, sin
+from nary_numbers.arithmetic_rules import rules
+from nary_numbers.lean import to_lean
 from nary.rewriting import rewrite
 from nary.rules import rule
 x, y, z = NumberKind("x"), NumberKind("y"), NumberKind("z")

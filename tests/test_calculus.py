@@ -1,6 +1,6 @@
 import pytest
-from nary import Lambda, NumberKind, sin
-from nary.calculus import (
+from nary_numbers import Lambda, NumberKind, sin
+from nary_numbers.calculus import (
     Antiderivative, Derivative, Integral, Limit, NumberFunction, Product, Sum,
 )
 

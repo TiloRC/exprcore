@@ -1,6 +1,6 @@
-import nary as nr
+import nary_numbers as nr
 import pytest
-from nary import BoolKind, NumberKind
+from nary_numbers import BoolKind, NumberKind
 from nary.logic import And, Not, Or, false, true
 
 x, y = NumberKind("x"), NumberKind("y")

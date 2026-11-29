@@ -2,9 +2,9 @@ from fractions import Fraction
 
 import pytest
 
-from nary import Add, E, Many, Mul, NumberKind, Pow, Rational, declare_function, declare_kind, sin
-from nary.arithmetic_rules import rules
-from nary.lean import to_lean
+from nary_numbers import Add, E, Many, Mul, NumberKind, Pow, Rational, declare_function, declare_kind, sin
+from nary_numbers.arithmetic_rules import rules
+from nary_numbers.lean import to_lean
 from nary.logic import true
 from nary.normalising import normalise
 from nary.properties import declare_properties
@@ -76,7 +76,7 @@ def test_repr_of_a_fraction_literal_of_another_kind_is_the_repr_of_the_fraction(
 
 def test_repr_of_an_expression_evaluates_to_the_expression():
     names = {}
-    exec("from nary import *", names)
+    exec("from nary_numbers import *", names)
     e = Add(sin(E), Mul(Fraction(-1, 2), Pow(E, Fraction(3, 4))))
     assert repr(e) == "Add(sin(E), Mul(Rational(-1, 2), Pow(E, Rational(3, 4))))"
     assert eval(repr(e), names) == e

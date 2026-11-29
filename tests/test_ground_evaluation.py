@@ -2,7 +2,7 @@ import pytest
 
 from itertools import permutations
 
-from nary import (
+from nary_numbers import (
     Add, BoolKind, Lt, Many, Mul, NumberKind, Rational, cos, declare_function, log, pi, sin,
 )
 from nary.ground_evaluation import with_ground_arguments_combined

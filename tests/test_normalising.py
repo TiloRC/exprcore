@@ -3,9 +3,9 @@ from itertools import permutations
 
 import pytest
 
-import nary as nr
-from nary import Many, Ne, NumberKind, Pow, declare_function, exp, log, sin, tan
-from nary.calculus import NumberFunction
+import nary_numbers as nr
+from nary_numbers import Many, Ne, NumberKind, Pow, declare_function, exp, log, sin, tan
+from nary_numbers.calculus import NumberFunction
 from nary.logic import And, Not, Or, false, true
 from nary.normalising import normalise
 from nary.properties import declare_properties

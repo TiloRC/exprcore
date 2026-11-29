@@ -2,12 +2,12 @@ from itertools import combinations, permutations, product
 
 import pytest
 
-from nary import (
+from nary_numbers import (
     Add, BoolKind, Lambda, Many, Mul, Ne, NumberKind, Pow, declare_constant, declare_function,
     log, sin,
 )
 from nary.property_steps import step
-from nary.calculus import NumberFunction
+from nary_numbers.calculus import NumberFunction
 from nary.logic import And, Or, false, true
 from nary.normalising import normalise
 from nary.properties import declare_properties, declare_property

@@ -3,9 +3,9 @@ from fractions import Fraction
 
 import pytest
 
-from nary import BoolKind, Eq, Many, NumberKind, declare_constant, declare_function, declare_kind, re
+from nary_numbers import BoolKind, Eq, Many, NumberKind, declare_constant, declare_function, declare_kind, re
 from nary.logic import And, Or, false, true
-from nary.matrices import Matrix, MatMul, Transpose
+from nary_numbers.matrices import Matrix, MatMul, Transpose
 from nary.normalising import normalise
 from nary.properties import declare_properties
 

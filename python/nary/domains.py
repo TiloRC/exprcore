@@ -1,6 +1,6 @@
 """Each function has a declared domain.
 
-    >>> from nary import Ne, NumberKind, Pow, declare_function, log, sin
+    >>> from nary_numbers import Ne, NumberKind, Pow, declare_function, log, sin
     >>> from nary.domains import domain, domain_of
     >>> from nary.logic import true
     >>> domain(log), domain(sin), domain(Pow)

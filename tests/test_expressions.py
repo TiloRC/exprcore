@@ -1,6 +1,6 @@
-import nary as nr
+import nary_numbers as nr
 import pytest
-from nary import BoolKind, Expr, NumberKind
+from nary_numbers import BoolKind, Expr, NumberKind
 from nary.logic import true
 
 x, y, z = (NumberKind(n) for n in "xyz")

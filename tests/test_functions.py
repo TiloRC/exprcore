@@ -1,8 +1,8 @@
 import threading
 
-import nary as nr
+import nary_numbers as nr
 import pytest
-from nary import (
+from nary_numbers import (
     BoolKind,
     Expr,
     FunctionKind,

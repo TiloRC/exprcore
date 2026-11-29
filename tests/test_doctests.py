@@ -3,11 +3,14 @@ import importlib
 import pkgutil
 
 import nary
+import nary_numbers
 
 
 def test_docstring_examples_of_every_module():
     modules = [
-        importlib.import_module(f"nary.{info.name}") for info in pkgutil.iter_modules(nary.__path__)
+        importlib.import_module(f"{package.__name__}.{info.name}")
+        for package in (nary, nary_numbers)
+        for info in pkgutil.iter_modules(package.__path__)
     ]
     attempted = 0
     for module in modules:
