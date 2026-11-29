@@ -1,10 +1,10 @@
 [package]
-name = "nary_rust"
+name = "exprcore"
 version = "0.1.0"
 edition = "2021"
 
 [lib]
-name = "nary_rust"
+name = "exprcore"
 crate-type = ["cdylib"]
 
 [dependencies]
