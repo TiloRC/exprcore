@@ -3,11 +3,11 @@ from fractions import Fraction
 
 import pytest
 
-from exprpy_numbers import BoolKind, Eq, Many, NumberKind, declare_constant, declare_function, declare_kind, re
-from exprpy.logic import And, Or, false, true
-from exprpy_matrices import Matrix, MatMul, Transpose
-from exprpy.normalising import normalise
-from exprpy.properties import declare_properties
+from exprcore_numbers import BoolKind, Eq, Many, NumberKind, declare_constant, declare_function, declare_kind, re
+from exprcore.logic import And, Or, false, true
+from exprcore_matrices import Matrix, MatMul, Transpose
+from exprcore.normalising import normalise
+from exprcore.properties import declare_properties
 
 x, y = NumberKind("x"), NumberKind("y")
 p, q = BoolKind("p"), BoolKind("q")

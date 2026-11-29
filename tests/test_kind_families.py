@@ -1,12 +1,12 @@
 import threading
 
-import exprpy_numbers as nr
+import exprcore_numbers as nr
 import pytest
-from exprpy_numbers import (
+from exprcore_numbers import (
     BoolKind, Expr, Kind, KindFamily, NumberKind, declare_function, declare_kind,
     declare_kind_family, set_operator,
 )
-from exprpy.logic import true
+from exprcore.logic import true
 
 TupleKind = declare_kind_family("TupleKind")
 MatrixKind = declare_kind_family("MatrixKind", params=1)
@@ -199,7 +199,7 @@ def test_a_parameter_must_be_a_kind():
         ("NumberKind", "'NumberKind'"),
         (x, "x"),
         (MatrixKind, "<kind family MatrixKind>"),
-        (Kind, "<class 'exprpy.Kind'>"),
+        (Kind, "<class 'exprcore.Kind'>"),
         (None, "None"),
     ):
         with pytest.raises(TypeError, match=f"^expected a kind, got {text}$"):

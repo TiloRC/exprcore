@@ -1,7 +1,7 @@
-import exprpy_numbers as nr
+import exprcore_numbers as nr
 import pytest
-from exprpy_numbers import BoolKind, NumberKind
-from exprpy.logic import And, Not, Or, false, true
+from exprcore_numbers import BoolKind, NumberKind
+from exprcore.logic import And, Not, Or, false, true
 
 x, y = NumberKind("x"), NumberKind("y")
 

@@ -2,13 +2,13 @@ from fractions import Fraction
 
 import pytest
 
-from exprpy_numbers import Add, E, Many, Mul, NumberKind, Pow, Rational, declare_function, declare_kind, sin
-from exprpy_numbers.arithmetic_rules import rules
-from exprpy_numbers.lean import to_lean
-from exprpy.logic import true
-from exprpy.normalising import normalise
-from exprpy.rewriting import _has_a_value, rewrite
-from exprpy.rules import rule
+from exprcore_numbers import Add, E, Many, Mul, NumberKind, Pow, Rational, declare_function, declare_kind, sin
+from exprcore_numbers.arithmetic_rules import rules
+from exprcore_numbers.lean import to_lean
+from exprcore.logic import true
+from exprcore.normalising import normalise
+from exprcore.rewriting import _has_a_value, rewrite
+from exprcore.rules import rule
 
 
 def test_a_fraction_makes_a_literal_of_number_kind():
@@ -75,7 +75,7 @@ def test_repr_of_a_fraction_literal_of_another_kind_is_the_repr_of_the_fraction(
 
 def test_repr_of_an_expression_evaluates_to_the_expression():
     names = {}
-    exec("from exprpy_numbers import *", names)
+    exec("from exprcore_numbers import *", names)
     e = Add(sin(E), Mul(Fraction(-1, 2), Pow(E, Fraction(3, 4))))
     assert repr(e) == "Add(sin(E), Mul(Rational(-1, 2), Pow(E, Rational(3, 4))))"
     assert eval(repr(e), names) == e
@@ -197,16 +197,16 @@ def test_negating_a_rational_literal_builds_a_tree():
 
 
 def test_to_lean():
-    assert to_lean(NumberKind(Fraction(1, 2))) == "Nary.rat (1/2)"
+    assert to_lean(NumberKind(Fraction(1, 2))) == "Exprcore.rat (1/2)"
 
 
 def test_to_lean_of_a_negative_rational_literal():
-    assert to_lean(NumberKind(Fraction(-1, 2))) == "Nary.rat (-1/2)"
+    assert to_lean(NumberKind(Fraction(-1, 2))) == "Exprcore.rat (-1/2)"
 
 
 def test_to_lean_as_an_argument():
     x = NumberKind("x")
-    assert to_lean(Pow(x, Fraction(1, 2))) == "Nary.Pow (some x) (Nary.rat (1/2))"
+    assert to_lean(Pow(x, Fraction(1, 2))) == "Exprcore.Pow (some x) (Exprcore.rat (1/2))"
 
 
 def test_a_rational_literal_has_a_value():

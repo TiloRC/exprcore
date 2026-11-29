@@ -2,13 +2,13 @@ import doctest
 import importlib
 import pkgutil
 
-import exprpy
-import exprpy_matrices
-import exprpy_numbers
+import exprcore
+import exprcore_matrices
+import exprcore_numbers
 
 
 def test_docstring_examples_of_every_module():
-    packages = [exprpy, exprpy_numbers, exprpy_matrices]
+    packages = [exprcore, exprcore_numbers, exprcore_matrices]
     modules = packages + [
         importlib.import_module(f"{package.__name__}.{info.name}")
         for package in packages

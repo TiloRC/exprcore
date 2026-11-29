@@ -1,5 +1,5 @@
-name = "Nary"
-defaultTargets = ["Nary"]
+name = "Exprcore"
+defaultTargets = ["Exprcore"]
 
 [[require]]
 name = "mathlib"
@@ -7,4 +7,4 @@ scope = "leanprover-community"
 rev = "v4.34.1"
 
 [[lean_lib]]
-name = "Nary"
+name = "Exprcore"
