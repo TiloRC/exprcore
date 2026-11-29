@@ -1,4 +1,4 @@
-import inspect
+import ast
 from collections import Counter
 from functools import reduce
 from itertools import permutations
@@ -12,10 +12,10 @@ from exprcore_numbers import (
     BoolKind, Many, Ne, NumberKind, declare_constant, declare_function, declare_kind, log,
 )
 from exprcore_numbers.arithmetic import Add
-from exprcore import traversal
+from exprcore import normalising, property_steps, traversal
 from exprcore.property_steps import apply_each_step_once, step
 from exprcore.logic import false, true
-from exprcore.normalising import apply_property_steps, normalise
+from exprcore.normalising import normalise, one_round_at_one_node
 from exprcore.properties import declare_properties, declare_property
 
 x, y, z = (NumberKind(name) for name in "xyz")
@@ -518,6 +518,12 @@ def always(e):
     return True
 
 
+def rounds_until_unchanged(head, args, has_a_value):
+    return traversal._arranged_before_each_round(
+        lambda node: one_round_at_one_node(node, has_a_value), head(*args),
+    )
+
+
 def test_a_step_that_leaves_equal_arguments_apart_is_followed_by_putting_them_in_order():
     declare_property("is_unwrapped")
     wrap = declare_function("wrap", NumberKind, returns=NumberKind, domain=true)
@@ -532,7 +538,7 @@ def test_a_step_that_leaves_equal_arguments_apart_is_followed_by_putting_them_in
     )
 
     assert apply_each_step_once(Heap, [wrap(y), x, y], always) == [y, x, y]
-    assert apply_property_steps(Heap, [wrap(y), x, y], always) == Heap(x, y)
+    assert rounds_until_unchanged(Heap, [wrap(y), x, y], always) == Heap(x, y)
     assert normalise(Heap(wrap(y), x, y)) == Heap(x, y)
 
 
@@ -546,9 +552,9 @@ def test_each_step_is_applied_once_to_the_arguments_in_the_order_given():
     assert apply_each_step_once(Sack, [y, zero, y, x], always) == [y, x]
     assert apply_each_step_once(Sack, [x], always) == [x]
     assert apply_each_step_once(Sack, [zero], always) == []
-    assert apply_property_steps(Sack, [y, x, zero, y], always) == Sack(x, y)
-    assert apply_property_steps(Sack, [x], always) == x
-    assert apply_property_steps(Sack, [zero], always) == zero
+    assert rounds_until_unchanged(Sack, [y, x, zero, y], always) == Sack(x, y)
+    assert rounds_until_unchanged(Sack, [x], always) == x
+    assert rounds_until_unchanged(Sack, [zero], always) == zero
 
 
 def test_a_step_is_applied_once_without_removing_an_argument_that_may_have_no_value():
@@ -562,15 +568,63 @@ def test_a_head_that_is_commutative_but_not_associative_is_only_put_in_order_unl
     Trio = declare_function("Trio", Many(NumberKind), returns=NumberKind, domain=true)
     declare_properties(Trio, is_commutative=True, identity_element=0, is_idempotent=True)
 
-    assert apply_property_steps(Trio, [y, x, x, zero], always) == Trio(zero, x, x, y)
-    assert apply_property_steps(Trio, [zero], always) == Trio(zero)
-    assert apply_property_steps(Trio, [y, zero], always) == y
-    assert apply_property_steps(Trio, [y, x], always) == Trio(x, y)
-    assert apply_property_steps(Trio, [zero, zero], always) == zero
+    assert rounds_until_unchanged(Trio, [y, x, x, zero], always) == Trio(zero, x, x, y)
+    assert rounds_until_unchanged(Trio, [zero], always) == Trio(zero)
+    assert rounds_until_unchanged(Trio, [y, zero], always) == y
+    assert rounds_until_unchanged(Trio, [y, x], always) == Trio(x, y)
+    assert rounds_until_unchanged(Trio, [zero, zero], always) == zero
 
 
-def test_arguments_are_put_in_order_by_one_function_and_not_by_the_property_steps():
+def test_one_round_leaves_the_rules_for_one_argument_and_none_until_the_steps_change_nothing():
+    Sack = declare_function("RoundSack", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(
+        Sack, is_associative=True, is_commutative=True, identity_element=0, is_idempotent=True,
+    )
+
+    assert one_round_at_one_node(Sack(x, x, zero), always) == Sack(x)
+    assert one_round_at_one_node(Sack(x), always) == x
+    assert one_round_at_one_node(Sack(zero, zero), always) == Sack()
+    assert one_round_at_one_node(Sack(), always) == zero
+    assert one_round_at_one_node(Sack(y, x, y), always) == Sack(y, x, y)
+    assert rounds_until_unchanged(Sack, [y, x, y, zero], always) == Sack(x, y)
+
+
+def test_one_round_at_a_head_that_is_not_associative_applies_the_rules_at_once_and_only_to_two_arguments():
+    Duo = declare_function("RoundDuo", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(Duo, identity_element=0, is_idempotent=True)
+
+    assert one_round_at_one_node(Duo(x, zero), always) == x
+    assert one_round_at_one_node(Duo(zero, zero), always) == zero
+    assert one_round_at_one_node(Duo(x, x), always) == x
+    assert one_round_at_one_node(Duo(y, x), always) == Duo(y, x)
+    assert one_round_at_one_node(Duo(x), always) == Duo(x)
+    assert one_round_at_one_node(Duo(x, zero, zero), always) == Duo(x, zero, zero)
+    assert one_round_at_one_node(Duo(), always) == Duo()
+
+
+def test_one_round_evaluates_number_literals_before_any_step():
+    assert one_round_at_one_node(Add(zero, NumberKind(2), NumberKind(3)), always) == NumberKind(5)
+    assert one_round_at_one_node(Add(zero, NumberKind(2), x), always) == Add(NumberKind(2), x)
+
+
+def functions_that_call(name):
+    return {
+        (module.__name__.split(".")[-1], function.name)
+        for module in (normalising, property_steps, traversal)
+        for function in ast.walk(ast.parse(Path(module.__file__).read_text(encoding="utf-8")))
+        if isinstance(function, ast.FunctionDef)
+        for node in ast.walk(function)
+        if isinstance(node, ast.Call) and getattr(node.func, "id", None) == name
+    }
+
+
+def test_arguments_are_put_in_order_in_one_place_that_only_the_walk_calls():
     library = Path(traversal.__file__).parent.parent
     files_that_sort = [path.name for path in library.rglob("*.py") if "sort" in path.read_text(encoding="utf-8")]
     assert files_that_sort == ["traversal.py"]
-    assert inspect.getsource(traversal).count("sort") == 1
+    assert functions_that_call("sorted") == {("traversal", "arguments_in_order")}
+    assert functions_that_call("arguments_in_order") == {("traversal", "arranged")}
+    assert functions_that_call("arranged") == {("traversal", "_arranged_before_each_round")}
+    assert functions_that_call("_arranged_before_each_round") == {
+        ("traversal", "bottom_up_every_node"), ("traversal", "walk"),
+    }
