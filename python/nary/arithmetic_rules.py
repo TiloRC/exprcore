@@ -25,10 +25,10 @@ a = NumberKind("a")
 
 add = property_rules(Add) + [
     rule(a + a, 2 * a, name="add_self"),
-    rule(Add(a, Mul(-1, a)), Add.identity_element, name="add_inverse"),
+    rule(Add(a, Mul(-1, a)), Add.properties.identity_element, name="add_inverse"),
 ]
 mul = property_rules(Mul) + [
-    rule(Mul(a, Pow(a, -1)), Mul.identity_element, when=Ne(a, 0), name="mul_inverse"),
+    rule(Mul(a, Pow(a, -1)), Mul.properties.identity_element, when=Ne(a, 0), name="mul_inverse"),
 ]
 power = [
     rule(a ** 1, a, name="pow_one"),
