@@ -441,6 +441,52 @@ def test_steps_stop_once_a_head_that_is_not_associative_has_other_than_two_argum
     assert normalise(Options(wrap(x), y)) == Options(wrap(x), y, z)
 
 
+def test_every_step_is_given_arguments_that_are_flat_and_in_order():
+    first = declare_constant("first", NumberKind)
+    declare_property("is_given_another_of_itself_around_first")
+    declare_property("is_recorded")
+    recorded = []
+
+    @step("is_given_another_of_itself_around_first")
+    def with_first(head, args):
+        return args if first in args else args + [head(first)]
+
+    @step("is_recorded")
+    def record(head, args):
+        recorded.append(args)
+        return args
+
+    Pile = declare_function("Pile", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(
+        Pile, is_associative=True, is_commutative=True,
+        is_given_another_of_itself_around_first=True, is_recorded=True,
+    )
+
+    assert normalise(Pile(z, y)) == Pile(first, y, z)
+    assert recorded == [[first, y, z]]
+
+
+def test_steps_whose_result_depends_on_their_order_are_tried_in_the_order_their_properties_were_declared():
+    layer = declare_function("layer", NumberKind, returns=NumberKind, domain=true)
+    declare_property("is_without_one_layer")
+
+    @step("is_without_one_layer")
+    def without_one_layer(head, args):
+        return [e.args[0] if not e.is_atom and e.head == layer else e for e in args]
+
+    def two_arguments(name):
+        return declare_function(name, NumberKind, NumberKind, returns=NumberKind, domain=true)
+
+    IdentityFirst, LayersFirst = two_arguments("IdentityFirst"), two_arguments("LayersFirst")
+    declare_properties(IdentityFirst, identity_element=0, is_without_one_layer=True)
+    declare_properties(LayersFirst, is_without_one_layer=True, identity_element=0)
+
+    assert normalise(IdentityFirst(layer(layer(x)), 0)) == layer(layer(x))
+    assert normalise(LayersFirst(layer(layer(x)), 0)) == x
+    assert normalise(IdentityFirst(layer(layer(x)), y)) == IdentityFirst(x, y)
+    assert normalise(LayersFirst(layer(layer(x)), y)) == LayersFirst(x, y)
+
+
 def test_a_per_argument_step_is_held_back_only_for_arguments_that_may_have_no_value():
     declare_property("is_thinned_in_pairs")
 

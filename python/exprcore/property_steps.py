@@ -4,9 +4,10 @@ from itertools import groupby
 from typing import Callable, NamedTuple
 
 from ._core import Expr
+from .arranging import flat_and_in_order
 from .properties import is_property
 
-__all__ = ["apply_each_step_once", "step", "steps_apply_to"]
+__all__ = ["after_the_first_step_that_changes_them", "step", "steps_apply_to"]
 
 
 class _Step(NamedTuple):
@@ -99,45 +100,48 @@ def steps_apply_to(head: Expr, args: list[Expr]) -> bool:
     return head.properties.is_associative or len(args) == 2
 
 
-def apply_each_step_once(head: Expr, args: list[Expr], has_a_value: Callable) -> list[Expr]:
-    """Call each function that step registered for a property of head, on what the one before it returned.
+def after_the_first_step_that_changes_them(head: Expr, args: list[Expr], has_a_value: Callable) -> list[Expr]:
+    """Call the functions that step registered for the properties of head, in the order declared, until one changes args.
 
     Args:
         head: A function.
-        args: Its arguments.
+        args: Its arguments, as flat_and_in_order(head, args) leaves them.
         has_a_value: Called as has_a_value(arg). An argument is removed only where this
             returns True.
 
     Returns:
-        The arguments that are left. No function is called once steps_apply_to(head, the
-        arguments that are left) is False.
+        What that function returned, as flat_and_in_order leaves it. args where no function
+        changes them or steps_apply_to(head, args) is False.
 
-    >>> from exprcore_numbers import Many, Mul, NumberKind, declare_function, log, sin
-    >>> from exprcore.logic import true
-    >>> from exprcore.properties import declare_properties
+    >>> from exprcore_numbers import BoolKind, Mul, NumberKind, log, sin
+    >>> from exprcore.logic import And
     >>> from exprcore.rewriting import _has_a_value
     >>> x, y, one, zero = NumberKind("x"), NumberKind("y"), NumberKind(1), NumberKind(0)
-    >>> has_a_value = lambda e: _has_a_value(e, lambda condition: False)
-    >>> apply_each_step_once(Mul, [one, x, y, one], has_a_value), apply_each_step_once(Mul, [one], has_a_value)
-    ([x, y], [])
-    >>> apply_each_step_once(Mul, [zero, sin(x)], has_a_value), apply_each_step_once(Mul, [zero, log(x)], has_a_value)
+    >>> def after(head, args):
+    ...     return after_the_first_step_that_changes_them(head, args, lambda e: _has_a_value(e, lambda condition: False))
+    >>> after(Mul, [one, one, x, y]), after(Mul, [x, y]), after(Mul, [one])
+    ([x, y], [x, y], [])
+    >>> after(Mul, [zero, sin(x)]), after(Mul, [zero, log(x)])
     ([0], [0, log(x)])
-    >>> Either = declare_function("Either", Many(NumberKind), returns=NumberKind, domain=true)
-    >>> declare_properties(Either, identity_element=0, is_idempotent=True)
-    >>> apply_each_step_once(Either, [x, zero], has_a_value), apply_each_step_once(Either, [x, zero, x], has_a_value)
-    ([x], [x, 0, x])
+    >>> p, true = BoolKind("p"), And.properties.identity_element
+    >>> after(And, [p, p, true]), after(And, [p, p])
+    ([p, p], [p])
     """
     properties = head.properties
+    if not steps_apply_to(head, args):
+        return args
     for name, value in properties:
-        if not steps_apply_to(head, args):
-            break
         registered = _step_of_property.get(name)
         if registered is None or (registered.commutative_only and not properties.is_commutative):
             continue
         declared_value = () if name.startswith("is_") else (value,)
-        args = _apply_step_keeping_arguments_without_a_value(
+        args_after_the_step = _apply_step_keeping_arguments_without_a_value(
             registered, head, args, declared_value, has_a_value,
         )
+        if args_after_the_step != args:
+            args_after_the_step = flat_and_in_order(head, args_after_the_step)
+        if args_after_the_step != args:
+            return args_after_the_step
     return args
 
 
