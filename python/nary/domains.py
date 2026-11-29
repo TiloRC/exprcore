@@ -28,7 +28,6 @@ A domain must be a BoolKind expression whose symbols are all parameters.
 
 from . import _core
 from ._core import Expr
-from .ground_evaluation import on_literals
 from .kinds import BoolKind
 
 __all__ = ["declare_function", "domain", "domain_of"]
@@ -62,9 +61,6 @@ def declare_function(name, *parameters, returns, domain, evaluate_ground=None):
                 raise ValueError(
                     f"the domain of {name} mentions {e!r}, which is not one of its parameters"
                 )
-
-    if isinstance(evaluate_ground, on_literals):
-        evaluate_ground = evaluate_ground.returning_literals_of(returns)
 
     if evaluate_ground is not None and not callable(evaluate_ground):
         raise TypeError(

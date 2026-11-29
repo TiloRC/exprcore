@@ -4,7 +4,7 @@ from itertools import groupby
 from typing import Callable, NamedTuple
 
 from ._core import Expr
-from .ground_evaluation import with_groups_of_ground_arguments_evaluated
+from .ground_evaluation import with_ground_arguments_combined
 from .properties import is_property
 
 __all__ = ["apply_property_steps", "step"]
@@ -150,7 +150,7 @@ def _apply_steps_until_unchanged(
             args_after_steps = _apply_step_keeping_arguments_without_a_value(
                 registered, head, args_after_steps, declared_value, has_a_value,
             )
-        args_after_steps = with_groups_of_ground_arguments_evaluated(head, args_after_steps)
+        args_after_steps = with_ground_arguments_combined(head, args_after_steps)
         if args_after_steps == args:
             return args
         args = args_after_steps

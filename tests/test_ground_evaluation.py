@@ -1,8 +1,9 @@
 import pytest
 
+from itertools import permutations
+
 from nary import (
-    Add, BoolKind, Lt, Many, Mul, NumberKind, Rational, cos, declare_function, log, on_literals,
-    pi, sin,
+    Add, BoolKind, Lt, Many, Mul, NumberKind, Rational, cos, declare_function, log, pi, sin,
 )
 from nary.logic import And, Not, Or, false, true
 from nary.normalising import normalise
@@ -10,6 +11,28 @@ from nary.properties import declare_properties
 
 x = NumberKind("x")
 p = BoolKind("p")
+
+
+def larger_literal(first, second):
+    if first.is_literal and second.is_literal:
+        return max(first.value, second.value)
+    return None
+
+
+def later_literal(first, second):
+    return second if first.is_literal and second.is_literal else None
+
+
+Largest = declare_function(
+    "GroundLargest", Many(NumberKind), returns=NumberKind, domain=true,
+    evaluate_ground=larger_literal,
+)
+declare_properties(Largest, is_associative=True, is_commutative=True)
+Latest = declare_function(
+    "GroundLatest", Many(NumberKind), returns=NumberKind, domain=true,
+    evaluate_ground=later_literal,
+)
+declare_properties(Latest, is_associative=True)
 
 
 def test_literals_are_combined_beside_a_constant_and_a_symbol():
@@ -68,75 +91,73 @@ def test_evaluate_ground_is_not_called_when_an_argument_has_a_symbol():
     assert normalise(Twice(x)) == Twice(x)
 
 
-def test_neighbouring_ground_arguments_of_a_head_that_is_not_commutative_are_evaluated():
-    Last = declare_function(
-        "GroundLast", Many(NumberKind), returns=NumberKind, domain=true,
-        evaluate_ground=lambda *args: args[-1],
-    )
-    declare_properties(Last, is_associative=True)
-    assert normalise(Last(2, pi, x, 3, 4)) == Last(pi, x, 4)
+def test_a_sum_combines_its_numbers_in_every_order_of_arrival():
+    for args in permutations([NumberKind(2), pi, NumberKind(3)]):
+        assert normalise(Add(*args)) == Add(5, pi)
 
 
-def test_a_constant_among_the_arguments_stops_a_function_made_by_on_literals():
-    Largest = declare_function(
-        "GroundLargest", Many(NumberKind), returns=NumberKind, domain=true,
-        evaluate_ground=on_literals(max),
-    )
-    declare_properties(Largest, is_associative=True, is_commutative=True)
-    assert normalise(Largest(2, pi, 3)) == Largest(2, 3, pi)
+def test_a_product_combines_its_numbers_in_every_order_of_arrival():
+    for args in permutations([NumberKind(2), pi, NumberKind(3)]):
+        assert normalise(Mul(*args)) == Mul(6, pi)
 
 
-def test_a_ground_argument_that_may_have_no_value_stops_a_function_made_by_on_literals():
-    Largest = declare_function(
-        "GroundLargestBesideLog", Many(NumberKind), returns=NumberKind, domain=true,
-        evaluate_ground=on_literals(max),
-    )
-    declare_properties(Largest, is_associative=True, is_commutative=True)
-    assert normalise(Largest(2, log(0), 3)) == Largest(2, 3, log(0))
+def test_evaluate_ground_is_the_function_that_was_declared():
+    assert Largest.evaluate_ground is larger_literal
 
 
-def test_a_symbol_among_the_arguments_does_not_stop_a_function_made_by_on_literals():
-    Largest = declare_function(
-        "GroundLargestBesideSymbol", Many(NumberKind), returns=NumberKind, domain=true,
-        evaluate_ground=on_literals(max),
-    )
-    declare_properties(Largest, is_associative=True, is_commutative=True)
+def test_a_python_value_from_evaluate_ground_becomes_a_literal_of_the_kind_the_function_returns():
+    assert larger_literal(NumberKind(2), NumberKind(3)) == 3
+    assert normalise(Largest(2, 3)) == NumberKind(3)
+
+
+def test_a_commutative_head_combines_ground_arguments_on_the_two_sides_of_a_constant():
+    for args in permutations([NumberKind(2), pi, NumberKind(3)]):
+        assert normalise(Largest(*args)) == Largest(3, pi)
+
+
+def test_a_commutative_head_combines_ground_arguments_beside_one_that_may_have_no_value():
+    assert normalise(Largest(2, log(0), 3)) == Largest(3, log(0))
+
+
+def test_a_commutative_head_combines_ground_arguments_on_the_two_sides_of_a_symbol():
     assert normalise(Largest(2, x, 3)) == Largest(3, x)
 
 
-def test_a_constant_between_literals_stops_a_function_made_by_on_literals_that_is_not_commutative():
-    Latest = declare_function(
-        "GroundLatest", Many(NumberKind), returns=NumberKind, domain=true,
-        evaluate_ground=on_literals(lambda *values: values[-1]),
-    )
-    declare_properties(Latest, is_associative=True)
+def test_a_commutative_head_combines_many_ground_arguments_into_one():
+    assert normalise(Largest(4, 1, x, 5, pi, 2)) == Largest(5, pi, x)
+
+
+def test_a_head_that_is_not_commutative_does_not_combine_across_a_constant():
     assert normalise(Latest(2, pi, 3)) == Latest(2, pi, 3)
 
 
-def test_a_constant_after_neighbouring_literals_stops_a_function_made_by_on_literals():
-    Latest = declare_function(
-        "GroundLatestOfNeighbours", Many(NumberKind), returns=NumberKind, domain=true,
-        evaluate_ground=on_literals(lambda *values: values[-1]),
-    )
-    declare_properties(Latest, is_associative=True)
-    assert normalise(Latest(1, 2, pi, 3)) == Latest(1, 2, pi, 3)
+def test_a_head_that_is_not_commutative_does_not_combine_across_a_symbol():
+    assert normalise(Latest(2, x, 3)) == Latest(2, x, 3)
 
 
-def test_a_symbol_after_neighbouring_literals_does_not_stop_a_function_made_by_on_literals():
-    Latest = declare_function(
-        "GroundLatestBesideSymbol", Many(NumberKind), returns=NumberKind, domain=true,
-        evaluate_ground=on_literals(lambda *values: values[-1]),
-    )
-    declare_properties(Latest, is_associative=True)
+def test_a_head_that_is_not_commutative_combines_neighbours_before_a_constant():
+    assert normalise(Latest(1, 2, pi, 3)) == Latest(2, pi, 3)
+
+
+def test_a_head_that_is_not_commutative_combines_neighbours_before_a_symbol():
     assert normalise(Latest(1, 2, x, 3)) == Latest(2, x, 3)
 
 
-def test_a_function_made_by_on_literals_that_is_not_associative_needs_every_argument_a_literal():
-    Larger = declare_function(
-        "GroundLarger", NumberKind, NumberKind, returns=NumberKind, domain=true,
-        evaluate_ground=on_literals(max),
+def test_a_head_that_is_not_commutative_combines_each_run_of_neighbours_from_left_to_right():
+    assert normalise(Latest(1, 2, 3, pi, 4, 5, x, 6, 7)) == Latest(3, pi, 5, x, 7)
+
+
+def test_a_pair_that_gives_none_is_kept_and_the_next_argument_is_tried_with_the_right_one():
+    assert normalise(Latest(1, pi, 2, 3)) == Latest(1, pi, 3)
+
+
+def test_evaluate_ground_of_a_head_that_is_not_associative_gets_every_argument_at_once():
+    Middle = declare_function(
+        "GroundMiddle", NumberKind, NumberKind, NumberKind, returns=NumberKind, domain=true,
+        evaluate_ground=lambda low, value, high: value,
     )
-    assert Larger.evaluate_ground(NumberKind(2), pi) is None
+    assert normalise(Middle(1, pi, 3)) == pi
+    assert normalise(Middle(1, x, 3)) == Middle(1, x, 3)
 
 
 def test_not_true_is_false():
@@ -236,11 +257,10 @@ def test_sin_of_half_pi_is_one():
     assert normalise(sin(Rational(1, 2) * pi)) == NumberKind(1)
 
 
-def test_an_evaluate_ground_that_never_stops_changing_its_arguments_raises():
+def test_a_result_that_has_the_head_of_the_node_leaves_the_two_arguments_as_they_are():
     Swap = declare_function(
         "GroundSwap", Many(NumberKind), returns=NumberKind, domain=true,
         evaluate_ground=lambda first, second: Swap(second, first),
     )
     declare_properties(Swap, is_associative=True)
-    with pytest.raises(RuntimeError, match="never stop changing"):
-        normalise(Swap(pi, 2))
+    assert normalise(Swap(pi, 2)) == Swap(pi, 2)

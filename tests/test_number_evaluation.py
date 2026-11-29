@@ -4,9 +4,10 @@ import pytest
 
 from nary import (
     Add, BoolKind, E, Eq, Ge, Gt, Le, Lt, Many, Mul, Ne, NumberKind, Pow, Rational,
-    declare_function, declare_kind, exp, log, on_literals, pi, re, sin,
+    declare_function, declare_kind, exp, log, pi, re, sin,
 )
 from nary.calculus import NumberFunction
+from nary.ground_evaluation import on_values
 from nary.properties import declare_properties, is_property
 from nary._numbers import MAX_BITS
 from nary.logic import false, true
@@ -15,12 +16,12 @@ from nary.normalising import normalise
 
 Max = declare_function(
     "EvalMax", Many(NumberKind), returns=NumberKind, domain=true,
-    evaluate_ground=on_literals(max),
+    evaluate_ground=on_values(max),
 )
 declare_properties(Max, is_associative=True, is_commutative=True)
 First = declare_function(
     "EvalFirst", Many(NumberKind), returns=NumberKind, domain=true,
-    evaluate_ground=on_literals(lambda first, *rest: first),
+    evaluate_ground=on_values(lambda first, *rest: first),
 )
 declare_properties(First, is_associative=True)
 
@@ -297,28 +298,28 @@ def test_zero_absorbs_a_square():
     assert normalise(Mul(0, Pow(NumberKind("x"), 2))) == NumberKind(0)
 
 
-def test_evaluate_ground_of_add_gives_the_literal_of_the_sum():
-    assert Add.evaluate_ground(NumberKind(2), NumberKind(3)) == NumberKind(5)
+def test_evaluate_ground_of_add_gives_the_sum_of_two_literals_as_a_python_number():
+    assert Add.evaluate_ground(NumberKind(2), NumberKind(3)) == 5
 
 
-def test_evaluate_ground_of_add_keeps_a_ground_argument_that_is_not_a_literal():
-    assert Add.evaluate_ground(NumberKind(2), pi, NumberKind(3)) == Add(5, pi)
+def test_a_sum_keeps_a_ground_argument_that_is_not_a_literal():
+    assert normalise(Add(2, pi, 3)) == Add(5, pi)
 
 
-def test_evaluate_ground_of_add_gives_none_for_what_it_gave():
+def test_evaluate_ground_of_add_gives_none_for_a_literal_and_a_constant():
     assert Add.evaluate_ground(NumberKind(5), pi) is None
 
 
-def test_evaluate_ground_of_mul_keeps_a_ground_argument_that_is_not_a_literal():
-    assert Mul.evaluate_ground(NumberKind(2), pi, NumberKind(3)) == Mul(6, pi)
+def test_a_product_keeps_a_ground_argument_that_is_not_a_literal():
+    assert normalise(Mul(2, pi, 3)) == Mul(6, pi)
 
 
-def test_evaluate_ground_of_a_comparison_gives_true():
-    assert Lt.evaluate_ground(NumberKind(1), NumberKind(2)) == true
+def test_evaluate_ground_of_a_comparison_gives_a_python_bool():
+    assert Lt.evaluate_ground(NumberKind(1), NumberKind(2)) is True
 
 
-def test_evaluate_ground_of_pow_gives_an_integer_literal():
-    result = Pow.evaluate_ground(NumberKind(2), NumberKind(3))
+def test_a_power_of_integers_is_an_integer_literal():
+    result = normalise(Pow(2, 3))
     assert repr(result) == "8" and type(result.value) is int
 
 
@@ -334,12 +335,13 @@ def test_exp_has_no_evaluate_ground():
     assert exp.evaluate_ground is None
 
 
-def test_on_literals_makes_a_function_of_literals_from_a_function_of_values():
+def test_on_values_makes_a_function_of_expressions_from_a_function_of_values():
     Smallest = declare_function(
         "EvalSmallest", Many(NumberKind), returns=NumberKind, domain=true,
-        evaluate_ground=on_literals(min),
+        evaluate_ground=on_values(min),
     )
-    assert Smallest.evaluate_ground(NumberKind(2), NumberKind(3)) == NumberKind(2)
+    assert Smallest.evaluate_ground(NumberKind(2), NumberKind(3)) == 2
+    assert Smallest.evaluate_ground(NumberKind(2), pi) is None
 
 
 def test_a_function_declared_without_evaluate_ground_has_none():
@@ -373,7 +375,7 @@ def test_evaluate_ground_cannot_be_given_to_declare_properties():
 def test_a_freshly_declared_head_of_three_arguments_is_evaluated():
     Clamp = declare_function(
         "EvalClamp", NumberKind, NumberKind, NumberKind, returns=NumberKind, domain=true,
-        evaluate_ground=on_literals(lambda low, value, high: min(max(low, value), high)),
+        evaluate_ground=on_values(lambda low, value, high: min(max(low, value), high)),
     )
     assert normalise(Clamp(0, 7, 5)) == NumberKind(5)
 
@@ -389,7 +391,7 @@ def test_a_freshly_declared_maximum_combines_its_numbers_beside_a_symbol():
 def test_a_freshly_declared_head_of_one_argument_is_evaluated():
     Negate = declare_function(
         "EvalNegate", NumberKind, returns=NumberKind, domain=true,
-        evaluate_ground=on_literals(lambda value: -value),
+        evaluate_ground=on_values(lambda value: -value),
     )
     assert normalise(Negate(Rational(1, 2))) == Rational(-1, 2)
 
@@ -397,7 +399,7 @@ def test_a_freshly_declared_head_of_one_argument_is_evaluated():
 def test_a_freshly_declared_head_of_one_argument_is_left_alone_on_a_symbol():
     Opposite = declare_function(
         "EvalOpposite", NumberKind, returns=NumberKind, domain=true,
-        evaluate_ground=on_literals(lambda value: -value),
+        evaluate_ground=on_values(lambda value: -value),
     )
     assert normalise(Opposite(NumberKind("x"))) == Opposite(NumberKind("x"))
 
@@ -420,7 +422,7 @@ def test_numbers_of_a_head_that_is_not_commutative_are_not_combined_across_a_sym
 def test_a_freshly_declared_head_may_give_none_to_leave_its_literals():
     Ratio = declare_function(
         "EvalRatio", NumberKind, NumberKind, returns=NumberKind, domain=true,
-        evaluate_ground=on_literals(lambda a, b: Fraction(a) / b if b else None),
+        evaluate_ground=on_values(lambda a, b: Fraction(a) / b if b else None),
     )
     assert (normalise(Ratio(1, 2)), normalise(Ratio(1, 0))) == (Rational(1, 2), Ratio(1, 0))
 
@@ -428,7 +430,7 @@ def test_a_freshly_declared_head_may_give_none_to_leave_its_literals():
 def test_a_freshly_declared_comparison_gives_a_result_of_another_kind():
     Divides = declare_function(
         "EvalDivides", NumberKind, NumberKind, returns=BoolKind, domain=true,
-        evaluate_ground=on_literals(lambda a, b: b % a == 0),
+        evaluate_ground=on_values(lambda a, b: b % a == 0),
     )
     assert (normalise(Divides(3, 6)), normalise(Divides(4, 6))) == (true, false)
 
@@ -527,7 +529,6 @@ def test_a_square_root_that_is_rational():
     assert normalise(Pow(4, Rational(1, 2))) == NumberKind(2)
 
 
-@pytest.mark.xfail(strict=True, reason="the size of a product is estimated from its factors before they cancel")
 def test_a_small_product_of_large_factors_that_cancel():
     large = 2**MAX_BITS
     assert normalise(Mul(large, large, Rational(1, large))) == NumberKind(large)
@@ -542,7 +543,7 @@ def test_a_small_sum_of_rationals_with_one_large_denominator():
 def test_a_fraction_with_denominator_one_becomes_an_integer_literal():
     Halve = declare_function(
         "EvalHalve", NumberKind, returns=NumberKind, domain=true,
-        evaluate_ground=on_literals(lambda value: Fraction(value, 2)),
+        evaluate_ground=on_values(lambda value: Fraction(value, 2)),
     )
     result = normalise(Halve(4))
     assert repr(result) == "2" and type(result.value) is int
@@ -551,7 +552,7 @@ def test_a_fraction_with_denominator_one_becomes_an_integer_literal():
 def test_a_freshly_declared_maximum_over_a_fresh_kind_gives_a_literal_of_that_kind():
     Count = declare_kind("EvalCount", literals=(int,))
     CountMax = declare_function(
-        "EvalCountMax", Many(Count), returns=Count, domain=true, evaluate_ground=on_literals(max),
+        "EvalCountMax", Many(Count), returns=Count, domain=true, evaluate_ground=on_values(max),
     )
     declare_properties(CountMax, is_associative=True, is_commutative=True)
     result = normalise(CountMax(Count(2), Count(3)))
@@ -561,7 +562,7 @@ def test_a_freshly_declared_maximum_over_a_fresh_kind_gives_a_literal_of_that_ki
 def test_a_symbol_among_the_arguments_of_a_head_that_is_not_associative_is_left_alone():
     Ratio = declare_function(
         "EvalRatioOfSymbol", NumberKind, NumberKind, returns=NumberKind, domain=true,
-        evaluate_ground=on_literals(lambda a, b: Fraction(a) / b),
+        evaluate_ground=on_values(lambda a, b: Fraction(a) / b),
     )
     assert normalise(Ratio(NumberKind("x"), 2)) == Ratio(NumberKind("x"), 2)
 
@@ -570,7 +571,7 @@ def test_literals_of_two_kinds_are_both_passed_as_their_values():
     Count = declare_kind("EvalRepeats", literals=(int,))
     Repeat = declare_function(
         "EvalRepeat", NumberKind, Count, returns=NumberKind, domain=true,
-        evaluate_ground=on_literals(lambda number, times: number * times),
+        evaluate_ground=on_values(lambda number, times: number * times),
     )
     assert normalise(Repeat(Rational(1, 2), Count(4))) == NumberKind(2)
 
@@ -584,7 +585,7 @@ def test_a_literal_of_another_kind_cannot_be_an_argument_of_add():
 def test_an_error_raised_by_evaluate_ground_propagates():
     Quotient = declare_function(
         "EvalQuotient", NumberKind, NumberKind, returns=NumberKind, domain=true,
-        evaluate_ground=on_literals(lambda a, b: a // b),
+        evaluate_ground=on_values(lambda a, b: a // b),
     )
     with pytest.raises(ZeroDivisionError):
         normalise(Quotient(1, 0))

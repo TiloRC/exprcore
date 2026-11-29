@@ -1,47 +1,58 @@
 """The symmetries of a square: (rotations, flipped) turns it that many quarters, then maybe flips it."""
 
 from itertools import product
+from typing import NamedTuple
 
 import pytest
 
-from nary import (
-    Many, declare_function, declare_kind, declare_kind_family, on_literals, set_operator,
-)
+from nary import Many, declare_function, declare_kind, declare_kind_family, set_operator
 from nary.logic import true
 from nary.normalising import normalise
 from nary.properties import declare_properties
 
 N = 4
-DihedralKind = declare_kind("DihedralKind", literals=(tuple,))
-identity, r, s = DihedralKind((0, False)), DihedralKind((1, False)), DihedralKind((0, True))
 
 
-def composed(*elements):
-    rotations, flipped = 0, False
-    for more_rotations, more_flipped in elements:
-        rotations = (rotations + (-more_rotations if flipped else more_rotations)) % N
-        flipped ^= more_flipped
-    return rotations, flipped
+class Element(NamedTuple):
+    rotations: int
+    flipped: bool
+
+    def __repr__(self):
+        turned = {0: "", 1: "r"}.get(self.rotations, f"r^{self.rotations}")
+        return turned + "s" * self.flipped or "1"
 
 
-def inverted(element):
-    rotations, flipped = element
-    return element if flipped else ((-rotations) % N, False)
+def element(rotations, flipped):
+    return Element(rotations % N, bool(flipped))
+
+
+DihedralKind = declare_kind("DihedralKind", literals=(Element,))
+identity, r, s = map(DihedralKind, [element(0, False), element(1, False), element(0, True)])
+
+
+def composed(first, second):
+    first, second = first.value, second.value
+    turn = -second.rotations if first.flipped else second.rotations
+    return element(first.rotations + turn, first.flipped ^ second.flipped)
+
+
+def inverted(e):
+    return e if e.value.flipped else element(-e.value.rotations, False)
 
 
 Compose = declare_function(
-    "Compose", Many(DihedralKind), returns=DihedralKind, domain=true,
-    evaluate_ground=on_literals(composed),
+    "Compose", Many(DihedralKind), returns=DihedralKind, domain=true, evaluate_ground=composed,
 )
 Inverse = declare_function(
-    "Inverse", DihedralKind, returns=DihedralKind, domain=true,
-    evaluate_ground=on_literals(inverted),
+    "Inverse", DihedralKind, returns=DihedralKind, domain=true, evaluate_ground=inverted,
 )
 declare_properties(Compose, is_associative=True, identity_element=identity)
 set_operator(DihedralKind, "*", Compose)
 
 x, y = DihedralKind("x"), DihedralKind("y")
-ELEMENTS = [(rotations, flipped) for flipped in (False, True) for rotations in range(N)]
+ELEMENTS = [
+    DihedralKind(element(rotations, flipped)) for flipped in (False, True) for rotations in range(N)
+]
 
 
 def test_the_star_builds_a_composition_and_simplifies_nothing():
@@ -49,15 +60,15 @@ def test_the_star_builds_a_composition_and_simplifies_nothing():
 
 
 def test_two_rotations_then_a_flip():
-    assert normalise(r * r * s) == DihedralKind((2, True))
+    assert normalise(r * r * s) == DihedralKind(element(2, True))
 
 
 def test_a_flip_then_a_rotation():
-    assert normalise(s * r) == DihedralKind((3, True))
+    assert normalise(s * r) == DihedralKind(element(3, True))
 
 
 def test_a_rotation_then_a_flip():
-    assert normalise(r * s) == DihedralKind((1, True))
+    assert normalise(r * s) == DihedralKind(element(1, True))
 
 
 def test_a_rotation_and_a_flip_give_different_elements_in_the_two_orders():
@@ -73,7 +84,7 @@ def test_two_flips_are_the_identity():
 
 
 def test_the_inverse_of_a_rotation_is_three_rotations():
-    assert normalise(Inverse(r)) == DihedralKind((3, False))
+    assert normalise(Inverse(r)) == DihedralKind(element(3, False))
 
 
 def test_the_inverse_of_a_flip_is_the_flip():
@@ -81,15 +92,15 @@ def test_the_inverse_of_a_flip_is_the_flip():
 
 
 def test_the_inverse_of_a_composition_of_literals_is_a_literal():
-    assert normalise(Inverse(r * s)) == DihedralKind((1, True))
+    assert normalise(Inverse(r * s)) == DihedralKind(element(1, True))
 
 
 def test_neighbouring_literals_before_a_symbol_are_combined():
-    assert normalise(r * s * x) == Compose((1, True), x)
+    assert normalise(r * s * x) == Compose(element(1, True), x)
 
 
 def test_neighbouring_literals_after_a_symbol_are_combined():
-    assert normalise(x * s * r) == Compose(x, (3, True))
+    assert normalise(x * s * r) == Compose(x, element(3, True))
 
 
 def test_literals_on_the_two_sides_of_a_symbol_are_not_combined():
@@ -105,7 +116,7 @@ def test_two_symbols_are_not_put_in_another_order():
 
 
 def test_each_run_of_neighbouring_literals_in_a_longer_composition_is_combined():
-    combined = Compose((1, True), x, (3, True), y, (1, False))
+    combined = Compose(element(1, True), x, element(3, True), y, element(1, False))
     assert normalise(r * s * x * s * r * y * r) == combined
 
 
@@ -134,11 +145,11 @@ def test_a_composition_of_nothing_is_the_identity():
 
 
 def test_rotations_nested_on_the_two_sides_and_the_flat_composition_agree():
-    assert normalise((x * r) * (r * y)) == normalise(Compose(x, r, r, y)) == Compose(x, (2, False), y)
+    assert normalise((x * r) * (r * y)) == normalise(Compose(x, r, r, y)) == Compose(x, element(2, False), y)
 
 
 def test_literals_nested_to_the_right_and_the_flat_composition_agree():
-    assert normalise(r * (s * x)) == normalise(Compose(r, s, x)) == Compose((1, True), x)
+    assert normalise(r * (s * x)) == normalise(Compose(r, s, x)) == Compose(element(1, True), x)
 
 
 def test_a_literal_and_its_inverse_in_different_groups_and_the_flat_composition_agree():
@@ -174,7 +185,8 @@ def test_every_element_composed_with_its_inverse_is_the_identity_in_a_loop():
 def test_every_triple_of_elements_composes_to_the_same_literal_in_both_nestings_in_a_loop():
     for a, b, c in product(ELEMENTS, repeat=3):
         left, right = Compose(Compose(a, b), c), Compose(a, Compose(b, c))
-        assert normalise(left) == normalise(right) == DihedralKind(composed(a, b, c))
+        all_three = DihedralKind(composed(DihedralKind(composed(a, b)), c))
+        assert normalise(left) == normalise(right) == all_three
 
 
 @pytest.mark.xfail(strict=True, reason="no law removes an argument and its inverse where they are neighbours")
@@ -184,7 +196,7 @@ def test_a_symbol_composed_with_its_inverse_is_the_identity():
 
 @pytest.mark.xfail(strict=True, reason="no law removes an argument and its inverse where they are neighbours")
 def test_literals_meet_and_combine_once_a_symbol_and_its_inverse_between_them_are_removed():
-    assert normalise(r * x * Inverse(x) * s) == DihedralKind((1, True))
+    assert normalise(r * x * Inverse(x) * s) == DihedralKind(element(1, True))
 
 
 @pytest.mark.xfail(strict=True, reason="no property says that a function reverses a composition")
@@ -208,12 +220,14 @@ def test_the_number_of_corners_is_a_parameter_of_the_kind():
     assert Dihedral(3) is not Dihedral(4)
 
 
-@pytest.mark.xfail(strict=True, reason="a kind accepts every value of its literal types")
 def test_a_pair_that_is_not_an_element_is_not_accepted_as_a_literal():
     with pytest.raises((TypeError, ValueError)):
-        DihedralKind((9, "no flip"))
+        DihedralKind((1, False))
 
 
-@pytest.mark.xfail(strict=True, reason="a kind has no way to write equal values as one literal")
+def test_the_elements_print_as_products_of_r_and_s():
+    assert repr(ELEMENTS) == "[1, r, r^2, r^3, s, rs, r^2s, r^3s]"
+
+
 def test_five_rotations_and_one_rotation_are_the_same_literal():
-    assert DihedralKind((5, False)) == r
+    assert DihedralKind(element(5, False)) == r
