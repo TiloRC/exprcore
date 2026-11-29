@@ -8,14 +8,12 @@ from distributivity_support import (
     cases, check_different_normal_form, check_same_normal_form, check_shape_kept, knowing, pairs,
     unequal_pairs,
 )
-from nary import (
-    Add, BoolKind, Gt, Many, Mul, Ne, NumberKind, Pow, declare_constant, declare_function,
-    declare_kind, exp, log, sin,
-)
-from nary.logic import And, Not, Or, false, true
-from nary.normalising import normalise
-from nary.property_steps import step
-from nary.properties import declare_properties, declare_property, is_property
+from exprpy import BoolKind, Many, declare_constant, declare_function, declare_kind
+from exprpy_numbers import Add, Gt, Mul, Ne, NumberKind, Pow, exp, log, sin
+from exprpy.logic import And, Not, Or, false, true
+from exprpy.normalising import normalise
+from exprpy.property_steps import step
+from exprpy.properties import declare_properties, declare_property, is_property
 
 if not is_property("distributes_over"):
     declare_property("distributes_over")
@@ -150,25 +148,25 @@ NUMBER_ARITHMETIC = [
     (Add(1, Add(x, 1)), x + 2, NUMBERS),
     (Add(-1, x, 1), x, NUMBERS),
     (Add(x, 3, -3), x, NUMBERS),
-    (Add(-2, 2), n(0), NUMBERS),
-    (Add(5, Mul(-1, 5)), n(0), NUMBERS),
-    (Mul(-1, -1), n(1), NUMBERS),
-    (Mul(2, 3, 4), n(24), NUMBERS),
-    (Add(1, 2, 3, 4), n(10), NUMBERS),
-    (Mul(2, Add(3, 4)), n(14), NUMBERS),
-    (Add(Mul(2, 3), 4), n(10), NUMBERS),
-    (Add(x, Mul(2, 3)), x + 6, NUMBERS),
+    (Add(-2, 2), n(0), None),
+    (Add(5, Mul(-1, 5)), n(0), None),
+    (Mul(-1, -1), n(1), None),
+    (Mul(2, 3, 4), n(24), None),
+    (Add(1, 2, 3, 4), n(10), None),
+    (Mul(2, Add(3, 4)), n(14), None),
+    (Add(Mul(2, 3), 4), n(10), None),
+    (Add(x, Mul(2, 3)), x + 6, None),
     (Mul(2, x, -1), Mul(-2, x), NUMBERS),
-    (sin(Add(1, 1)), sin(2), NUMBERS),
-    (Pow(2, Add(1, 2)), Pow(2, 3), NUMBERS),
-    (Mul(Add(2, 3), x), 5 * x, NUMBERS),
-    (Mul(Add(1, 1), x, y), 2 * x * y, NUMBERS),
-    (Mul(Add(2, -2), x), n(0), NUMBERS),
-    (Mul(Add(3, -3), sin(x)), n(0), NUMBERS),
-    (Mul(Add(2, -2), log(y)), Mul(0, log(y)), NUMBERS),
+    (sin(Add(1, 1)), sin(2), None),
+    (Pow(2, Add(1, 2)), Pow(2, 3), None),
+    (Mul(Add(2, 3), x), 5 * x, None),
+    (Mul(Add(1, 1), x, y), 2 * x * y, None),
+    (Mul(Add(2, -2), x), n(0), None),
+    (Mul(Add(3, -3), sin(x)), n(0), None),
+    (Mul(Add(2, -2), log(y)), Mul(0, log(y)), None),
     (Add(Mul(2, 3, x), x), 7 * x, NUMBERS),
     (Add(Mul(-1, 2, x), Mul(5, x)), 3 * x, NUMBERS),
-    (Add(2, 3) * x + Mul(-5, x), n(0), NUMBERS),
+    (Add(2, 3) * x + Mul(-5, x), n(0), COLLECT),
     (Add(Mul(0, 7), x), x, None),
     (Mul(Mul(1, 1), x), x, None),
 ]

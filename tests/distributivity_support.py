@@ -5,8 +5,8 @@ from itertools import permutations, product
 
 import pytest
 
-from nary import BoolKind
-from nary.normalising import normalise
+from exprpy import BoolKind
+from exprpy.normalising import normalise
 
 
 def value(e, at, model):
@@ -60,7 +60,7 @@ def shape(e):
     if e.is_atom:
         return repr(e)
     args = [shape(arg) for arg in e.args]
-    if getattr(e.head, "is_commutative", False):
+    if e.head.properties.is_commutative:
         args.sort()
     return f"{shape(e.head)}({', '.join(args)})"
 

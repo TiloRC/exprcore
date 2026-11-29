@@ -8,13 +8,11 @@ from distributivity_support import (
     cases, check_different_normal_form, check_same_normal_form, check_shape_kept, every_writing,
     knowing, pairs, shape, unequal_pairs,
 )
-from nary import (
-    Add, BoolKind, Lt, Many, Mul, Ne, NumberKind, Pow, cos, declare_constant, declare_function,
-    declare_kind, log, sin,
-)
-from nary.logic import And, Not, Or, false, true
-from nary.normalising import normalise
-from nary.properties import declare_properties, declare_property, is_property
+from exprpy import BoolKind, Many, declare_constant, declare_function, declare_kind
+from exprpy_numbers import Add, Lt, Mul, Ne, NumberKind, Pow, cos, log, sin
+from exprpy.logic import And, Not, Or, false, true
+from exprpy.normalising import normalise
+from exprpy.properties import declare_properties, declare_property, is_property
 
 if not is_property("distributes_over"):
     declare_property("distributes_over")
@@ -22,7 +20,6 @@ if not is_property("distributes_over"):
 COLLECT = "like terms are not collected"
 EXPONENTS = "exponents are not merged"
 ABSORPTION = "absorption is not derived"
-POWER_DOMAIN = "re of a number is not evaluated"
 
 x, y, z = (NumberKind(name) for name in "xyz")
 p, q, r = (BoolKind(name) for name in "pqr")
@@ -587,13 +584,11 @@ def test_must_not_become(e, wrong):
     check_different_normal_form(e, wrong)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=POWER_DOMAIN)
 def test_zero_times_a_power_with_a_positive_integer_exponent_is_zero():
     __tracebackhide__ = True
     check_same_normal_form(Mul(0, Pow(x, 2)), n(0))
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=POWER_DOMAIN)
 def test_zero_times_a_reciprocal_is_zero_when_the_base_is_known_to_be_nonzero():
     __tracebackhide__ = True
     check_same_normal_form(Mul(0, Pow(x, -1)), n(0), knowing(Ne(x, 0)))
