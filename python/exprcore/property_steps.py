@@ -91,16 +91,16 @@ def step(name: str, commutative_only: bool = False, per_argument: bool = False) 
 
 
 def steps_apply_to(head: Expr, args: list[Expr]) -> bool:
-    """Whether args are two arguments, or any number of arguments of a head that is associative.
+    """Whether args are two arguments, or more than two of a head that is associative.
 
-    >>> from exprcore_numbers import Add, NumberKind, Pow, sin
+    >>> from exprcore_numbers import Add, NumberKind, Pow
     >>> x, y = NumberKind("x"), NumberKind("y")
-    >>> Add.properties.is_associative, steps_apply_to(Add, [x, y, x]), steps_apply_to(Add, [x])
-    (True, True, True)
-    >>> Pow.properties.is_associative, steps_apply_to(Pow, [x, y]), steps_apply_to(sin, [x])
-    (False, True, False)
+    >>> Add.properties.is_associative, [steps_apply_to(Add, args) for args in ([x], [x, y], [x, y, x])]
+    (True, [False, True, True])
+    >>> Pow.properties.is_associative, [steps_apply_to(Pow, args) for args in ([x], [x, y], [x, y, x])]
+    (False, [False, True, False])
     """
-    return head.properties.is_associative or len(args) == 2
+    return len(args) == 2 or (head.properties.is_associative and len(args) > 2)
 
 
 def after_the_first_step_that_changes_them(head: Expr, args: list[Expr], has_a_value: Callable) -> list[Expr]:
@@ -123,7 +123,7 @@ def after_the_first_step_that_changes_them(head: Expr, args: list[Expr], has_a_v
     >>> def after(head, args):
     ...     return after_the_first_step_that_changes_them(head, args, lambda e: _has_a_value(e, lambda condition: False))
     >>> after(Mul, [one, one, x, y]), after(Mul, [x, y]), after(Mul, [one])
-    ([x, y], [x, y], [])
+    ([x, y], [x, y], [1])
     >>> after(Mul, [zero, sin(x)]), after(Mul, [zero, log(x)])
     ([0], [0, log(x)])
     >>> p = BoolKind("p")

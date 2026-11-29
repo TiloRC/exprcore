@@ -487,6 +487,24 @@ def test_steps_whose_result_depends_on_their_order_are_tried_in_the_order_their_
     assert normalise(LayersFirst(layer(layer(x)), y)) == LayersFirst(x, y)
 
 
+def test_a_step_of_an_associative_head_is_given_at_least_two_arguments():
+    after = declare_constant("after", NumberKind)
+    declare_property("is_followed_by_after")
+    numbers_of_arguments = []
+
+    @step("is_followed_by_after")
+    def with_after(head, args):
+        numbers_of_arguments.append(len(args))
+        return args if after in args else args + [after]
+
+    Row = declare_function("Row", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(Row, is_associative=True, identity_element=0, is_followed_by_after=True)
+
+    assert normalise(Row(x)) == x and normalise(Row()) == zero and normalise(Row(x, 0)) == x
+    assert normalise(Row(Row(x), y)) == normalise(Row(x, y)) == Row(x, y, after)
+    assert min(numbers_of_arguments) == 2
+
+
 def test_a_per_argument_step_is_held_back_only_for_arguments_that_may_have_no_value():
     declare_property("is_thinned_in_pairs")
 
@@ -651,6 +669,6 @@ def test_an_argument_built_by_a_step_of_another_node_with_the_head_of_this_node_
         return [Whole(Whole(e.args[0], 0), e.args[0]) if not e.is_atom and e.head == half else e for e in args]
 
     Box = declare_function("Box", Many(NumberKind), returns=NumberKind, domain=true)
-    declare_properties(Box, is_associative=True, is_made_of_halves=True)
+    declare_properties(Box, is_associative=True, is_made_of_halves=True, is_idempotent=True)
 
-    assert normalise(Whole(x, Box(half(y)))) == Whole(x, y, y)
+    assert normalise(Whole(x, Box(half(y), half(y)))) == Whole(x, y, y)

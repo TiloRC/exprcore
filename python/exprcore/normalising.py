@@ -93,9 +93,9 @@ def normalised_application(head: Expr, args: list[Expr], has_a_value: Callable) 
 
     Returns:
         A number literal where evaluate gives one. Otherwise head applied to the arguments
-        that are left when no step changes them. Where steps_apply_to(head, args): if one
-        is left, that argument, and if none is left, head.properties.identity_element
-        unless that is None.
+        that are left when no step changes them. Where head is associative, or a step has
+        left them: if one is left, that argument, and if none is left,
+        head.properties.identity_element unless that is None.
 
     >>> from exprcore_numbers import Add, Mul, NumberKind, log, sin
     >>> x, y, zero, two = NumberKind("x"), NumberKind("y"), NumberKind(0), NumberKind(2)
@@ -115,6 +115,8 @@ def normalised_application(head: Expr, args: list[Expr], has_a_value: Callable) 
         if literal is not None:
             return literal
         if not steps_apply_to(head, args):
+            if head.properties.is_associative:
+                return _the_one_left_or_the_identity_element_or_the_application(head, args)
             return head(*args)
         seen_before.append(args)
         args = after_the_first_step_that_changes_them(head, args, has_a_value)
