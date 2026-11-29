@@ -22,6 +22,7 @@ from exprcore_numbers._numbers import evaluate
 
 from . import logic_rules  # noqa: F401
 from ._core import Expr
+from .arranging import flat_and_in_order
 from .property_steps import apply_each_step_once
 from .logic import true
 from .rewriting import _has_a_value
@@ -107,8 +108,7 @@ def normalised_application(head: Expr, args: list[Expr], has_a_value: Callable) 
     (x, 0, sin(x))
     """
     properties = head.properties
-    if properties.is_associative:
-        args = [inner for arg in args for inner in _args_if_headed_by(head, arg)]
+    args = flat_and_in_order(head, args)
     literal = evaluate(head, args)
     if literal is not None:
         return literal
@@ -118,22 +118,14 @@ def normalised_application(head: Expr, args: list[Expr], has_a_value: Callable) 
             return args[0]
         if not args and properties.identity_element is not None:
             return properties.identity_element
-    return head(*(sorted(args, key=repr) if properties.is_commutative else args))
-
-
-def _args_if_headed_by(head: Expr, e: Expr) -> list[Expr]:
-    return [e] if e.is_atom or e.head != head else list(e.args)
+    return head(*args)
 
 
 def _after_the_steps_until_unchanged(head: Expr, args: list[Expr], has_a_value: Callable) -> list[Expr]:
-    seen_before = set()
-    while True:
-        if head.properties.is_commutative:
-            args = sorted(args, key=repr)
-        if tuple(args) in seen_before:
-            raise RuntimeError(f"the steps for {head!r} never stop changing {args!r}")
-        seen_before.add(tuple(args))
-        args_after_steps = apply_each_step_once(head, args, has_a_value)
-        if args_after_steps == args:
+    seen_before = []
+    while args not in seen_before:
+        seen_before.append(args)
+        args = flat_and_in_order(head, apply_each_step_once(head, args, has_a_value))
+        if args == seen_before[-1]:
             return args
-        args = args_after_steps
+    raise RuntimeError(f"the steps for {head!r} never stop changing {args!r}")

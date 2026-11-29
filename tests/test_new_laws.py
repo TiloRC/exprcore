@@ -536,8 +536,37 @@ def test_steps_that_never_stop_changing_the_arguments_raise():
         return args[::-1]
 
     Shelf = declare_function("Shelf", Many(NumberKind), returns=NumberKind, domain=true)
-    declare_properties(Shelf, is_associative=True, is_commutative=True, is_kept_in_reverse=True)
+    declare_properties(Shelf, is_associative=True, is_kept_in_reverse=True)
 
     assert normalise(Shelf(x)) == x
     with pytest.raises(RuntimeError, match="never stop changing"):
         normalise(Shelf(x, y))
+
+
+def test_the_order_in_which_a_step_returns_the_arguments_of_a_commutative_head_changes_nothing():
+    declare_property("is_returned_in_reverse")
+
+    @step("is_returned_in_reverse")
+    def reverse(head, args):
+        return args[::-1]
+
+    Heap = declare_function("Heap", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(Heap, is_associative=True, is_commutative=True, is_returned_in_reverse=True)
+
+    assert normalise(Heap(y, x, z)) == Heap(x, y, z)
+
+
+def test_an_argument_built_by_a_step_of_another_node_with_the_head_of_this_node_is_replaced_by_its_arguments():
+    half = declare_function("half", NumberKind, returns=NumberKind, domain=true)
+    Whole = declare_function("Whole", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(Whole, is_associative=True, is_commutative=True, identity_element=0)
+    declare_property("is_made_of_halves")
+
+    @step("is_made_of_halves")
+    def two_of_each_half(head, args):
+        return [Whole(Whole(e.args[0], 0), e.args[0]) if not e.is_atom and e.head == half else e for e in args]
+
+    Box = declare_function("Box", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(Box, is_associative=True, is_made_of_halves=True)
+
+    assert normalise(Whole(x, Box(half(y)))) == Whole(x, y, y)

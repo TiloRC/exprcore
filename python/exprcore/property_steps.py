@@ -124,8 +124,6 @@ def _apply_step_keeping_arguments_without_a_value(
 ) -> list[Expr]:
     if not registered.per_argument:
         new_args = list(registered.function(head, list(args), *declared_value))
-        if head.properties.is_associative:
-            _raise_if_an_added_argument_has_the_head(head, args, new_args, registered)
         removed = set(args) - set(new_args)
         return new_args if all(map(has_a_value, removed)) else args
     new_args = []
@@ -136,18 +134,6 @@ def _apply_step_keeping_arguments_without_a_value(
             copies_to_keep = copies
         new_args += [arg] * copies_to_keep
     return new_args
-
-
-def _raise_if_an_added_argument_has_the_head(
-    head: Expr, args: list[Expr], new_args: list[Expr], registered: _Step,
-) -> None:
-    for added in set(new_args) - set(args):
-        if not added.is_atom and added.head == head:
-            raise ValueError(
-                f"the step {registered.function.__name__} put {added!r} among the arguments "
-                f"of {head!r}: {head!r} is associative, so the step has to put the arguments "
-                f"of {added!r} there instead"
-            )
 
 
 @step("identity_element", per_argument=True)
