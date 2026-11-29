@@ -7,7 +7,7 @@ from exprpy_numbers.arithmetic_rules import rules
 from exprpy_numbers.calculus import Derivative, Integral, NumberFunction
 from exprpy_numbers.lean import to_lean, to_lean_example, to_lean_facts, to_lean_rule
 from exprpy.logic import And, Not, true
-from exprpy_numbers.matrices import Matrix, Trace
+from exprpy_matrices import Matrix, Trace
 from exprpy.rules import rule
 
 x, y = nr.NumberKind("x"), nr.NumberKind("y")

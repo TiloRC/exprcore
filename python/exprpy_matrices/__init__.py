@@ -1,7 +1,7 @@
 """For a Matrix, + builds MatAdd and * builds MatMul.
 
     >>> from exprpy_numbers import NumberKind
-    >>> from exprpy_numbers.matrices import Determinant, Matrix, Transpose
+    >>> from exprpy_matrices import Determinant, Matrix, Transpose
     >>> A, B = Matrix("A"), Matrix("B")
     >>> x = NumberKind("x")
     >>> Transpose(A + B) * A
@@ -23,8 +23,7 @@ A number is not accepted where a matrix is expected.
 from exprpy._core import declare_kind_family, set_operator
 from exprpy.domains import declare_function, names_awaiting_a_domain
 from exprpy.kinds import Many
-
-from .kinds import NumberKind
+from exprpy_numbers.kinds import NumberKind
 
 __all__ = [
     "MatrixKind", "Matrix",

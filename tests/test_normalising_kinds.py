@@ -5,7 +5,7 @@ import pytest
 
 from exprpy_numbers import BoolKind, Eq, Many, NumberKind, declare_constant, declare_function, declare_kind, re
 from exprpy.logic import And, Or, false, true
-from exprpy_numbers.matrices import Matrix, MatMul, Transpose
+from exprpy_matrices import Matrix, MatMul, Transpose
 from exprpy.normalising import normalise
 from exprpy.properties import declare_properties
 
