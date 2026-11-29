@@ -1,8 +1,10 @@
+import inspect
 from collections import Counter
 from functools import reduce
 from itertools import permutations
 from math import gcd
 from operator import or_
+from pathlib import Path
 
 import pytest
 
@@ -10,9 +12,10 @@ from exprcore_numbers import (
     BoolKind, Many, Ne, NumberKind, declare_constant, declare_function, declare_kind, log,
 )
 from exprcore_numbers.arithmetic import Add
-from exprcore.property_steps import step
+from exprcore import traversal
+from exprcore.property_steps import apply_each_step_once, step
 from exprcore.logic import false, true
-from exprcore.normalising import normalise
+from exprcore.normalising import apply_property_steps, normalise
 from exprcore.properties import declare_properties, declare_property
 
 x, y, z = (NumberKind(name) for name in "xyz")
@@ -509,3 +512,65 @@ def test_steps_that_never_stop_changing_the_arguments_raise():
     assert normalise(Shelf(x)) == x
     with pytest.raises(RuntimeError, match="never stop changing"):
         normalise(Shelf(x, y))
+
+
+def always(e):
+    return True
+
+
+def test_a_step_that_leaves_equal_arguments_apart_is_followed_by_putting_them_in_order():
+    declare_property("is_unwrapped")
+    wrap = declare_function("wrap", NumberKind, returns=NumberKind, domain=true)
+
+    @step("is_unwrapped")
+    def unwrap(head, args):
+        return [arg.args[0] if not arg.is_atom and arg.head == wrap else arg for arg in args]
+
+    Heap = declare_function("Heap", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(
+        Heap, is_associative=True, is_commutative=True, is_idempotent=True, is_unwrapped=True,
+    )
+
+    assert apply_each_step_once(Heap, [wrap(y), x, y], always) == [y, x, y]
+    assert apply_property_steps(Heap, [wrap(y), x, y], always) == Heap(x, y)
+    assert normalise(Heap(wrap(y), x, y)) == Heap(x, y)
+
+
+def test_each_step_is_applied_once_to_the_arguments_in_the_order_given():
+    Sack = declare_function("Sack", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(
+        Sack, is_associative=True, is_commutative=True, identity_element=0, is_idempotent=True,
+    )
+
+    assert apply_each_step_once(Sack, [y, x, zero, y], always) == [y, x, y]
+    assert apply_each_step_once(Sack, [y, zero, y, x], always) == [y, x]
+    assert apply_each_step_once(Sack, [x], always) == [x]
+    assert apply_each_step_once(Sack, [zero], always) == []
+    assert apply_property_steps(Sack, [y, x, zero, y], always) == Sack(x, y)
+    assert apply_property_steps(Sack, [x], always) == x
+    assert apply_property_steps(Sack, [zero], always) == zero
+
+
+def test_a_step_is_applied_once_without_removing_an_argument_that_may_have_no_value():
+    never = lambda e: False
+    assert apply_each_step_once(Add, [log(x), zero], never) == [log(x), zero]
+    assert apply_each_step_once(Add, [zero, zero], never) == [zero, zero]
+    assert apply_each_step_once(Add, [log(x), zero], always) == [log(x)]
+
+
+def test_a_head_that_is_commutative_but_not_associative_is_only_put_in_order_unless_it_has_two_arguments():
+    Trio = declare_function("Trio", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(Trio, is_commutative=True, identity_element=0, is_idempotent=True)
+
+    assert apply_property_steps(Trio, [y, x, x, zero], always) == Trio(zero, x, x, y)
+    assert apply_property_steps(Trio, [zero], always) == Trio(zero)
+    assert apply_property_steps(Trio, [y, zero], always) == y
+    assert apply_property_steps(Trio, [y, x], always) == Trio(x, y)
+    assert apply_property_steps(Trio, [zero, zero], always) == zero
+
+
+def test_arguments_are_put_in_order_by_one_function_and_not_by_the_property_steps():
+    library = Path(traversal.__file__).parent.parent
+    files_that_sort = [path.name for path in library.rglob("*.py") if "sort" in path.read_text(encoding="utf-8")]
+    assert files_that_sort == ["traversal.py"]
+    assert inspect.getsource(traversal).count("sort") == 1

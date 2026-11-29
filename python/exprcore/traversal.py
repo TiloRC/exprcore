@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterator
 from ._core import Expr
 from .functions import is_lambda
 
-__all__ = ["bottom_up", "bottom_up_every_node"]
+__all__ = ["arguments_in_order", "bottom_up", "bottom_up_every_node"]
 
 
 def _never(head: Expr) -> bool:
@@ -94,6 +94,20 @@ def _args_if_headed_by(head: Expr, e: Expr) -> list[Expr]:
     ([x, y], [Mul(x, y)], [x])
     """
     return [e] if e.is_atom or e.head != head else list(e.args)
+
+
+def arguments_in_order(head: Expr, args: list[Expr]) -> list[Expr]:
+    """
+    >>> from exprcore_numbers import Add, NumberKind, Pow, sin
+    >>> x, y = NumberKind("x"), NumberKind("y")
+    >>> Add.properties.is_commutative, Pow.properties.is_commutative
+    (True, False)
+    >>> arguments_in_order(Add, [y, sin(x), x, NumberKind(9), NumberKind(10), x])
+    [10, 9, sin(x), x, x, y]
+    >>> arguments_in_order(Pow, [y, x])
+    [y, x]
+    """
+    return sorted(args, key=repr) if head.properties.is_commutative else args
 
 
 def bottom_up_every_node(at_node: Callable[[Expr, list[Expr]], Expr]) -> Callable[[Expr], Expr]:

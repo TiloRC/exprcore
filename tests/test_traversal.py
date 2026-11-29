@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 from exprcore import traversal
-from exprcore_numbers import Add, FunctionKind, Lambda, Mul, NumberKind, sin
+from exprcore_numbers import Add, FunctionKind, Lambda, Mul, NumberKind, Pow, sin
 from exprcore._core import Many
 from exprcore.functions import is_lambda
-from exprcore.traversal import bottom_up, bottom_up_every_node
+from exprcore.traversal import arguments_in_order, bottom_up, bottom_up_every_node
 
 x, y, z, u, v = (NumberKind(name) for name in "xyzuv")
 a = NumberKind("a")
@@ -390,7 +390,26 @@ def test_the_walker_imports_only_is_lambda():
     ]
     names = {name for name in vars(traversal) if not name.startswith("__")}
     assert names == {
-        "bottom_up", "bottom_up_every_node", "_args_if_headed_by", "is_lambda", "_never", "annotations", "Callable", "Iterator", "Expr"
+        "arguments_in_order", "bottom_up", "bottom_up_every_node", "_args_if_headed_by", "is_lambda", "_never",
+        "annotations", "Callable", "Iterator", "Expr",
     }
     assert traversal.is_lambda is is_lambda
 
+
+
+def test_the_arguments_of_a_commutative_head_are_put_in_order_by_repr():
+    args = [y, sin(x), NumberKind(9), x, NumberKind(10), Mul(y, x), x]
+    assert arguments_in_order(Add, args) == [NumberKind(10), NumberKind(9), Mul(y, x), sin(x), x, x, y]
+    assert arguments_in_order(Add, args) == sorted(args, key=repr)
+    assert arguments_in_order(Add, []) == []
+
+
+def test_the_arguments_of_a_head_that_is_not_commutative_are_left_as_they_are():
+    assert not Pow.properties.is_commutative and not sin.properties.is_commutative
+    assert arguments_in_order(Pow, [y, x]) == [y, x]
+    assert arguments_in_order(f, [z]) == [z]
+
+
+def test_the_walks_do_not_put_arguments_in_order():
+    for walk in (bottom_up(lambda head, args: head(*args)), bottom_up_every_node(lambda head, args: head(*args))):
+        assert walk(Add(y, x)) == Add(y, x) != Add(x, y)

@@ -22,12 +22,12 @@ from exprcore_numbers._numbers import evaluate
 
 from . import logic_rules  # noqa: F401
 from ._core import Expr
-from .property_steps import apply_property_steps
+from .property_steps import apply_each_step_once
 from .logic import true
 from .rewriting import _has_a_value
-from .traversal import bottom_up_every_node
+from .traversal import arguments_in_order, bottom_up_every_node
 
-__all__ = ["normalise"]
+__all__ = ["apply_property_steps", "normalise"]
 
 
 def normalise(e: Expr, known: Callable[[Expr], object] | None = None) -> Expr:
@@ -81,3 +81,53 @@ def _normalise_with(
         return _has_a_value(e, holds)
 
     return walk(e)
+
+
+def apply_property_steps(head: Expr, args: list[Expr], has_a_value: Callable) -> Expr:
+    """Build head(*args), with args in order and changed by the functions that step registered.
+
+    Args:
+        head: A function.
+        args: Its arguments, each already normalised. Where head.properties.is_associative,
+            none of them has head as its own head.
+        has_a_value: Called as has_a_value(arg). An argument is removed only where this
+            returns True.
+
+    Returns:
+        head applied to the arguments that are left. If one is left, that argument.
+        If none is left, head.properties.identity_element unless that is None.
+
+    >>> from exprcore_numbers import Add, BoolKind, Mul, NumberKind, log, sin
+    >>> from exprcore.logic import And
+    >>> x, y, p, q = NumberKind("x"), NumberKind("y"), BoolKind("p"), BoolKind("q")
+    >>> has_a_value = lambda e: _has_a_value(e, lambda condition: False)
+    >>> apply_property_steps(Mul, [y, x, NumberKind(2), NumberKind(1)], has_a_value)
+    Mul(2, x, y)
+    >>> apply_property_steps(And, [p, q, p], has_a_value)
+    And(p, q)
+    >>> zero = NumberKind(0)
+    >>> apply_property_steps(Mul, [sin(x), zero], has_a_value)
+    0
+    >>> apply_property_steps(Mul, [log(x), zero], has_a_value)
+    Mul(0, log(x))
+    >>> apply_property_steps(Add, [], has_a_value), apply_property_steps(sin, [x], has_a_value)
+    (0, sin(x))
+    """
+    properties = head.properties
+    if not properties.is_associative and len(args) != 2:
+        return head(*arguments_in_order(head, args))
+    seen_before = set()
+    while True:
+        args = arguments_in_order(head, args)
+        if tuple(args) in seen_before:
+            raise RuntimeError(f"the steps for {head!r} never stop changing {args!r}")
+        seen_before.add(tuple(args))
+        args_after_steps = apply_each_step_once(head, args, has_a_value)
+        if args_after_steps == args:
+            break
+        args = args_after_steps
+    if len(args) == 1:
+        return args[0]
+    if not args and properties.identity_element is not None:
+        return properties.identity_element
+    return head(*args)
