@@ -1,6 +1,6 @@
 """rule checks a rule and returns it.
 
-    >>> from nary import BoolKind, Ne, NumberKind
+    >>> from nary_numbers import BoolKind, Ne, NumberKind
     >>> from nary.logic import Not
     >>> from nary.rules import rule
     >>> a, p = NumberKind("a"), BoolKind("p")

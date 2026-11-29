@@ -1,6 +1,6 @@
 """And, Not and Or build BoolKind expressions.
 
-    >>> import nary as nr
+    >>> import nary_numbers as nr
     >>> from nary.logic import And, Not, Or, true
     >>> x, y = nr.NumberKind("x"), nr.NumberKind("y")
     >>> And(x < y, Not(nr.Eq(x, y)), true)

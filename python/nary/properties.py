@@ -1,6 +1,6 @@
 """
-    >>> from nary import Add, Mul, NumberKind, Pow
-    >>> from nary.calculus import NumberFunction
+    >>> from nary_numbers import Add, Mul, NumberKind, Pow
+    >>> from nary_numbers.calculus import NumberFunction
     >>> from nary.functions import Lambda
     >>> Mul.properties
     Properties(is_associative=True, is_commutative=True, identity_element=1, absorbing_element=0)
@@ -115,7 +115,7 @@ def _bind(F, name, value):
 
 def declare_properties(F, **given):
     """
-    >>> from nary import NumberKind, declare_function
+    >>> from nary_numbers import NumberKind, declare_function
     >>> from nary.logic import true
     >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind, domain=true)
     >>> declare_properties(G, is_commutative=1)

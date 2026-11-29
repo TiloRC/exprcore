@@ -9,6 +9,7 @@ requires-python = ">=3.9"
 
 [tool.maturin]
 python-source = "python"
+python-packages = ["nary_numbers", "nary_matrices"]
 module-name = "nary._core"
 
 [tool.pytest.ini_options]

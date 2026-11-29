@@ -1,6 +1,6 @@
 import pytest
-from nary import Add, Lambda, NumberKind, Rational, pi, sin
-from nary.calculus import Integral
+from nary_numbers import Add, Lambda, NumberKind, Rational, pi, sin
+from nary_numbers.calculus import Integral
 from nary.logic import And, false, true
 
 x = NumberKind("x")

@@ -1,7 +1,9 @@
-from ._core import set_operator
-from .domains import declare_function
-from .kinds import BoolKind, NumberKind
-from .logic import And, true
+from nary._core import set_operator
+from nary.domains import declare_function
+from nary.kinds import BoolKind
+from nary.logic import And, true
+
+from .kinds import NumberKind
 
 __all__ = ["Eq", "Ge", "Gt", "Le", "Lt", "Ne", "re"]
 

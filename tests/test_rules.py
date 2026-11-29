@@ -1,6 +1,6 @@
-import nary.arithmetic_rules
+import nary_numbers.arithmetic_rules
 import pytest
-from nary import Add, BoolKind, Lambda, Mul, Ne, NumberKind, Pow, declare_function
+from nary_numbers import Add, BoolKind, Lambda, Mul, Ne, NumberKind, Pow, declare_function
 from nary.logic import And, true
 from nary.rules import flat, is_flat, is_unordered, rule, unordered
 
@@ -17,7 +17,7 @@ def test_stored_fields():
 
 
 def test_arithmetic_rules():
-    [mul_zero] = [r for r in nary.arithmetic_rules.rules if r.pattern == a * 0]
+    [mul_zero] = [r for r in nary_numbers.arithmetic_rules.rules if r.pattern == a * 0]
     assert mul_zero.replacement == NumberKind(0)
     assert mul_zero.condition is None
     assert mul_zero.erased == (a,)

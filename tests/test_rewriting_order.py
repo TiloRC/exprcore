@@ -1,7 +1,7 @@
 import pytest
 
-from nary import Add, Mul, NumberKind
-from nary.arithmetic_rules import rules
+from nary_numbers import Add, Mul, NumberKind
+from nary_numbers.arithmetic_rules import rules
 from nary.rewriting import rewrite
 
 x, y, z = (NumberKind(name) for name in "xyz")

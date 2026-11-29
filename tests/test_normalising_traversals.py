@@ -2,7 +2,7 @@ import random
 
 import pytest
 
-from nary import Add, BoolKind, Lt, Mul, NumberKind, Pow, log, sin
+from nary_numbers import Add, BoolKind, Lt, Mul, NumberKind, Pow, log, sin
 from nary.logic import And, Not, Or, false, true
 from nary.normalising import _normalise_with, normalise
 from nary.traversal import bottom_up

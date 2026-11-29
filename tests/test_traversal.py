@@ -5,7 +5,8 @@ import sys
 from pathlib import Path
 
 import pytest
-from nary import Add, FunctionKind, Lambda, Mul, NumberKind, sin, traversal
+from nary import traversal
+from nary_numbers import Add, FunctionKind, Lambda, Mul, NumberKind, sin
 from nary._core import Many
 from nary.functions import is_lambda
 from nary.traversal import bottom_up, bottom_up_every_node
@@ -355,7 +356,7 @@ def test_every_node_walk_deeper_than_the_recursion_limit():
 
 
 DEEP = (
-    "from nary import Add, NumberKind\n"
+    "from nary_numbers import Add, NumberKind\n"
     "from nary.traversal import bottom_up\n"
     "def chain():\n"
     "    e = NumberKind('x')\n"

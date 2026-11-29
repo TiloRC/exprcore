@@ -1,9 +1,9 @@
 import pytest
 
-from nary import (
+from nary_numbers import (
     Add, E, Eq, Expr, Ge, Gt, Le, Lt, Mul, Ne, NumberKind, Pow, Rational, declare_kind, log, re, sin,
 )
-from nary._numbers import MAX_BITS, evaluate
+from nary_numbers._numbers import MAX_BITS, evaluate
 from nary.logic import false, true
 from nary.normalising import normalise
 

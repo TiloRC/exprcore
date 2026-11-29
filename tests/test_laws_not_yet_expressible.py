@@ -2,10 +2,10 @@ from collections import Counter
 
 import pytest
 
-from nary import (
+from nary_numbers import (
     BoolKind, Many, Ne, NumberKind, declare_constant, declare_function, declare_kind,
 )
-from nary.arithmetic import Add, Mul
+from nary_numbers.arithmetic import Add, Mul
 from nary.property_steps import step
 from nary.logic import true
 from nary.normalising import normalise

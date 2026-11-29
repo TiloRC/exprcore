@@ -3,7 +3,7 @@ from itertools import groupby, product
 
 import pytest
 
-from nary import Add, BoolKind, Lt, Many, Mul, NumberKind, Pow, declare_function, log, sin
+from nary_numbers import Add, BoolKind, Lt, Many, Mul, NumberKind, Pow, declare_function, log, sin
 from nary.property_steps import step
 from nary.logic import And, Not, Or, false, true
 from nary.normalising import normalise

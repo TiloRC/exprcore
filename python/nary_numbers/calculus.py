@@ -1,7 +1,7 @@
 """Integral takes a function, here a lambda, and two numbers.
 
-    >>> from nary import Lambda, NumberKind, sin
-    >>> from nary.calculus import Derivative, Integral, Limit, NumberFunction
+    >>> from nary_numbers import Lambda, NumberKind, sin
+    >>> from nary_numbers.calculus import Derivative, Integral, Limit, NumberFunction
     >>> x, a, b = NumberKind("x"), NumberKind("a"), NumberKind("b")
     >>> f = NumberFunction("f")
     >>> Integral(Lambda(x, x * x), a, b)
@@ -35,10 +35,11 @@ An expression is not accepted where a function is expected.
     TypeError: Integral expects FunctionKind((NumberKind,), NumberKind), got NumberKind: Mul(x, x)
 """
 
-from ._core import FunctionKind
-from .domains import declare_function
+from nary._core import FunctionKind
+from nary.domains import declare_function, names_awaiting_a_domain
+from nary.logic import true
+
 from .kinds import NumberKind
-from .logic import true
 
 __all__ = [
     "NumberFunction",
@@ -51,6 +52,7 @@ integrand, summand = NumberFunction("integrand"), NumberFunction("summand")
 factor, function = NumberFunction("factor"), NumberFunction("function")
 lower, upper, point = NumberKind("lower"), NumberKind("upper"), NumberKind("point")
 
+names_awaiting_a_domain.update({"Integral", "Sum", "Product", "Limit"})
 Integral = declare_function("Integral", integrand, lower, upper, returns=NumberKind, domain=None)
 Sum = declare_function("Sum", summand, lower, upper, returns=NumberKind, domain=None)
 Product = declare_function("Product", factor, lower, upper, returns=NumberKind, domain=None)

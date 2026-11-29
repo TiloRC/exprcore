@@ -2,8 +2,8 @@ from fractions import Fraction
 
 import pytest
 
-from nary import Add, Mul, NumberKind, Pow, log, sin
-from nary.arithmetic_rules import rules
+from nary_numbers import Add, Mul, NumberKind, Pow, log, sin
+from nary_numbers.arithmetic_rules import rules
 from nary.rewriting import rewrite
 
 pytestmark = pytest.mark.fuzz

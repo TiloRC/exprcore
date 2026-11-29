@@ -1,6 +1,7 @@
-import nary as nr
+import nary_numbers as nr
 import pytest
-from nary import BoolKind, Expr, Kind, NumberKind, _core, declare_function, declare_kind, set_operator
+from nary import _core
+from nary_numbers import BoolKind, Expr, Kind, NumberKind, declare_function, declare_kind, set_operator
 from nary.logic import true
 
 SetKind = declare_kind("SetKind")

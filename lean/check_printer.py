@@ -5,9 +5,9 @@ import tempfile
 from fractions import Fraction
 from pathlib import Path
 
-import nary as nr
-from nary.calculus import Derivative, NumberFunction
-from nary.lean import to_lean_example
+import nary_numbers as nr
+from nary_numbers.calculus import Derivative, NumberFunction
+from nary_numbers.lean import to_lean_example
 from nary.logic import And, Not, Or, false, true
 
 LEAN_DIR = Path(__file__).resolve().parent
