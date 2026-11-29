@@ -90,7 +90,7 @@ def test_an_element_property_on_a_one_argument_head():
 
     declare_properties(Filter, rest_element=quiet)
 
-    assert Filter.rest_element == quiet
+    assert Filter.properties.rest_element == quiet
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason="steps never run on a head with three fixed arguments")
