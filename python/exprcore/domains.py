@@ -37,7 +37,7 @@ _domains = {}
 names_awaiting_a_domain = set()
 
 
-def declare_function(name, *parameters, returns, domain):
+def declare_function(name, *parameters, returns, domain, evaluate_ground=None):
     symbols = [p for p in parameters if isinstance(p, Expr) and p.is_symbol]
     if symbols and len(symbols) != len(parameters):
         raise TypeError(
@@ -59,10 +59,15 @@ def declare_function(name, *parameters, returns, domain):
                     f"the domain of {name} mentions {e!r}, which is not one of its parameters"
                 )
 
+    if evaluate_ground is not None and not callable(evaluate_ground):
+        raise TypeError(
+            f"evaluate_ground of {name} must be a function, got {evaluate_ground!r}"
+        )
+
     if symbols:
         parameters = [symbol.kind for symbol in symbols]
     function = _core.declare_function(
-        name, *parameters, returns=returns, names=tuple(names)
+        name, *parameters, returns=returns, names=tuple(names), evaluate_ground=evaluate_ground,
     )
     if domain is not None:
         _domains[function] = domain

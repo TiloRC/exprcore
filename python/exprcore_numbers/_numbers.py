@@ -1,63 +1,64 @@
-"""Exact arithmetic on number literals."""
+"""What the number functions give for literals: exact, and None above the size limit.
+
+    >>> from exprcore_numbers import NumberKind, Rational, pi
+    >>> zero, two, half, large = NumberKind(0), NumberKind(2), Rational(1, 2), NumberKind(2**MAX_BITS)
+    >>> sum_of_two_numbers(two, half), product_of_two_numbers(two, half), real_part_of_a_number(half)
+    (Fraction(5, 2), Fraction(1, 1), Rational(1, 2))
+    >>> power_of_two_numbers(half, two), power_of_two_numbers(two, NumberKind(-1))
+    (Fraction(1, 4), Fraction(1, 2))
+    >>> are_equal(half, two), are_different(half, two), is_less(half, two), is_greater(half, two)
+    (False, True, True, False)
+    >>> is_at_most(two, two), is_at_least(half, two), is_less(two, pi), real_part_of_a_number(pi)
+    (True, False, None, None)
+    >>> [power_of_two_numbers(zero, exponent) for exponent in (zero, NumberKind(-1))]
+    [None, None]
+    >>> sum_of_two_numbers(two, pi), product_of_two_numbers(pi, pi), power_of_two_numbers(two, half)
+    (None, None, None)
+    >>> sum_of_two_numbers(large, two), product_of_two_numbers(large, two)
+    (None, None)
+    >>> [power_of_two_numbers(base, NumberKind(MAX_BITS + 1)) for base in (two, half)]
+    [None, None]
+"""
 
 import operator
 from fractions import Fraction
-from math import prod
+from functools import partial
 
-from exprcore.logic import false, true
-
-from .arithmetic import Add, Mul, Pow
-from .kinds import NumberKind
-from .relational import Eq, Ge, Gt, Le, Lt, Ne, re
-
-__all__ = ["MAX_BITS", "evaluate"]
+__all__ = [
+    "MAX_BITS", "are_different", "are_equal", "is_at_least", "is_at_most", "is_greater", "is_less",
+    "power_of_two_numbers", "product_of_two_numbers", "real_part_of_a_number", "sum_of_two_numbers",
+]
 
 MAX_BITS = 14_000
-_COMPARISONS = {
-    Eq: operator.eq, Ne: operator.ne, Lt: operator.lt,
-    Gt: operator.gt, Le: operator.le, Ge: operator.ge,
-}
 
 
-def evaluate(head, args):
-    """The literal that head(*args) is equal to, or None to leave head(*args) as written.
-
-    Args:
-        head: A function. Add, Mul, Pow, re, Eq, Ne, Lt, Gt, Le and Ge are evaluated.
-        args: Its arguments. Unless each is a literal of NumberKind, the result is None.
-
-    Returns:
-        A literal of NumberKind, or true or false for a comparison. None where head(*args)
-        has no value, is not rational, or has a numerator or denominator that may be
-        above 2**MAX_BITS.
-
-    >>> from exprcore_numbers import Add, Lt, Mul, NumberKind, Pow, Rational
-    >>> half, zero, two, x = Rational(1, 2), NumberKind(0), NumberKind(2), NumberKind("x")
-    >>> evaluate(Add, [half, two]), evaluate(Mul, [half, two]), evaluate(Pow, [half, two])
-    (Rational(5, 2), 1, Rational(1, 4))
-    >>> evaluate(Lt, [half, two]), evaluate(Pow, [two, NumberKind(-1)])
-    (true, Rational(1, 2))
-    >>> evaluate(Pow, [zero, zero]), evaluate(Pow, [two, half]), evaluate(Mul, [two, x])
-    (None, None, None)
-    >>> evaluate(Pow, [two, NumberKind(MAX_BITS)]) == NumberKind(2**MAX_BITS)
-    True
-    >>> evaluate(Pow, [two, NumberKind(MAX_BITS + 1)]) is None
-    True
-    """
-    if not all(arg.is_literal and arg.kind is NumberKind for arg in args):
-        return None
-    values = [arg.value for arg in args]
-    if head == Add:
-        return _sum(values)
-    if head == Mul:
-        return _product(values)
-    if head == Pow and len(values) == 2:
-        return _power(*values)
-    if head == re and len(values) == 1:
-        return args[0]
-    if head in _COMPARISONS and len(values) == 2:
-        return true if _COMPARISONS[head](*values) else false
+def _of_values(function_of_values, *args):
+    if all(arg.is_literal for arg in args):
+        return function_of_values(*(arg.value for arg in args))
     return None
+
+
+def _sum(a, b):
+    bits_of_denominators = _bits(a.denominator) + _bits(b.denominator)
+    if 1 + max(_bits(a.numerator), _bits(b.numerator)) + bits_of_denominators > MAX_BITS:
+        return None
+    return a + b
+
+
+def _product(a, b):
+    bits_of_numerator = _bits(a.numerator) + _bits(b.numerator)
+    bits_of_denominator = _bits(a.denominator) + _bits(b.denominator)
+    if max(bits_of_numerator, bits_of_denominator) > MAX_BITS:
+        return None
+    return a * b
+
+
+def _power(base, exponent):
+    if exponent.denominator != 1 or (base == 0 and exponent <= 0):
+        return None
+    if abs(exponent) * max(_bits(base.numerator), _bits(base.denominator)) > MAX_BITS:
+        return None
+    return Fraction(base) ** exponent
 
 
 def _bits(n):
@@ -69,25 +70,16 @@ def _bits(n):
     return (abs(n) - 1).bit_length() if n else 0
 
 
-def _sum(terms):
-    bits_of_largest_numerator = max((_bits(term.numerator) for term in terms), default=0)
-    bits_of_denominators = sum(_bits(term.denominator) for term in terms)
-    if _bits(len(terms)) + bits_of_largest_numerator + bits_of_denominators > MAX_BITS:
-        return None
-    return NumberKind(sum(terms))
+def real_part_of_a_number(number):
+    return number if number.is_literal else None
 
 
-def _product(factors):
-    bits_of_numerators = sum(_bits(factor.numerator) for factor in factors)
-    bits_of_denominators = sum(_bits(factor.denominator) for factor in factors)
-    if max(bits_of_numerators, bits_of_denominators) > MAX_BITS:
-        return None
-    return NumberKind(prod(factors))
-
-
-def _power(base, exponent):
-    if exponent.denominator != 1 or (base == 0 and exponent <= 0):
-        return None
-    if abs(exponent) * max(_bits(base.numerator), _bits(base.denominator)) > MAX_BITS:
-        return None
-    return NumberKind(Fraction(base) ** exponent)
+sum_of_two_numbers = partial(_of_values, _sum)
+product_of_two_numbers = partial(_of_values, _product)
+power_of_two_numbers = partial(_of_values, _power)
+are_equal = partial(_of_values, operator.eq)
+are_different = partial(_of_values, operator.ne)
+is_less = partial(_of_values, operator.lt)
+is_greater = partial(_of_values, operator.gt)
+is_at_most = partial(_of_values, operator.le)
+is_at_least = partial(_of_values, operator.ge)
