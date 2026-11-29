@@ -601,8 +601,14 @@ fn compare(slf: &Bound<'_, Expr>, other: &Bound<'_, PyAny>, op: CompareOp) -> Py
     })
 }
 
-fn compare_kinds(a: KindRef, b: KindRef) -> cmp::Ordering {
-    a.name.cmp(&b.name).then(a.id.cmp(&b.id))
+fn different_kinds_are_not_ordered(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> PyErr {
+    PyTypeError::new_err(format!(
+        "{} of kind {} and {} of kind {} have different kinds and are not ordered",
+        describe(a),
+        a.get().kind.name,
+        describe(b),
+        b.get().kind.name
+    ))
 }
 
 fn compare_names(a: &Bound<'_, PyString>, b: &Bound<'_, PyString>) -> PyResult<cmp::Ordering> {
@@ -652,18 +658,20 @@ fn compare_without_checking_depth<'py>(
     if a.is(b) {
         return Ok(cmp::Ordering::Equal);
     }
-    let (a, b) = (a.get(), b.get());
-    Ok(match (&a.form, &b.form) {
-        (Form::Literal { value: x }, Form::Literal { value: y }) => match compare_kinds(a.kind, b.kind) {
-            cmp::Ordering::Equal => compare_literals(a.kind, x.bind(py), y.bind(py))?,
-            by_kind => by_kind,
-        },
+    Ok(match (&a.get().form, &b.get().form) {
+        (Form::Literal { value: x }, Form::Literal { value: y }) => {
+            compare_literals(a.get().kind, x.bind(py), y.bind(py))?
+        }
         (
             Form::Declared { name: x, declared_before: m, .. },
             Form::Declared { name: y, declared_before: n, .. },
         ) => compare_names(x.bind(py), y.bind(py))?.then(m.cmp(n)),
         (Form::Symbol { name: x }, Form::Symbol { name: y }) => {
-            compare_names(x.bind(py), y.bind(py))?.then(compare_kinds(a.kind, b.kind))
+            let by_name = compare_names(x.bind(py), y.bind(py))?;
+            if by_name.is_eq() && !same_kind(a.get().kind, b.get().kind) {
+                return Err(different_kinds_are_not_ordered(a, b));
+            }
+            by_name
         }
         (Form::Apply { head: h1, args: a1 }, Form::Apply { head: h2, args: a2 }) => {
             let (a1, a2) = (a1.bind(py), a2.bind(py));
@@ -675,7 +683,7 @@ fn compare_without_checking_depth<'py>(
             }
             ordering.then(a1.len().cmp(&a2.len()))
         }
-        _ => form_rank(&a.form).cmp(&form_rank(&b.form)),
+        (x, y) => form_rank(x).cmp(&form_rank(y)),
     })
 }
 
@@ -690,6 +698,9 @@ fn compare_expressions<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyRes
 
 #[pyfunction(name = "compare_expressions")]
 fn compare_expressions_py(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> PyResult<i8> {
+    if !same_kind(a.get().kind, b.get().kind) {
+        return Err(different_kinds_are_not_ordered(a, b));
+    }
     Ok(compare_expressions(a, b)? as i8)
 }
 
