@@ -2,9 +2,9 @@ from fractions import Fraction
 
 import pytest
 
-from nary import Add, Mul, NumberKind, Pow, log, sin
-from nary.arithmetic_rules import rules
-from nary.rewriting import rewrite
+from exprpy_numbers import Add, Mul, NumberKind, Pow, log, sin
+from exprpy_numbers.arithmetic_rules import rules
+from exprpy.rewriting import rewrite
 
 pytestmark = pytest.mark.fuzz
 
@@ -39,7 +39,7 @@ def shuffled(e, rng):
     if e.is_atom:
         return e
     args = [shuffled(arg, rng) for arg in e.args]
-    if e.head.is_commutative:
+    if e.head.properties.is_commutative:
         rng.shuffle(args)
     return e.head(*args)
 
@@ -63,7 +63,7 @@ def bracketed(head, args, rng):
 def rebracketed(e, rng):
     if e.is_atom:
         return e
-    if e.head.is_associative:
+    if e.head.properties.is_associative:
         return bracketed(e.head, [rebracketed(arg, rng) for arg in flat_args(e.head, e)], rng)
     return e.head(*(rebracketed(arg, rng) for arg in e.args))
 
@@ -71,9 +71,9 @@ def rebracketed(e, rng):
 def canonical(e):
     if e.is_atom:
         return repr(e)
-    args = flat_args(e.head, e) if e.head.is_associative else e.args
+    args = flat_args(e.head, e) if e.head.properties.is_associative else e.args
     keys = [canonical(arg) for arg in args]
-    if e.head.is_commutative:
+    if e.head.properties.is_commutative:
         keys.sort()
     return f"{e.head!r}({', '.join(keys)})"
 

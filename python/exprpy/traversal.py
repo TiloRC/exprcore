@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterator
 from ._core import Expr
 from .functions import is_lambda
 
-__all__ = ["bottom_up"]
+__all__ = ["bottom_up", "bottom_up_every_node"]
 
 
 def _never(head: Expr) -> bool:
@@ -29,7 +29,7 @@ def bottom_up(
         walk, where walk(e) is what at_node returned for e, or e itself if at_node
         was not called for e.
 
-    >>> from nary import Add, Mul, NumberKind, sin
+    >>> from exprpy_numbers import Add, Mul, NumberKind, sin
     >>> x, y, z = NumberKind("x"), NumberKind("y"), NumberKind("z")
     >>> def show(head, args):
     ...     print(head, args)
@@ -82,5 +82,66 @@ def bottom_up(
                     value = done[node] = at_node(head, args)
                     stack[-1][2].append(value)
         return results[0]
+
+    return walk
+
+
+def _args_if_headed_by(head: Expr, e: Expr) -> list[Expr]:
+    """
+    >>> from exprpy_numbers import Add, Mul, NumberKind
+    >>> x, y = NumberKind("x"), NumberKind("y")
+    >>> _args_if_headed_by(Add, Add(x, y)), _args_if_headed_by(Add, Mul(x, y)), _args_if_headed_by(Add, x)
+    ([x, y], [Mul(x, y)], [x])
+    """
+    return [e] if e.is_atom or e.head != head else list(e.args)
+
+
+def bottom_up_every_node(at_node: Callable[[Expr, list[Expr]], Expr]) -> Callable[[Expr], Expr]:
+    """Return a function walk(e) that calls at_node wherever a constructor would run.
+
+    Args:
+        at_node: Called as at_node(head, args) for e and for everything inside it that
+            has a head, innermost first, skipping lambdas whole. head and args are what
+            walk returned for e.head and each of e.args, except that where
+            head.properties.is_associative an argument with that same head is replaced by
+            its own arguments.
+
+    Returns:
+        walk, where walk(e) is what at_node returned for e, or e itself if at_node
+        was not called for e.
+
+    >>> from exprpy_numbers import Add, Mul, NumberKind, sin
+    >>> x, y, z = NumberKind("x"), NumberKind("y"), NumberKind("z")
+    >>> def show(head, args):
+    ...     print(head, args)
+    ...     return head(*args)
+    >>> bottom_up_every_node(show)((x + y) + z)
+    Add [x, y]
+    Add [x, y, z]
+    Add(x, y, z)
+    >>> bottom_up(show, flat=lambda head: head == Add)((x + y) + z)
+    Add [x, y, z]
+    Add(x, y, z)
+
+    An Add that appears once at_node has handled the Mul around it is merged too.
+
+    >>> def unwrap(head, args):
+    ...     return args[1] if head == Mul and args[0] == NumberKind(1) else head(*args)
+    >>> bottom_up_every_node(unwrap)(x + Mul(1, y + z))
+    Add(x, y, z)
+    >>> bottom_up_every_node(show)(sin(x) * sin(x))
+    sin [x]
+    sin [x]
+    Mul [sin(x), sin(x)]
+    Mul(sin(x), sin(x))
+    """
+    def walk(e: Expr) -> Expr:
+        if e.is_atom or is_lambda(e):
+            return e
+        head = walk(e.head)
+        args = [walk(arg) for arg in e.args]
+        if head.properties.is_associative:
+            args = [inner for arg in args for inner in _args_if_headed_by(head, arg)]
+        return at_node(head, args)
 
     return walk

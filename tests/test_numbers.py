@@ -1,9 +1,9 @@
 from fractions import Fraction
 
-import nary as nr
+import exprpy_numbers as nr
 import pytest
-from nary import BoolKind, NumberKind, Symbol, declare_function, declare_kind
-from nary.logic import And, true
+from exprpy_numbers import BoolKind, NumberKind, Symbol, declare_function, declare_kind
+from exprpy.logic import And, true
 
 x, y = NumberKind("x"), NumberKind("y")
 p = BoolKind("p")
@@ -29,7 +29,7 @@ def test_calling_a_kind_with_a_value_makes_a_literal():
         NumberKind(True)
     with pytest.raises(TypeError, match="^NumberKind takes .*, got float: 1.5$"):
         NumberKind(1.5)
-    with pytest.raises(TypeError, match=r"^BoolKind takes a name \(a str\), got int: 1; it accepts no literals$"):
+    with pytest.raises(TypeError, match=r"^BoolKind takes a name \(a str\) or True or False, got int: 1$"):
         BoolKind(1)
 
 

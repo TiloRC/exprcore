@@ -3,11 +3,11 @@ from fractions import Fraction
 
 import pytest
 
-from nary import BoolKind, Eq, Many, NumberKind, declare_constant, declare_function, declare_kind, re
-from nary.logic import And, Or, false, true
-from nary.matrices import Matrix, MatMul, Transpose
-from nary.normalising import normalise
-from nary.properties import declare_properties
+from exprpy_numbers import BoolKind, Eq, Many, NumberKind, declare_constant, declare_function, declare_kind, re
+from exprpy.logic import And, Or, false, true
+from exprpy_matrices import Matrix, MatMul, Transpose
+from exprpy.normalising import normalise
+from exprpy.properties import declare_properties
 
 x, y = NumberKind("x"), NumberKind("y")
 p, q = BoolKind("p"), BoolKind("q")
@@ -53,7 +53,7 @@ def test_a_kind_with_bytes_literals_drops_the_empty_literal():
     declare_properties(Join, is_associative=True, identity_element=b"")
     t = Text("t")
 
-    assert Join.identity_element == Text(b"")
+    assert Join.properties.identity_element == Text(b"")
     assert normalise(Join(b"ab", b"", t, Join(b"", b"cd"))) == Join(b"ab", t, b"cd")
     assert normalise(Join(b"", b"")) == Text(b"")
 
@@ -138,7 +138,7 @@ def test_an_element_cannot_be_declared_where_the_output_kind_differs():
         declare_properties(Close, absorbing_element=true)
     with pytest.raises(ValueError, match="flat needs a function"):
         declare_properties(Close, is_associative=True)
-    assert Close.identity_element is None and Close.is_commutative is False
+    assert Close.properties.identity_element is None and Close.properties.is_commutative is False
 
 
 @pytest.mark.xfail(strict=True, reason="is_idempotent is accepted on a head with a different output kind")
@@ -150,7 +150,7 @@ def test_idempotence_keeps_the_output_kind():
 
 def test_each_head_in_a_mixed_expression_uses_its_own_elements():
     assert normalise(And(Eq(x + 0, y), Or(p, false), true)) == normalise(And(Eq(x, y), p))
-    assert normalise(Or(Eq(x * 0, 0), false)) == Eq(0, 0)
+    assert normalise(Or(Eq(x * 0, 0), false)) == true
 
 
 def test_a_constant_that_prints_like_an_identity_is_not_one():

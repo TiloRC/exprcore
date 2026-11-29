@@ -1,15 +1,16 @@
 from fractions import Fraction
+from itertools import permutations
 
 import pytest
 
-from nary import Add, E, Many, Mul, NumberKind, Pow, Rational, declare_function, declare_kind, sin
-from nary.arithmetic_rules import rules
-from nary.lean import to_lean
-from nary.logic import true
-from nary.normalising import normalise
-from nary.properties import declare_properties
-from nary.rewriting import _has_a_value, rewrite
-from nary.rules import rule
+from exprpy_numbers import Add, E, Many, Mul, NumberKind, Pow, Rational, declare_function, declare_kind, sin
+from exprpy_numbers.arithmetic_rules import rules
+from exprpy_numbers.lean import to_lean
+from exprpy.logic import true
+from exprpy.normalising import normalise
+from exprpy.properties import declare_properties
+from exprpy.rewriting import _has_a_value, rewrite
+from exprpy.rules import rule
 
 
 def test_a_fraction_makes_a_literal_of_number_kind():
@@ -76,7 +77,7 @@ def test_repr_of_a_fraction_literal_of_another_kind_is_the_repr_of_the_fraction(
 
 def test_repr_of_an_expression_evaluates_to_the_expression():
     names = {}
-    exec("from nary import *", names)
+    exec("from exprpy_numbers import *", names)
     e = Add(sin(E), Mul(Fraction(-1, 2), Pow(E, Fraction(3, 4))))
     assert repr(e) == "Add(sin(E), Mul(Rational(-1, 2), Pow(E, Rational(3, 4))))"
     assert eval(repr(e), names) == e
@@ -226,8 +227,8 @@ def test_normalise_lets_zero_absorb_a_rational_literal():
     assert normalise(Mul(0, Fraction(1, 2))) == NumberKind(0)
 
 
-def test_normalise_does_not_add_rational_literals():
-    assert repr(normalise(Add(Fraction(1, 2), Fraction(1, 2)))) == "Add(Rational(1, 2), Rational(1, 2))"
+def test_normalise_adds_rational_literals():
+    assert normalise(Add(Rational(1, 2), Rational(1, 2))) == NumberKind(1)
 
 
 def test_normalise_orders_integers_and_rational_literals_together_by_value():
@@ -255,11 +256,71 @@ def test_normalise_orders_what_is_not_a_number_by_repr():
     assert repr(normalise(Add(x, sin(x), Y, E))) == "Add(E, Y, sin(x), x)"
 
 
-def test_normalise_orders_literals_of_another_kind_by_repr_without_comparing_their_values():
-    Complex = declare_kind("ComplexForSorting", literals=complex)
-    Total = declare_function("TotalForSorting", Many(Complex), returns=Complex, domain=true)
-    declare_properties(Total, is_associative=True, is_commutative=True)
-    assert repr(normalise(Total(2j, Complex("z"), 1j))) == "TotalForSorting(1j, 2j, z)"
+def sorting_head(name, literals, **properties):
+    kind = declare_kind(name + "Kind", literals=literals)
+    head = declare_function(name, Many(kind), returns=kind, domain=true)
+    declare_properties(head, is_associative=True, is_commutative=True, **properties)
+    return kind, head
+
+
+def test_normalise_orders_literals_by_repr_where_their_values_have_no_order():
+    Complex, Total = sorting_head("ComplexForSorting", complex)
+    assert repr(normalise(Total(2j, Complex("z"), 1j))) == "ComplexForSorting(1j, 2j, z)"
+
+
+def test_normalise_orders_literals_of_any_kind_by_value_where_their_values_have_an_order():
+    Float, Total = sorting_head("FloatForSorting", float)
+    assert repr(normalise(Total(10.0, Float("Z"), 9.0, -1.5))) == "FloatForSorting(-1.5, 9.0, 10.0, Z)"
+
+
+def test_normalise_orders_literals_by_repr_where_two_of_their_values_cannot_be_compared():
+    Mixed, Total = sorting_head("MixedForSorting", (int, complex))
+    assert repr(normalise(Total(9, 2j, Mixed("z"), 10, 1j))) == "MixedForSorting(10, 1j, 2j, 9, z)"
+
+
+class Colour:
+    def __init__(self, name):
+        self.name = name
+
+    def __repr__(self):
+        return f"Colour({self.name!r})"
+
+    def __eq__(self, other):
+        return isinstance(other, Colour) and self.name == other.name
+
+    def __hash__(self):
+        return hash(self.name)
+
+
+def test_normalise_orders_literals_of_a_class_with_no_ordering_by_repr():
+    ColourKind, Mix = sorting_head("ColourForSorting", Colour)
+    e = normalise(Mix(Colour("red"), ColourKind("c"), Colour("blue"), Colour("green")))
+    assert repr(e) == "ColourForSorting(Colour('blue'), Colour('green'), Colour('red'), c)"
+
+
+LITERALS_IN_ANY_ORDER = {
+    "IntAndFraction": ((int, Fraction), [10, Fraction(1, 2), 9, -3, Fraction(1, 2)]),
+    "IntAndComplex": ((int, complex), [10, 2j, 9, 1j, 9]),
+    "Frozenset": (frozenset, [frozenset({1}), frozenset({2}), frozenset({1, 2}), frozenset(), frozenset({2})]),
+    "FloatWithNan": (float, [float("inf"), 2.0, 1.0, float("nan"), 1.0]),
+    "Colour": (Colour, [Colour("red"), Colour("blue"), Colour("red")]),
+}
+
+
+@pytest.mark.parametrize("name", LITERALS_IN_ANY_ORDER)
+def test_normalise_gives_the_same_result_for_any_order_of_literals(name):
+    literals, values = LITERALS_IN_ANY_ORDER[name]
+    kind, head = sorting_head(name + "InAnyOrder", literals)
+    args = [*values, kind("z"), kind("A")]
+    assert len({repr(normalise(head(*order))) for order in permutations(args)}) == 1
+
+
+@pytest.mark.parametrize("name", LITERALS_IN_ANY_ORDER)
+def test_normalise_keeps_one_copy_of_each_literal_of_an_idempotent_head_for_any_order(name):
+    literals, values = LITERALS_IN_ANY_ORDER[name]
+    kind, head = sorting_head(name + "OneCopy", literals, is_idempotent=True)
+    distinct = len(set(map(repr, values)))
+    assert {len(normalise(head(*order)).args) for order in permutations(values)} == {distinct}
 
 
 def test_normalise_gives_the_same_result_for_any_order_of_arguments():

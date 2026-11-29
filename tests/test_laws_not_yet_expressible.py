@@ -2,14 +2,14 @@ from collections import Counter
 
 import pytest
 
-from nary import (
+from exprpy_numbers import (
     BoolKind, Many, Ne, NumberKind, declare_constant, declare_function, declare_kind,
 )
-from nary.arithmetic import Add, Mul
-from nary.property_steps import step
-from nary.logic import true
-from nary.normalising import normalise
-from nary.properties import declare_properties, declare_property
+from exprpy_numbers.arithmetic import Add, Mul
+from exprpy.property_steps import step
+from exprpy.logic import true
+from exprpy.normalising import normalise
+from exprpy.properties import declare_properties, declare_property
 
 x, y, z = (NumberKind(name) for name in "xyz")
 
@@ -90,7 +90,7 @@ def test_an_element_property_on_a_one_argument_head():
 
     declare_properties(Filter, rest_element=quiet)
 
-    assert Filter.rest_element == quiet
+    assert Filter.properties.rest_element == quiet
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason="steps never run on a head with three fixed arguments")
@@ -195,12 +195,6 @@ def test_without_a_step_a_ratio_of_equal_arguments_stays():
     Ratio = declare_function("Ratio", NumberKind, NumberKind, returns=NumberKind, domain=true)
 
     assert normalise(Ratio(x, x)) == Ratio(x, x)
-
-
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Add and Mul have no step that evaluates literals")
-def test_the_package_adds_and_multiplies_literals():
-    assert normalise(Add(2, 3)) == NumberKind(5)
-    assert normalise(Mul(2, 3)) == NumberKind(6)
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason="nothing decides an order between arguments")
