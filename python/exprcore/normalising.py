@@ -20,7 +20,7 @@ from typing import Callable
 
 from . import logic_rules  # noqa: F401
 from ._core import Expr
-from .ground_evaluation import evaluated_where_every_argument_is_ground
+from .ground_evaluation import ground_evaluated
 from .property_steps import apply_property_steps
 from .logic import true
 from .rewriting import _has_a_value
@@ -66,13 +66,10 @@ def _normalise_with(
         raise TypeError(f"normalise expects an expression, got {e!r}")
     known = known or (lambda condition: False)
 
-    def evaluated_or_property_steps(head: Expr, args: list[Expr]) -> Expr:
-        evaluated = evaluated_where_every_argument_is_ground(head, args)
-        if evaluated is not None:
-            return evaluated
-        return apply_property_steps(head, args, has_a_value)
+    def at_node(head: Expr, args: list[Expr]) -> Expr:
+        return _ground_evaluation_and_property_steps_in_turn(head(*args), has_a_value)
 
-    walk = traversal(evaluated_or_property_steps)
+    walk = traversal(at_node)
 
     def holds(condition: Expr) -> bool:
         condition = walk(condition)
@@ -82,3 +79,29 @@ def _normalise_with(
         return _has_a_value(e, holds)
 
     return walk(e)
+
+
+def _ground_evaluation_and_property_steps_in_turn(e: Expr, has_a_value: Callable) -> Expr:
+    """Evaluate what is ground in e, apply the property steps to what is left, until neither changes it.
+
+    >>> from exprcore_numbers import Add, Lt, NumberKind, pi
+    >>> two, x = NumberKind(2), NumberKind("x")
+    >>> in_turn = lambda e: _ground_evaluation_and_property_steps_in_turn(e, lambda arg: True)
+    >>> in_turn(Lt(two, pi)), in_turn(Lt(two, NumberKind(3))), in_turn(Add(two, NumberKind(-2)))
+    (Lt(2, pi), true, 0)
+    >>> in_turn(Add(x, two, pi, NumberKind(-2))), in_turn(Add(pi, NumberKind(0)))
+    (Add(pi, x), pi)
+    """
+    seen_before = set()
+    evaluated = ground_evaluated(e)
+    if evaluated is None:
+        evaluated = e
+    while not evaluated.is_atom:
+        e = apply_property_steps(evaluated.head, list(evaluated.args), has_a_value)
+        evaluated = ground_evaluated(e)
+        if evaluated is None:
+            return e
+        if e in seen_before:
+            raise RuntimeError(f"ground evaluation and the steps never stop changing {e!r}")
+        seen_before.add(e)
+    return evaluated

@@ -3,12 +3,14 @@ import pytest
 from itertools import permutations
 
 from exprcore_numbers import (
-    Add, BoolKind, Lt, Many, Mul, NumberKind, Rational, cos, declare_function, log, pi, sin,
+    Add, BoolKind, E, FunctionKind, Lt, Many, Mul, NumberKind, Rational, cos, declare_function, exp,
+    log, pi, sin,
 )
-from exprcore.ground_evaluation import with_ground_arguments_combined
+from exprcore.ground_evaluation import ground_evaluated
 from exprcore.logic import And, Not, Or, false, true
 from exprcore.normalising import normalise
-from exprcore.properties import declare_properties
+from exprcore.properties import declare_properties, declare_property
+from exprcore.property_steps import step
 
 x = NumberKind("x")
 p = BoolKind("p")
@@ -274,13 +276,11 @@ def test_a_head_that_is_not_commutative_combines_only_neighbours_from_left_to_ri
     )
     declare_properties(Row, is_associative=True)
     one, two, four = NumberKind(1), NumberKind(2), NumberKind(4)
-    combined = with_ground_arguments_combined(Row, [one, pi, two, four, one, x, one, two])
-    assert combined == [one, pi, four, x, two]
+    assert ground_evaluated(Row(one, pi, two, four, one, x, one, two)) == Row(one, pi, four, x, two)
 
 
-def test_the_arguments_themselves_are_given_back_when_nothing_is_combined():
-    args = [x, pi, NumberKind(4)]
-    assert with_ground_arguments_combined(Add, args) is args
+def test_there_is_nothing_to_evaluate_when_nothing_is_combined():
+    assert ground_evaluated(Add(x, pi, NumberKind(4))) is None
 
 
 def test_a_commutative_head_asks_once_about_a_pair_that_was_declined():
@@ -291,8 +291,8 @@ def test_a_commutative_head_asks_once_about_a_pair_that_was_declined():
     )
     declare_properties(Asked, is_associative=True, is_commutative=True)
     two = NumberKind(2)
-    assert with_ground_arguments_combined(Asked, [pi, pi, pi, two, pi]) == [pi, pi, pi, two, pi]
-    assert asked == [(pi, pi), (pi, two), (two, pi)]
+    assert ground_evaluated(Asked(pi, pi, pi, two, pi)) is None
+    assert asked == [(two, pi), (pi, pi)]
 
 
 def test_a_head_that_is_not_commutative_asks_once_about_a_pair_that_was_declined():
@@ -303,8 +303,7 @@ def test_a_head_that_is_not_commutative_asks_once_about_a_pair_that_was_declined
     )
     declare_properties(Asked, is_associative=True)
     two = NumberKind(2)
-    args = [pi, pi, pi, two, pi, two]
-    assert with_ground_arguments_combined(Asked, args) is args
+    assert ground_evaluated(Asked(pi, pi, pi, two, pi, two)) is None
     assert asked == [(pi, pi), (pi, two), (two, pi)]
 
 
@@ -323,3 +322,198 @@ def test_many_copies_of_a_literal_that_do_not_combine_cost_a_handful_of_calls():
     large = NumberKind(2**13_000)
     assert normalise(Product(*[large] * 256)) == Product(*[large] * 256)
     assert set(asked) == {(large, large)} and len(asked) < 10
+
+
+def test_a_comparison_of_literals_is_evaluated():
+    assert ground_evaluated(Lt(NumberKind(2), NumberKind(3))) == true
+
+
+def test_the_literals_of_a_sum_are_combined_beside_a_symbol():
+    assert ground_evaluated(Add(2, x, 3)) == Add(5, x)
+
+
+def test_ground_arguments_that_combine_into_one_give_that_one():
+    assert ground_evaluated(Add(2, 3)) == NumberKind(5)
+
+
+def test_there_is_nothing_to_evaluate_in_a_sum_of_one_literal_and_a_symbol():
+    assert ground_evaluated(Add(2, x)) is None
+
+
+def test_there_is_nothing_to_evaluate_where_an_argument_has_a_symbol():
+    assert ground_evaluated(sin(x)) is None
+    assert ground_evaluated(Lt(2, x)) is None
+
+
+def test_there_is_nothing_to_evaluate_for_a_function_declared_without_evaluate_ground():
+    assert ground_evaluated(exp(NumberKind(2))) is None
+
+
+def test_there_is_nothing_to_evaluate_in_an_atom():
+    assert ground_evaluated(x) is None
+    assert ground_evaluated(pi) is None
+    assert ground_evaluated(NumberKind(2)) is None
+
+
+def test_a_function_symbol_applied_to_a_literal_is_not_ground_and_is_left_alone():
+    f = FunctionKind((NumberKind,), NumberKind)("f")
+    assert f(2).is_ground is False
+    assert ground_evaluated(f(2)) is None
+    assert normalise(f(2)) == f(2)
+
+
+def test_a_result_that_is_the_node_itself_is_nothing_to_evaluate():
+    Kept = declare_function(
+        "GroundKept", NumberKind, returns=NumberKind, domain=true,
+        evaluate_ground=lambda e: Kept(e),
+    )
+    assert ground_evaluated(Kept(pi)) is None
+    assert normalise(Kept(pi)) == Kept(pi)
+
+
+def test_the_identity_law_is_still_needed_for_a_ground_sum_that_add_cannot_compute():
+    assert Add.evaluate_ground(pi, NumberKind(0)) is None
+    assert normalise(Add(pi, 0)) == pi
+
+
+def test_the_laws_of_and_are_still_needed_for_ground_arguments_because_and_has_no_evaluator():
+    assert And.evaluate_ground is None
+    assert normalise(And(true, false)) == false
+
+
+def test_ordering_is_still_needed_for_a_ground_sum_that_add_cannot_compute():
+    assert normalise(Add(pi, E)) == normalise(Add(E, pi)) == Add(E, pi)
+
+
+declare_property("is_recording_its_arguments")
+arguments_the_steps_saw = []
+
+
+@step("is_recording_its_arguments")
+def record_the_arguments(head, args):
+    arguments_the_steps_saw.append(args)
+    return args
+
+
+Watched = declare_function(
+    "GroundWatched", Many(NumberKind), returns=NumberKind, domain=true,
+    evaluate_ground=larger_literal,
+)
+declare_properties(Watched, is_associative=True, is_recording_its_arguments=True)
+
+
+def test_the_steps_are_not_applied_where_ground_evaluation_gives_an_atom():
+    arguments_the_steps_saw.clear()
+    assert normalise(Watched(2, 3)) == NumberKind(3)
+    assert arguments_the_steps_saw == []
+
+
+def test_the_steps_are_applied_to_what_ground_evaluation_leaves():
+    arguments_the_steps_saw.clear()
+    assert normalise(Watched(2, 3, x)) == Watched(3, x)
+    assert arguments_the_steps_saw == [[NumberKind(3), x]]
+
+
+def test_the_steps_are_applied_where_there_is_nothing_to_evaluate():
+    arguments_the_steps_saw.clear()
+    assert normalise(Watched(2, x)) == Watched(2, x)
+    assert arguments_the_steps_saw == [[NumberKind(2), x]]
+
+
+def test_a_result_that_is_an_atom_is_the_result_of_the_node():
+    Middle = declare_function(
+        "GroundMiddleAtom", NumberKind, NumberKind, NumberKind, returns=NumberKind, domain=true,
+        evaluate_ground=lambda low, value, high: value,
+    )
+    assert normalise(Middle(1, pi, 3)) == pi
+    assert normalise(Middle(1, 0, 3)) == NumberKind(0)
+
+
+def test_a_result_with_another_head_goes_through_the_steps_of_that_head():
+    PlusZero = declare_function(
+        "GroundPlusZero", NumberKind, returns=NumberKind, domain=true,
+        evaluate_ground=lambda e: Add(0, pi, e),
+    )
+    assert normalise(PlusZero(E)) == Add(E, pi)
+
+
+def test_a_result_with_another_head_is_evaluated_in_its_turn():
+    PlusTwo = declare_function(
+        "GroundPlusTwo", NumberKind, returns=NumberKind, domain=true,
+        evaluate_ground=lambda e: Add(e, 2),
+    )
+    assert normalise(PlusTwo(3)) == NumberKind(5)
+    assert normalise(PlusTwo(pi)) == Add(2, pi)
+
+
+def test_the_arguments_of_a_result_are_used_as_they_are():
+    SinOfPlusZero = declare_function(
+        "GroundSinOfPlusZero", NumberKind, returns=NumberKind, domain=true,
+        evaluate_ground=lambda e: sin(Add(e, 0)),
+    )
+    assert normalise(SinOfPlusZero(E)) == sin(Add(E, 0))
+
+
+def test_one_argument_left_after_evaluation_and_the_identity_law_is_that_argument():
+    assert ground_evaluated(Add(2, x, -2)) == Add(0, x)
+    assert normalise(Add(2, x, -2)) == x
+
+
+def sum_of_literals_that_are_not_zero(first, second):
+    if first.is_literal and second.is_literal and 0 not in (first.value, second.value):
+        return first.value + second.value
+    return None
+
+
+def test_no_argument_left_after_evaluation_and_the_identity_law_is_the_identity_element():
+    Total = declare_function(
+        "GroundTotal", Many(NumberKind), returns=NumberKind, domain=true,
+        evaluate_ground=sum_of_literals_that_are_not_zero,
+    )
+    declare_properties(Total, is_associative=True, identity_element=0)
+    assert ground_evaluated(Total(0, 1, -1)) == Total(0, 0)
+    assert normalise(Total(0, 1, -1)) == NumberKind(0)
+
+
+def test_arguments_that_a_step_brings_together_are_combined_in_the_next_turn():
+    Total = declare_function(
+        "GroundTotalInOrder", Many(NumberKind), returns=NumberKind, domain=true,
+        evaluate_ground=sum_of_literals_that_are_not_zero,
+    )
+    declare_properties(Total, is_associative=True, identity_element=0)
+    assert ground_evaluated(Total(1, 0, 2)) is None
+    assert normalise(Total(1, 0, 2)) == NumberKind(3)
+    assert normalise(Total(1, 0, 2, x)) == Total(3, x)
+
+
+def test_a_commutative_head_combines_the_same_pairs_in_every_order_of_arrival():
+    Product = declare_function(
+        "GroundProductOfDifferent", Many(NumberKind), returns=NumberKind, domain=true,
+        evaluate_ground=lambda first, second: None if first == second else Mul.evaluate_ground(first, second),
+    )
+    declare_properties(Product, is_associative=True, is_commutative=True)
+    results = {normalise(Product(*args)) for args in permutations([2, -2, -1])}
+    assert results == {Product(2, 2)}
+
+
+def test_ground_evaluation_and_the_steps_that_undo_each_other_raise():
+    Flip = declare_function(
+        "GroundFlip", NumberKind, returns=NumberKind, domain=true,
+        evaluate_ground=lambda e: Flop(e),
+    )
+    Flop = declare_function(
+        "GroundFlop", NumberKind, returns=NumberKind, domain=true,
+        evaluate_ground=lambda e: Flip(e),
+    )
+    with pytest.raises(RuntimeError, match="never stop changing"):
+        normalise(Flip(pi))
+
+
+def test_an_evaluator_that_reverses_what_ordering_does_raises():
+    Reversed = declare_function(
+        "GroundReversed", NumberKind, NumberKind, returns=NumberKind, domain=true,
+        evaluate_ground=lambda first, second: Reversed(second, first),
+    )
+    declare_properties(Reversed, is_commutative=True)
+    with pytest.raises(RuntimeError, match="never stop changing"):
+        normalise(Reversed(E, pi))
