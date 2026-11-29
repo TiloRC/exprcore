@@ -4,7 +4,7 @@ import operator
 from fractions import Fraction
 from math import prod
 
-from nary.logic import false, true
+from exprpy.logic import false, true
 
 from .arithmetic import Add, Mul, Pow
 from .kinds import NumberKind
@@ -31,7 +31,7 @@ def evaluate(head, args):
         has no value, is not rational, or has a numerator or denominator that may be
         above 2**MAX_BITS.
 
-    >>> from nary_numbers import Add, Lt, Mul, NumberKind, Pow, Rational
+    >>> from exprpy_numbers import Add, Lt, Mul, NumberKind, Pow, Rational
     >>> half, zero, two, x = Rational(1, 2), NumberKind(0), NumberKind(2), NumberKind("x")
     >>> evaluate(Add, [half, two]), evaluate(Mul, [half, two]), evaluate(Pow, [half, two])
     (Rational(5, 2), 1, Rational(1, 4))

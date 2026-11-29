@@ -1,6 +1,6 @@
 import pytest
 
-from nary_numbers import Mul, NumberKind, Pow
+from exprpy_numbers import Mul, NumberKind, Pow
 
 
 def test_a_declared_flag_is_read_from_properties():

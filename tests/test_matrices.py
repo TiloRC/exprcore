@@ -1,6 +1,6 @@
 import pytest
-from nary_numbers import NumberKind
-from nary_matrices import (
+from exprpy_numbers import NumberKind
+from exprpy_matrices import (
     Determinant, Inverse, MatAdd, MatMul, Matrix, MatrixKind, Trace, Transpose,
 )
 

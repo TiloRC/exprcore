@@ -3,17 +3,17 @@ import sys
 
 import pytest
 
-from nary_numbers import Add, Lambda, Many, Mul, NumberKind, Pow, declare_function, exp, log, pi
-from nary_numbers.arithmetic_rules import rules
-from nary_numbers.calculus import Derivative, NumberFunction
-from nary.logic import true
-from nary.properties import (
+from exprpy_numbers import Add, Lambda, Many, Mul, NumberKind, Pow, declare_function, exp, log, pi
+from exprpy_numbers.arithmetic_rules import rules
+from exprpy_numbers.calculus import Derivative, NumberFunction
+from exprpy.logic import true
+from exprpy.properties import (
     declare_properties,
     declare_property,
     property_rules,
 )
-from nary_numbers.relational import Ne
-from nary.rules import is_flat, is_unordered, rule
+from exprpy_numbers.relational import Ne
+from exprpy.rules import is_flat, is_unordered, rule
 
 a = NumberKind("a")
 
@@ -79,22 +79,22 @@ def test_every_function_has_the_defaults():
             e.properties.is_commutative
 
 
-def test_import_nary_numbers_alone_declares_add_and_mul():
+def test_import_exprpy_numbers_alone_declares_add_and_mul():
     code = (
-        "import sys, nary_numbers\n"
-        "from nary.rules import is_flat, is_unordered\n"
-        "assert 'nary_numbers.arithmetic_rules' not in sys.modules\n"
-        "assert nary_numbers.Mul.properties.is_associative is True\n"
-        "zero = nary_numbers.Add.properties.identity_element\n"
-        "assert zero == nary_numbers.NumberKind(0) and zero.kind is nary_numbers.NumberKind\n"
-        "assert all(is_flat(F) and is_unordered(F) for F in (nary_numbers.Add, nary_numbers.Mul))\n"
-        "assert not is_flat(nary_numbers.Pow) and not is_unordered(nary_numbers.Pow)\n"
-        "one, zero = nary_numbers.NumberKind(1), nary_numbers.NumberKind(0)\n"
-        "assert dict(nary_numbers.Mul.properties) == {'is_associative': True, 'is_commutative': True,"
+        "import sys, exprpy_numbers\n"
+        "from exprpy.rules import is_flat, is_unordered\n"
+        "assert 'exprpy_numbers.arithmetic_rules' not in sys.modules\n"
+        "assert exprpy_numbers.Mul.properties.is_associative is True\n"
+        "zero = exprpy_numbers.Add.properties.identity_element\n"
+        "assert zero == exprpy_numbers.NumberKind(0) and zero.kind is exprpy_numbers.NumberKind\n"
+        "assert all(is_flat(F) and is_unordered(F) for F in (exprpy_numbers.Add, exprpy_numbers.Mul))\n"
+        "assert not is_flat(exprpy_numbers.Pow) and not is_unordered(exprpy_numbers.Pow)\n"
+        "one, zero = exprpy_numbers.NumberKind(1), exprpy_numbers.NumberKind(0)\n"
+        "assert dict(exprpy_numbers.Mul.properties) == {'is_associative': True, 'is_commutative': True,"
         " 'identity_element': one, 'absorbing_element': zero}\n"
-        "assert dict(nary_numbers.Pow.properties) == {}\n"
-        "import nary_numbers.arithmetic_rules\n"
-        "assert len(nary_numbers.arithmetic_rules.rules) == 9\n"
+        "assert dict(exprpy_numbers.Pow.properties) == {}\n"
+        "import exprpy_numbers.arithmetic_rules\n"
+        "assert len(exprpy_numbers.arithmetic_rules.rules) == 9\n"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
 

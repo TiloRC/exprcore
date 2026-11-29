@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from nary_numbers import Add, Mul
-from nary_numbers.arithmetic_rules import rules
-from nary_numbers.lean import to_lean_facts, to_lean_rule
+from exprpy_numbers import Add, Mul
+from exprpy_numbers.arithmetic_rules import rules
+from exprpy_numbers.lean import to_lean_facts, to_lean_rule
 
 PATH = Path(__file__).resolve().parent / "Nary" / "ArithmeticRules" / "Statements.lean"
 

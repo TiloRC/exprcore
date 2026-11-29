@@ -2,13 +2,13 @@ import doctest
 import importlib
 import pkgutil
 
-import nary
-import nary_matrices
-import nary_numbers
+import exprpy
+import exprpy_matrices
+import exprpy_numbers
 
 
 def test_docstring_examples_of_every_module():
-    packages = [nary, nary_numbers, nary_matrices]
+    packages = [exprpy, exprpy_numbers, exprpy_matrices]
     modules = packages + [
         importlib.import_module(f"{package.__name__}.{info.name}")
         for package in packages

@@ -36,10 +36,10 @@ def step(name: str, commutative_only: bool = False, per_argument: bool = False) 
         fn(head, args) and returns the new args. Either way getattr(head.properties, name)
         is passed as one more argument, unless name starts with is_.
 
-    >>> from nary_numbers import Many, NumberKind, declare_function, log
-    >>> from nary.logic import true
-    >>> from nary.normalising import normalise
-    >>> from nary.properties import declare_properties, declare_property
+    >>> from exprpy_numbers import Many, NumberKind, declare_function, log
+    >>> from exprpy.logic import true
+    >>> from exprpy.normalising import normalise
+    >>> from exprpy.properties import declare_properties, declare_property
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> declare_property("is_cancelled_by_a_copy")
     >>> @step("is_cancelled_by_a_copy", per_argument=True)
@@ -102,8 +102,8 @@ def apply_property_steps(head: Expr, args: list[Expr], has_a_value: Callable) ->
         head applied to the arguments that are left. If one is left, that argument.
         If none is left, head.properties.identity_element unless that is None.
 
-    >>> from nary_numbers import Add, Mul, NumberKind, log, sin
-    >>> from nary.rewriting import _has_a_value
+    >>> from exprpy_numbers import Add, Mul, NumberKind, log, sin
+    >>> from exprpy.rewriting import _has_a_value
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> has_a_value = lambda e: _has_a_value(e, lambda condition: False)
     >>> apply_property_steps(Mul, [y, x, NumberKind(2), NumberKind(1)], has_a_value)

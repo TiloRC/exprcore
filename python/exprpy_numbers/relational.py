@@ -1,7 +1,7 @@
-from nary._core import set_operator
-from nary.domains import declare_function
-from nary.kinds import BoolKind
-from nary.logic import And, true
+from exprpy._core import set_operator
+from exprpy.domains import declare_function
+from exprpy.kinds import BoolKind
+from exprpy.logic import And, true
 
 from .kinds import NumberKind
 
