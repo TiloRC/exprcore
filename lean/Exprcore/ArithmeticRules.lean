@@ -1,6 +1,6 @@
-import Nary.ArithmeticRules.Statements
+import Exprcore.ArithmeticRules.Statements
 
-namespace Nary.ArithmeticRules
+namespace Exprcore.ArithmeticRules
 
 private theorem holds_ne_zero {a : Number} (h : Holds (Ne a (lit 0))) :
     ∃ z, a = some z ∧ z ≠ 0 := by
@@ -108,4 +108,4 @@ theorem proved : Proved where
   mul_unordered := mul_unordered
   mul_flat := mul_flat
 
-end Nary.ArithmeticRules
+end Exprcore.ArithmeticRules

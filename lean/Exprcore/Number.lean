@@ -4,7 +4,7 @@ import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 noncomputable section
 open Classical
 
-namespace Nary
+namespace Exprcore
 
 abbrev Number := Option ℂ
 
@@ -53,4 +53,4 @@ def log : Number → Number := withDomain logDomain Complex.log
 
 def re (a : Number) : Number := a.map fun z => (z.re : ℂ)
 
-end Nary
+end Exprcore

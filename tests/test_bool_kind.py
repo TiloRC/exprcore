@@ -49,7 +49,7 @@ def test_true_and_false_are_different_and_are_not_python_bools():
 
 
 def test_true_and_false_print_in_lean_as_before():
-    assert (to_lean(true), to_lean(false)) == ("Nary.true", "Nary.false")
+    assert (to_lean(true), to_lean(false)) == ("Exprcore.true", "Exprcore.false")
 
 
 def test_true_is_not_pickled_as_before():

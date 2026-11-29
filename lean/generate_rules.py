@@ -4,12 +4,12 @@ from exprcore_numbers import Add, Mul
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.lean import to_lean_facts, to_lean_rule
 
-PATH = Path(__file__).resolve().parent / "Nary" / "ArithmeticRules" / "Statements.lean"
+PATH = Path(__file__).resolve().parent / "Exprcore" / "ArithmeticRules" / "Statements.lean"
 
 HEADER = """\
-import Nary.Calculus
-import Nary.Facts
-import Nary.Logic
+import Exprcore.Calculus
+import Exprcore.Facts
+import Exprcore.Logic
 """
 
 
@@ -22,10 +22,10 @@ def render():
         raise ValueError(f"two statements have the same name: {', '.join(duplicates)}")
     fields = "".join(f"\n  {name} : Statement.{name}" for name in names)
     return (
-        f"{HEADER}\nnamespace Nary.ArithmeticRules.Statement\n\n"
+        f"{HEADER}\nnamespace Exprcore.ArithmeticRules.Statement\n\n"
         + "\n\n".join(declarations)
-        + "\n\nend Nary.ArithmeticRules.Statement\n\nnamespace Nary.ArithmeticRules\n\n"
-        f"structure Proved : Prop where{fields}\n\nend Nary.ArithmeticRules\n"
+        + "\n\nend Exprcore.ArithmeticRules.Statement\n\nnamespace Exprcore.ArithmeticRules\n\n"
+        f"structure Proved : Prop where{fields}\n\nend Exprcore.ArithmeticRules\n"
     )
 
 

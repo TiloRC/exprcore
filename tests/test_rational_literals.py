@@ -197,16 +197,16 @@ def test_negating_a_rational_literal_builds_a_tree():
 
 
 def test_to_lean():
-    assert to_lean(NumberKind(Fraction(1, 2))) == "Nary.rat (1/2)"
+    assert to_lean(NumberKind(Fraction(1, 2))) == "Exprcore.rat (1/2)"
 
 
 def test_to_lean_of_a_negative_rational_literal():
-    assert to_lean(NumberKind(Fraction(-1, 2))) == "Nary.rat (-1/2)"
+    assert to_lean(NumberKind(Fraction(-1, 2))) == "Exprcore.rat (-1/2)"
 
 
 def test_to_lean_as_an_argument():
     x = NumberKind("x")
-    assert to_lean(Pow(x, Fraction(1, 2))) == "Nary.Pow (some x) (Nary.rat (1/2))"
+    assert to_lean(Pow(x, Fraction(1, 2))) == "Exprcore.Pow (some x) (Exprcore.rat (1/2))"
 
 
 def test_a_rational_literal_has_a_value():

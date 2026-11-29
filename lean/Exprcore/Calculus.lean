@@ -1,10 +1,10 @@
 import Mathlib.Analysis.Calculus.Deriv.Basic
-import Nary.Number
+import Exprcore.Number
 
 noncomputable section
 open Classical Filter Topology
 
-namespace Nary
+namespace Exprcore
 
 abbrev NumberFunction := ℂ → Number
 
@@ -15,4 +15,4 @@ def Derivative (f : NumberFunction) : NumberFunction := fun a =>
   if (∀ᶠ z in 𝓝 a, (f z).isSome) ∧ DifferentiableAt ℂ g a then some (deriv g a)
   else none
 
-end Nary
+end Exprcore

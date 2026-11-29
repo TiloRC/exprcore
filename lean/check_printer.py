@@ -53,14 +53,14 @@ def main():
         print(f"{e!r}\n    {line}")
     body = "\n".join(lines)
     source = (
-        "import Nary\n\n"
+        "import Exprcore\n\n"
         f"{body}\n\n"
-        "section\nopen Nary\n\n"
+        "section\nopen Exprcore\n\n"
         f"{body}\n\n"
         "end\n\n"
-        "namespace Nary\n\n"
+        "namespace Exprcore\n\n"
         f"{body}\n\n"
-        "end Nary\n"
+        "end Exprcore\n"
     )
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "CheckPrinter.lean"

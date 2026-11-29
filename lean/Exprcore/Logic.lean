@@ -1,9 +1,9 @@
-import Nary.Number
+import Exprcore.Number
 
 noncomputable section
 open Classical
 
-namespace Nary
+namespace Exprcore
 
 abbrev Boolean := Option Prop
 
@@ -51,4 +51,4 @@ def Or (args : List Boolean) : Boolean :=
   else if none ∈ args then none
   else some False
 
-end Nary
+end Exprcore

@@ -5,27 +5,27 @@
     >>> from exprcore_numbers.lean import to_lean, to_lean_example
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> to_lean(x - y)
-    'Nary.Add [some x, Nary.Mul [Nary.lit (-1), some y]]'
+    'Exprcore.Add [some x, Exprcore.Mul [Exprcore.lit (-1), some y]]'
     >>> to_lean(x ** 2)
-    'Nary.Pow (some x) (Nary.lit 2)'
+    'Exprcore.Pow (some x) (Exprcore.lit 2)'
 
 A declared function used as a value becomes a fun.
 
     >>> to_lean(Derivative(sin)(x))
-    'Nary.apply (Nary.Derivative (fun z => Nary.sin (some z))) (some x)'
+    'Exprcore.apply (Exprcore.Derivative (fun z => Exprcore.sin (some z))) (some x)'
 
-A call of a lambda or of a function symbol uses Nary.apply.
+A call of a lambda or of a function symbol uses Exprcore.apply.
 
     >>> to_lean(Lambda(x, sin(x))(y))
-    'Nary.apply (fun x => Nary.sin (some x)) (some y)'
+    'Exprcore.apply (fun x => Exprcore.sin (some x)) (some y)'
     >>> f = NumberFunction("f")
     >>> to_lean(f(x) < y)
-    'Nary.Lt (Nary.apply f (some x)) (some y)'
+    'Exprcore.Lt (Exprcore.apply f (some x)) (some y)'
 
 to_lean_example writes a line that Lean can check on its own.
 
     >>> print(to_lean_example(x - y))
-    noncomputable example (x y : ℂ) : Nary.Number := Nary.Add [some x, Nary.Mul [Nary.lit (-1), some y]]
+    noncomputable example (x y : ℂ) : Exprcore.Number := Exprcore.Add [some x, Exprcore.Mul [Exprcore.lit (-1), some y]]
 
 A function with no Lean definition is refused.
 
@@ -41,16 +41,16 @@ to_lean_rule writes the claim of a rule as a Lean proposition.
     >>> a = NumberKind("a")
     >>> print(to_lean_rule(rule(a / a, 1, when=Ne(a, 0), name="div_self")))
     abbrev div_self : Prop :=
-      ∀ (a : Nary.Number), Nary.Holds (Nary.Ne a (Nary.lit 0)) → a ≠ none → Nary.Mul [a, Nary.Pow a (Nary.lit (-1))] = Nary.lit 1
+      ∀ (a : Exprcore.Number), Exprcore.Holds (Exprcore.Ne a (Exprcore.lit 0)) → a ≠ none → Exprcore.Mul [a, Exprcore.Pow a (Exprcore.lit (-1))] = Exprcore.lit 1
 
 to_lean_facts writes the facts recorded for a function.
 
     >>> for statement in to_lean_facts(Add):
     ...     print(statement)
     abbrev add_unordered : Prop :=
-      Nary.Unordered Nary.Add
+      Exprcore.Unordered Exprcore.Add
     abbrev add_flat : Prop :=
-      Nary.Flat Nary.Add
+      Exprcore.Flat Exprcore.Add
 """
 
 import re as _re
@@ -69,42 +69,42 @@ from .kinds import NumberKind
 __all__ = ["LEAN_NAMES", "to_lean", "to_lean_example", "to_lean_facts", "to_lean_rule"]
 
 LEAN_NAMES = {
-    arithmetic.Add: "Nary.Add",
-    arithmetic.Mul: "Nary.Mul",
-    arithmetic.Pow: "Nary.Pow",
-    elementary.sin: "Nary.sin",
-    elementary.cos: "Nary.cos",
-    elementary.tan: "Nary.tan",
-    elementary.exp: "Nary.exp",
-    elementary.log: "Nary.log",
-    relational.re: "Nary.re",
-    constants.pi: "Nary.pi",
-    constants.E: "Nary.E",
-    constants.I: "Nary.I",
-    relational.Eq: "Nary.Eq",
-    relational.Ne: "Nary.Ne",
-    relational.Lt: "Nary.Lt",
-    relational.Le: "Nary.Le",
-    relational.Gt: "Nary.Gt",
-    relational.Ge: "Nary.Ge",
-    logic.And: "Nary.And",
-    logic.Or: "Nary.Or",
-    logic.Not: "Nary.Not",
-    logic.true: "Nary.true",
-    logic.false: "Nary.false",
-    calculus.Derivative: "Nary.Derivative",
+    arithmetic.Add: "Exprcore.Add",
+    arithmetic.Mul: "Exprcore.Mul",
+    arithmetic.Pow: "Exprcore.Pow",
+    elementary.sin: "Exprcore.sin",
+    elementary.cos: "Exprcore.cos",
+    elementary.tan: "Exprcore.tan",
+    elementary.exp: "Exprcore.exp",
+    elementary.log: "Exprcore.log",
+    relational.re: "Exprcore.re",
+    constants.pi: "Exprcore.pi",
+    constants.E: "Exprcore.E",
+    constants.I: "Exprcore.I",
+    relational.Eq: "Exprcore.Eq",
+    relational.Ne: "Exprcore.Ne",
+    relational.Lt: "Exprcore.Lt",
+    relational.Le: "Exprcore.Le",
+    relational.Gt: "Exprcore.Gt",
+    relational.Ge: "Exprcore.Ge",
+    logic.And: "Exprcore.And",
+    logic.Or: "Exprcore.Or",
+    logic.Not: "Exprcore.Not",
+    logic.true: "Exprcore.true",
+    logic.false: "Exprcore.false",
+    calculus.Derivative: "Exprcore.Derivative",
 }
 
-_VARIABLE_TYPES = {NumberKind: "ℂ", BoolKind: "Prop", NumberFunction: "ℂ → Nary.Number"}
+_VARIABLE_TYPES = {NumberKind: "ℂ", BoolKind: "Prop", NumberFunction: "ℂ → Exprcore.Number"}
 _RESULT_TYPES = {
-    NumberKind: "Nary.Number",
-    BoolKind: "Nary.Boolean",
-    NumberFunction: "ℂ → Nary.Number",
+    NumberKind: "Exprcore.Number",
+    BoolKind: "Exprcore.Boolean",
+    NumberFunction: "ℂ → Exprcore.Number",
 }
 _RULE_VARIABLE_TYPES = {
-    NumberKind: "Nary.Number",
-    BoolKind: "Nary.Boolean",
-    NumberFunction: "Nary.NumberFunction",
+    NumberKind: "Exprcore.Number",
+    BoolKind: "Exprcore.Boolean",
+    NumberFunction: "Exprcore.NumberFunction",
 }
 
 _IDENTIFIER = _re.compile(r"[A-Za-z_][A-Za-z0-9_']*\Z")
@@ -165,7 +165,7 @@ _KEYWORDS = frozenset("""
     with_weak_namespace without_expected_type
 """.split())
 
-_RESERVED = frozenset({"some", "none", "Nary"})
+_RESERVED = frozenset({"some", "none", "Exprcore"})
 
 
 def _identifier(name):
@@ -244,8 +244,8 @@ class _Printer:
                 raise _no_definition(e, ": only NumberKind literals are printed")
             value = e.value
             if type(value) is Fraction:
-                return f"Nary.rat ({value})", False
-            return (f"Nary.lit {value}" if value >= 0 else f"Nary.lit ({value})"), False
+                return f"Exprcore.rat ({value})", False
+            return (f"Exprcore.lit {value}" if value >= 0 else f"Exprcore.lit ({value})"), False
 
         if e.is_constant:
             if e not in LEAN_NAMES:
@@ -296,7 +296,7 @@ class _Printer:
                 f"{NumberFunction!r} is printed"
             )
         (argument,) = e.args
-        return f"Nary.apply {self.argument(head)} {self.argument(argument)}", False
+        return f"Exprcore.apply {self.argument(head)} {self.argument(argument)}", False
 
 
 def to_lean(e):
@@ -335,7 +335,7 @@ def to_lean_rule(r):
     name = _declaration_name(r.name, f"the rule {r!r}")
     printer = _Printer(rule=True)
     pattern, replacement = printer.print(r.pattern)[0], printer.print(r.replacement)[0]
-    hypotheses = [f"Nary.Holds {printer.argument(r.condition)}"] if r.condition is not None else []
+    hypotheses = [f"Exprcore.Holds {printer.argument(r.condition)}"] if r.condition is not None else []
     for v in r.erased:
         if v.kind is not NumberFunction:
             hypotheses.append(f"{_identifier(v.name)} ≠ none")
@@ -355,10 +355,10 @@ def to_lean_facts(f):
         raise _not_in_table(f)
     if len(f.kind.inputs) != 1 or f.kind.inputs[0].family is not Many:
         raise ValueError(
-            f"the facts about {f!r} cannot be stated in Lean: Nary.Unordered and "
-            f"Nary.Flat are defined only for a function that takes a list"
+            f"the facts about {f!r} cannot be stated in Lean: Exprcore.Unordered and "
+            f"Exprcore.Flat are defined only for a function that takes a list"
         )
-    facts = [("unordered", "Nary.Unordered", is_unordered(f)), ("flat", "Nary.Flat", is_flat(f))]
+    facts = [("unordered", "Exprcore.Unordered", is_unordered(f)), ("flat", "Exprcore.Flat", is_flat(f))]
     return [
         f"abbrev {_declaration_name(f'{f.name.lower()}_{fact}', repr(f))} : Prop :=\n"
         f"  {lean_fact} {LEAN_NAMES[f]}"
