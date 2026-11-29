@@ -6,12 +6,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from nary_numbers import Add, Lambda, NumberKind, declare_function, declare_kind, sin
-from nary_numbers.arithmetic_rules import rules
-from nary_numbers.lean import to_lean
-from nary.logic import true
-from nary.rewriting import rewrite
-from nary.rules import rule
+from exprpy_numbers import Add, Lambda, NumberKind, declare_function, declare_kind, sin
+from exprpy_numbers.arithmetic_rules import rules
+from exprpy_numbers.lean import to_lean
+from exprpy.logic import true
+from exprpy.rewriting import rewrite
+from exprpy.rules import rule
 
 DEPTH = 100_000
 REWRITE_DEPTH = 1_000
@@ -25,11 +25,11 @@ PRELUDE = f"""
 import ctypes, sys
 if sys.platform == "linux":
     ctypes.CDLL(None).prctl({PR_SET_DUMPABLE}, 0, 0, 0, 0)
-from nary_numbers import Add, Lambda, NumberKind, cos, sin
-from nary_numbers.arithmetic_rules import rules
-from nary_numbers.lean import to_lean
-from nary.rewriting import rewrite
-from nary.rules import rule
+from exprpy_numbers import Add, Lambda, NumberKind, cos, sin
+from exprpy_numbers.arithmetic_rules import rules
+from exprpy_numbers.lean import to_lean
+from exprpy.rewriting import rewrite
+from exprpy.rules import rule
 x, y, z = NumberKind("x"), NumberKind("y"), NumberKind("z")
 
 

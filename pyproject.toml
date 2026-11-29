@@ -9,8 +9,8 @@ requires-python = ">=3.9"
 
 [tool.maturin]
 python-source = "python"
-python-packages = ["nary_numbers"]
-module-name = "nary._core"
+python-packages = ["exprpy_numbers"]
+module-name = "exprpy._core"
 
 [tool.pytest.ini_options]
 markers = ["fuzz"]

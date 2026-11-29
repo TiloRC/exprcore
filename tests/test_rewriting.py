@@ -1,8 +1,8 @@
-from nary_numbers import Add, Lambda, Mul, Ne, NumberKind, Pow, cos, log, sin, tan
-from nary_numbers.arithmetic_rules import rules
-from nary_numbers.calculus import Integral, NumberFunction
-from nary.rewriting import rewrite
-from nary.rules import rule
+from exprpy_numbers import Add, Lambda, Mul, Ne, NumberKind, Pow, cos, log, sin, tan
+from exprpy_numbers.arithmetic_rules import rules
+from exprpy_numbers.calculus import Integral, NumberFunction
+from exprpy.rewriting import rewrite
+from exprpy.rules import rule
 
 x, y, z, a = NumberKind("x"), NumberKind("y"), NumberKind("z"), NumberKind("a")
 b = NumberKind("b")

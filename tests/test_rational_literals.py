@@ -2,14 +2,14 @@ from fractions import Fraction
 
 import pytest
 
-from nary_numbers import Add, E, Many, Mul, NumberKind, Pow, Rational, declare_function, declare_kind, sin
-from nary_numbers.arithmetic_rules import rules
-from nary_numbers.lean import to_lean
-from nary.logic import true
-from nary.normalising import normalise
-from nary.properties import declare_properties
-from nary.rewriting import _has_a_value, rewrite
-from nary.rules import rule
+from exprpy_numbers import Add, E, Many, Mul, NumberKind, Pow, Rational, declare_function, declare_kind, sin
+from exprpy_numbers.arithmetic_rules import rules
+from exprpy_numbers.lean import to_lean
+from exprpy.logic import true
+from exprpy.normalising import normalise
+from exprpy.properties import declare_properties
+from exprpy.rewriting import _has_a_value, rewrite
+from exprpy.rules import rule
 
 
 def test_a_fraction_makes_a_literal_of_number_kind():
@@ -76,7 +76,7 @@ def test_repr_of_a_fraction_literal_of_another_kind_is_the_repr_of_the_fraction(
 
 def test_repr_of_an_expression_evaluates_to_the_expression():
     names = {}
-    exec("from nary_numbers import *", names)
+    exec("from exprpy_numbers import *", names)
     e = Add(sin(E), Mul(Fraction(-1, 2), Pow(E, Fraction(3, 4))))
     assert repr(e) == "Add(sin(E), Mul(Rational(-1, 2), Pow(E, Rational(3, 4))))"
     assert eval(repr(e), names) == e

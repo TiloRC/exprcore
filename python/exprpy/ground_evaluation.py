@@ -1,9 +1,9 @@
 """A function declared with evaluate_ground is computed where its arguments are ground expressions.
 
-    >>> from nary_numbers import Add, Lt, Many, Mul, NumberKind, Pow, declare_function, exp, log, pi, sin
-    >>> from nary.logic import Not, false, true
-    >>> from nary.normalising import normalise
-    >>> from nary.properties import declare_properties
+    >>> from exprpy_numbers import Add, Lt, Many, Mul, NumberKind, Pow, declare_function, exp, log, pi, sin
+    >>> from exprpy.logic import Not, false, true
+    >>> from exprpy.normalising import normalise
+    >>> from exprpy.properties import declare_properties
     >>> two, three, x = NumberKind(2), NumberKind(3), NumberKind("x")
 
 evaluate_ground takes ground expressions and gives an expression, or None to leave them.
@@ -77,7 +77,7 @@ def evaluated_where_every_argument_is_ground(head: Expr, args: list[Expr]) -> Ex
     Returns:
         An expression, or None to leave head(*args) to the property steps.
 
-    >>> from nary_numbers import Add, Lt, NumberKind, exp, pi
+    >>> from exprpy_numbers import Add, Lt, NumberKind, exp, pi
     >>> two, three, x = NumberKind(2), NumberKind(3), NumberKind("x")
     >>> evaluated_where_every_argument_is_ground(Lt, [two, three])
     true
@@ -104,7 +104,7 @@ def with_ground_arguments_combined(head: Expr, args: list[Expr]) -> list[Expr]:
         The new arguments, with the ground ones first where head.properties.is_commutative.
         args itself where nothing was combined or head is not associative.
 
-    >>> from nary_numbers import Add, Lt, NumberKind, pi
+    >>> from exprpy_numbers import Add, Lt, NumberKind, pi
     >>> one, two, four, x = NumberKind(1), NumberKind(2), NumberKind(4), NumberKind("x")
     >>> with_ground_arguments_combined(Add, [one, pi, x, two, four])
     [7, pi, x]

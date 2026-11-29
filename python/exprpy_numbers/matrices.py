@@ -1,7 +1,7 @@
 """For a Matrix, + builds MatAdd and * builds MatMul.
 
-    >>> from nary_numbers import NumberKind
-    >>> from nary_numbers.matrices import Determinant, Matrix, Transpose
+    >>> from exprpy_numbers import NumberKind
+    >>> from exprpy_numbers.matrices import Determinant, Matrix, Transpose
     >>> A, B = Matrix("A"), Matrix("B")
     >>> x = NumberKind("x")
     >>> Transpose(A + B) * A
@@ -20,9 +20,9 @@ A number is not accepted where a matrix is expected.
     TypeError: Determinant expects MatrixKind(NumberKind), got NumberKind: x
 """
 
-from nary._core import declare_kind_family, set_operator
-from nary.domains import declare_function, names_awaiting_a_domain
-from nary.kinds import Many
+from exprpy._core import declare_kind_family, set_operator
+from exprpy.domains import declare_function, names_awaiting_a_domain
+from exprpy.kinds import Many
 
 from .kinds import NumberKind
 

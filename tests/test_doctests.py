@@ -2,14 +2,14 @@ import doctest
 import importlib
 import pkgutil
 
-import nary
-import nary_numbers
+import exprpy
+import exprpy_numbers
 
 
 def test_docstring_examples_of_every_module():
     modules = [
         importlib.import_module(f"{package.__name__}.{info.name}")
-        for package in (nary, nary_numbers)
+        for package in (exprpy, exprpy_numbers)
         for info in pkgutil.iter_modules(package.__path__)
     ]
     attempted = 0

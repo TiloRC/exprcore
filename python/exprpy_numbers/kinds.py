@@ -1,6 +1,6 @@
 from fractions import Fraction
 
-from nary._core import _print_fractions_as_rational, declare_kind
+from exprpy._core import _print_fractions_as_rational, declare_kind
 
 __all__ = ["NumberKind", "Rational"]
 

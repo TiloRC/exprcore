@@ -1,6 +1,6 @@
 import pytest
 
-import nary_numbers as nr
+import exprpy_numbers as nr
 
 x, y, z = (nr.NumberKind(n) for n in "xyz")
 p, q = nr.BoolKind("p"), nr.BoolKind("q")

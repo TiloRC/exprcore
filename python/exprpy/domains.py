@@ -1,8 +1,8 @@
 """Each function has a declared domain.
 
-    >>> from nary_numbers import Ne, NumberKind, Pow, declare_function, log, sin
-    >>> from nary.domains import domain, domain_of
-    >>> from nary.logic import true
+    >>> from exprpy_numbers import Ne, NumberKind, Pow, declare_function, log, sin
+    >>> from exprpy.domains import domain, domain_of
+    >>> from exprpy.logic import true
     >>> domain(log), domain(sin), domain(Pow)
     (Ne(x, 0), true, Or(Ne(base, 0), Gt(re(exp), 0)))
 

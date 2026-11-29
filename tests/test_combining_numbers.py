@@ -3,11 +3,11 @@ from math import prod
 
 import pytest
 
-from nary_numbers import Add, Many, Mul, NumberKind, Pow, Rational, declare_function, log
-from nary_numbers._numbers import MAX_BITS
-from nary.logic import true
-from nary.normalising import normalise
-from nary.properties import declare_properties
+from exprpy_numbers import Add, Many, Mul, NumberKind, Pow, Rational, declare_function, log
+from exprpy_numbers._numbers import MAX_BITS
+from exprpy.logic import true
+from exprpy.normalising import normalise
+from exprpy.properties import declare_properties
 
 x, y, z = (NumberKind(name) for name in "xyz")
 

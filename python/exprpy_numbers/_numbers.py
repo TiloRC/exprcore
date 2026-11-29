@@ -1,6 +1,6 @@
 """What the number functions give for literals: exact, and None above the size limit.
 
-    >>> from nary_numbers import NumberKind, Rational, pi
+    >>> from exprpy_numbers import NumberKind, Rational, pi
     >>> zero, two, half, large = NumberKind(0), NumberKind(2), Rational(1, 2), NumberKind(2**MAX_BITS)
     >>> sum_of_two_numbers(two, half), product_of_two_numbers(two, half), real_part_of_a_number(half)
     (Fraction(5, 2), Fraction(1, 1), Rational(1, 2))

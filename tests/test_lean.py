@@ -1,14 +1,14 @@
 import importlib.util
 from pathlib import Path
 
-import nary_numbers as nr
+import exprpy_numbers as nr
 import pytest
-from nary_numbers.arithmetic_rules import rules
-from nary_numbers.calculus import Derivative, Integral, NumberFunction
-from nary_numbers.lean import to_lean, to_lean_example, to_lean_facts, to_lean_rule
-from nary.logic import And, Not, true
-from nary_numbers.matrices import Matrix, Trace
-from nary.rules import rule
+from exprpy_numbers.arithmetic_rules import rules
+from exprpy_numbers.calculus import Derivative, Integral, NumberFunction
+from exprpy_numbers.lean import to_lean, to_lean_example, to_lean_facts, to_lean_rule
+from exprpy.logic import And, Not, true
+from exprpy_numbers.matrices import Matrix, Trace
+from exprpy.rules import rule
 
 x, y = nr.NumberKind("x"), nr.NumberKind("y")
 p = nr.BoolKind("p")

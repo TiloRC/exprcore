@@ -1,5 +1,5 @@
-from nary.domains import declare_function
-from nary.logic import true
+from exprpy.domains import declare_function
+from exprpy.logic import true
 
 from .arithmetic import Mul
 from .constants import pi
@@ -14,7 +14,7 @@ x = NumberKind("x")
 def _integer_multiple_of_pi(e):
     """The integer n where e is n*pi as normalise writes it, or None.
 
-    >>> from nary_numbers import Mul, NumberKind, Rational, pi
+    >>> from exprpy_numbers import Mul, NumberKind, Rational, pi
     >>> x = NumberKind("x")
     >>> [_integer_multiple_of_pi(e) for e in (NumberKind(0), pi, Mul(-2, pi))]
     [0, 1, -2]

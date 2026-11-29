@@ -1,8 +1,8 @@
 """Add is recorded as unordered and flat, and Pow is not unordered.
 
-    >>> from nary_numbers import Add, NumberKind, Pow
-    >>> from nary_numbers.arithmetic_rules import rules
-    >>> from nary.rules import is_flat, is_unordered
+    >>> from exprpy_numbers import Add, NumberKind, Pow
+    >>> from exprpy_numbers.arithmetic_rules import rules
+    >>> from exprpy.rules import is_flat, is_unordered
     >>> is_unordered(Add), is_flat(Add), is_unordered(Pow)
     (True, True, False)
 
@@ -14,8 +14,8 @@ The rule a * 0 -> 0 erases a.
 
 """
 
-from nary.properties import property_rules
-from nary.rules import rule
+from exprpy.properties import property_rules
+from exprpy.rules import rule
 
 from .arithmetic import Add, Mul, Pow
 from .elementary import exp, log

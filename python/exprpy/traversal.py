@@ -29,7 +29,7 @@ def bottom_up(
         walk, where walk(e) is what at_node returned for e, or e itself if at_node
         was not called for e.
 
-    >>> from nary_numbers import Add, Mul, NumberKind, sin
+    >>> from exprpy_numbers import Add, Mul, NumberKind, sin
     >>> x, y, z = NumberKind("x"), NumberKind("y"), NumberKind("z")
     >>> def show(head, args):
     ...     print(head, args)
@@ -88,7 +88,7 @@ def bottom_up(
 
 def _args_if_headed_by(head: Expr, e: Expr) -> list[Expr]:
     """
-    >>> from nary_numbers import Add, Mul, NumberKind
+    >>> from exprpy_numbers import Add, Mul, NumberKind
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> _args_if_headed_by(Add, Add(x, y)), _args_if_headed_by(Add, Mul(x, y)), _args_if_headed_by(Add, x)
     ([x, y], [Mul(x, y)], [x])
@@ -110,7 +110,7 @@ def bottom_up_every_node(at_node: Callable[[Expr, list[Expr]], Expr]) -> Callabl
         walk, where walk(e) is what at_node returned for e, or e itself if at_node
         was not called for e.
 
-    >>> from nary_numbers import Add, Mul, NumberKind, sin
+    >>> from exprpy_numbers import Add, Mul, NumberKind, sin
     >>> x, y, z = NumberKind("x"), NumberKind("y"), NumberKind("z")
     >>> def show(head, args):
     ...     print(head, args)
