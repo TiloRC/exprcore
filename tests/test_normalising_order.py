@@ -121,7 +121,7 @@ def _part(f, part):
 def every_writing(f, args):
     for order in permutations(args):
         yield f(*order)
-        if f.is_associative:
+        if f.properties.is_associative:
             yield from bracketings(f, list(order))
 
 
@@ -135,7 +135,7 @@ def shape(e):
     if e.is_atom:
         return repr(e)
     args = [shape(arg) for arg in e.args]
-    if getattr(e.head, "is_commutative", False):
+    if e.head.properties.is_commutative:
         args.sort()
     return f"{shape(e.head)}({', '.join(args)})"
 

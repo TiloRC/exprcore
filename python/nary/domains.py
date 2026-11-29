@@ -120,7 +120,7 @@ def _evaluated_on_literals(head, function_of_values, args):
 
     if all(arg.is_literal for arg in args):
         return literal_of(args)
-    if not head.is_associative:
+    if not head.properties.is_associative:
         return None
     new_args = with_groups_replaced(head, args, lambda arg: arg.is_literal, literal_of)
     return None if new_args is args else head(*new_args)

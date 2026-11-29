@@ -14,10 +14,11 @@ def with_groups_replaced(
     """Replace each group of two or more arguments by one expression.
 
     Args:
-        head: A function with head.is_associative.
+        head: A function with head.properties.is_associative.
         args: Its arguments.
         is_in_a_group: Called as is_in_a_group(arg). The arguments it is true for form one
-            group where head.is_commutative, and one for each run of neighbours otherwise.
+            group where head.properties.is_commutative, and one for each run of neighbours
+            otherwise.
         replacement: Called as replacement(group). It returns an expression, or None to
             keep the group. Where the expression has head as its own head, its arguments
             take the place of the group.
@@ -40,7 +41,7 @@ def with_groups_replaced(
     [1, 2, 4, x]
     """
     together = args
-    if head.is_commutative:
+    if head.properties.is_commutative:
         together = sorted(args, key=lambda arg: not is_in_a_group(arg))
     new_args = []
     for in_a_group, neighbours in groupby(together, key=is_in_a_group):

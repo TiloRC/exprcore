@@ -26,7 +26,7 @@ def with_ground_arguments_evaluated(head: Expr, args: list[Expr]) -> list[Expr]:
     """Replace each group of ground arguments by what head.evaluate_ground gives for it.
 
     Args:
-        head: A function with head.is_associative.
+        head: A function with head.properties.is_associative.
         args: Its arguments, each already normalised.
 
     Returns:

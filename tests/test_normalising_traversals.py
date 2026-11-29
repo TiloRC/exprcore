@@ -13,7 +13,7 @@ n = NumberKind
 
 
 def flattening_associative_heads_first(at_node):
-    return bottom_up(at_node, flat=lambda head: head.is_associative)
+    return bottom_up(at_node, flat=lambda head: head.properties.is_associative)
 
 
 def normalise_flattening_first(e, known=None):
