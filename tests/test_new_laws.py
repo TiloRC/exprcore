@@ -628,3 +628,23 @@ def test_arguments_are_put_in_order_in_one_place_that_only_the_walk_calls():
     assert functions_that_call("_arranged_before_each_round") == {
         ("traversal", "bottom_up_every_node"), ("traversal", "walk"),
     }
+
+
+def test_laws_whose_result_depends_on_their_order_follow_the_order_of_rounds():
+    declare_property("is_peeled")
+    peel = declare_function("peel", NumberKind, returns=NumberKind, domain=true)
+
+    @step("is_peeled")
+    def remove_one_peel(head, args):
+        return [arg.args[0] if not arg.is_atom and arg.head == peel else arg for arg in args]
+
+    Pair = declare_function("PeelPair", NumberKind, NumberKind, returns=NumberKind, domain=true)
+    declare_properties(Pair, identity_element=0, is_peeled=True)
+
+    assert one_round_at_one_node(Pair(peel(y), zero), always) == y
+    assert one_round_at_one_node(Pair(peel(peel(y)), zero), always) == peel(y)
+    assert one_round_at_one_node(peel(y), always) == peel(y)
+    assert normalise(Pair(peel(y), 0)) == y
+    assert normalise(Pair(peel(peel(y)), 0)) == peel(y)
+    assert normalise(Pair(peel(peel(peel(y))), 0)) == peel(peel(y))
+    assert normalise(Pair(peel(peel(y)), x)) == Pair(y, x)
