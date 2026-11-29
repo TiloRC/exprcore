@@ -67,7 +67,7 @@ def _normalise_with(
     known = known or (lambda condition: False)
 
     def literal_or_property_steps(head: Expr, args: list[Expr]) -> Expr:
-        literal = None if head.is_associative else literal_of(head, args)
+        literal = None if head.properties.is_associative else literal_of(head, args)
         return apply_property_steps(head, args, has_a_value) if literal is None else literal
 
     walk = traversal(literal_or_property_steps)

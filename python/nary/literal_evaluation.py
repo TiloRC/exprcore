@@ -49,10 +49,10 @@ def literal_of(head: Expr, args: list[Expr]) -> Expr | None:
 
 
 def with_literals_combined(head: Expr, args: list[Expr]) -> list[Expr]:
-    """Replace literals next to each other, or anywhere where head.is_commutative, by one literal.
+    """Replace neighbouring literals, or all where head.properties.is_commutative, by one literal.
 
     Args:
-        head: A function with head.is_associative.
+        head: A function with head.properties.is_associative.
         args: Its arguments.
 
     Returns:
@@ -73,7 +73,7 @@ def with_literals_combined(head: Expr, args: list[Expr]) -> list[Expr]:
     [2, x, 4]
     """
     literals_together = (
-        sorted(args, key=lambda arg: not arg.is_literal) if head.is_commutative else args
+        sorted(args, key=lambda arg: not arg.is_literal) if head.properties.is_commutative else args
     )
     new_args = []
     for is_literal, neighbours in groupby(literals_together, key=lambda arg: arg.is_literal):

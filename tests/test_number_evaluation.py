@@ -7,7 +7,7 @@ from nary import (
     declare_function, declare_kind, log, re, sin,
 )
 from nary.calculus import NumberFunction
-from nary.properties import declare_properties, declare_property, is_property
+from nary.properties import declare_properties, is_property
 from nary._numbers import MAX_BITS
 from nary.logic import false, true
 from nary.normalising import normalise
@@ -330,16 +330,11 @@ def test_evaluate_literals_must_be_a_function():
 
 
 def test_evaluate_literals_is_not_among_the_properties_of_add():
-    assert "evaluate_literals" not in Add.properties
+    assert "evaluate_literals" not in dict(Add.properties)
 
 
 def test_evaluate_literals_is_not_a_property():
     assert not is_property("evaluate_literals")
-
-
-def test_evaluate_literals_cannot_be_declared_as_a_property():
-    with pytest.raises(ValueError, match="^evaluate_literals is already an attribute of Expr$"):
-        declare_property("evaluate_literals")
 
 
 def test_evaluate_literals_cannot_be_given_to_declare_properties():

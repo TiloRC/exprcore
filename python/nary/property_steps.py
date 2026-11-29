@@ -150,7 +150,7 @@ def _apply_steps_until_unchanged(
             args_after_steps = _apply_step_keeping_arguments_without_a_value(
                 registered, head, args_after_steps, declared_value, has_a_value,
             )
-        if head.is_associative:
+        if properties.is_associative:
             args_after_steps = with_literals_combined(head, args_after_steps)
         if args_after_steps == args:
             return args
