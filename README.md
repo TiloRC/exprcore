@@ -2,9 +2,7 @@ An early prototype of a symbolic manipulation core for computer algebra in Pytho
 
 ## Where this is heading
 
-The example below illustrates the direction the project is taking. **It may not run as written**: parts of it are not implemented yet (see [issue 98](https://github.com/tilorc-bot/exprcore/issues/98)), and names may change.
-
-It declares the symmetries of a square, a dihedral group, as a new mathematical object. An element is some number of quarter turns, then maybe a flip.
+The example below illustrates the direction the project is taking. It doesn't run as written (at least of the time of writing this). I figured the dihedral group would make a good example since it's simple and beyond what is within the scope of what SymPy does (to demonstrate the aim to make it easy to implement a wide variety of mathematical objects). 
 
 ```python
 from typing import NamedTuple
