@@ -21,7 +21,7 @@ A number is not accepted where a matrix is expected.
 """
 
 from nary._core import declare_kind_family, set_operator
-from nary.domains import declare_function
+from nary.domains import declare_function, names_awaiting_a_domain
 from nary.kinds import Many
 
 from .kinds import NumberKind
@@ -35,6 +35,7 @@ MatrixKind = declare_kind_family("MatrixKind", params=1)
 
 Matrix = MatrixKind(NumberKind)
 
+names_awaiting_a_domain.update({"MatAdd", "MatMul", "Transpose", "Inverse", "Determinant", "Trace"})
 MatAdd = declare_function("MatAdd", Many(Matrix), returns=Matrix, domain=None)
 MatMul = declare_function("MatMul", Many(Matrix), returns=Matrix, domain=None)
 Transpose = declare_function("Transpose", Matrix, returns=Matrix, domain=None)

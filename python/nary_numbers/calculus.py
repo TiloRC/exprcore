@@ -36,7 +36,7 @@ An expression is not accepted where a function is expected.
 """
 
 from nary._core import FunctionKind
-from nary.domains import declare_function
+from nary.domains import declare_function, names_awaiting_a_domain
 from nary.logic import true
 
 from .kinds import NumberKind
@@ -52,6 +52,7 @@ integrand, summand = NumberFunction("integrand"), NumberFunction("summand")
 factor, function = NumberFunction("factor"), NumberFunction("function")
 lower, upper, point = NumberKind("lower"), NumberKind("upper"), NumberKind("point")
 
+names_awaiting_a_domain.update({"Integral", "Sum", "Product", "Limit"})
 Integral = declare_function("Integral", integrand, lower, upper, returns=NumberKind, domain=None)
 Sum = declare_function("Sum", summand, lower, upper, returns=NumberKind, domain=None)
 Product = declare_function("Product", factor, lower, upper, returns=NumberKind, domain=None)
