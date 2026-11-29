@@ -1,12 +1,11 @@
 from fractions import Fraction
 
-from ._core import Many, _print_fractions_as_rational, declare_kind
+from exprpy._core import _print_fractions_as_rational, declare_kind
 
-__all__ = ["BoolKind", "Many", "NumberKind", "Rational"]
+__all__ = ["NumberKind", "Rational"]
 
 NumberKind = declare_kind("NumberKind", literals=(int, Fraction))
 _print_fractions_as_rational(NumberKind)
-BoolKind = declare_kind("BoolKind")
 
 
 def Rational(numerator, denominator):

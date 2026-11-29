@@ -1,7 +1,7 @@
 import pytest
-from nary import Add, Lambda, NumberKind, Rational, pi, sin
-from nary.calculus import Integral
-from nary.logic import And, false, true
+from exprpy_numbers import Add, Lambda, NumberKind, Rational, pi, sin
+from exprpy_numbers.calculus import Integral
+from exprpy.logic import And, false, true
 
 x = NumberKind("x")
 

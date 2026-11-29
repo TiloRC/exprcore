@@ -1,11 +1,11 @@
 import pytest
 
-from nary import (
+from exprpy_numbers import (
     Add, E, Eq, Expr, Ge, Gt, Le, Lt, Mul, Ne, NumberKind, Pow, Rational, declare_kind, log, re, sin,
 )
-from nary._numbers import MAX_BITS, evaluate
-from nary.logic import false, true
-from nary.normalising import normalise
+from exprpy_numbers._numbers import MAX_BITS, evaluate
+from exprpy.logic import false, true
+from exprpy.normalising import normalise
 
 
 def numbers(*values):

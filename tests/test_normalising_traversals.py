@@ -2,10 +2,10 @@ import random
 
 import pytest
 
-from nary import Add, BoolKind, Lt, Mul, NumberKind, Pow, log, sin
-from nary.logic import And, Not, Or, false, true
-from nary.normalising import _normalise_with, normalise
-from nary.traversal import bottom_up
+from exprpy_numbers import Add, BoolKind, Lt, Mul, NumberKind, Pow, log, sin
+from exprpy.logic import And, Not, Or, false, true
+from exprpy.normalising import _normalise_with, normalise
+from exprpy.traversal import bottom_up
 
 x, y, z = (NumberKind(name) for name in "xyz")
 p, q = BoolKind("p"), BoolKind("q")

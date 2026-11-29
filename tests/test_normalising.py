@@ -3,12 +3,12 @@ from itertools import permutations
 
 import pytest
 
-import nary as nr
-from nary import Many, Ne, NumberKind, Pow, declare_function, exp, log, sin, tan
-from nary.calculus import NumberFunction
-from nary.logic import And, Not, Or, false, true
-from nary.normalising import normalise
-from nary.properties import declare_properties
+import exprpy_numbers as nr
+from exprpy_numbers import Many, Ne, NumberKind, Pow, declare_function, exp, log, sin, tan
+from exprpy_numbers.calculus import NumberFunction
+from exprpy.logic import And, Not, Or, false, true
+from exprpy.normalising import normalise
+from exprpy.properties import declare_properties
 
 x, y, z = (NumberKind(name) for name in "xyz")
 p, q = nr.BoolKind("p"), nr.BoolKind("q")

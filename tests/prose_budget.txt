@@ -1,2 +1,2 @@
-5 python/nary/lean.py
+5 python/exprpy_numbers/lean.py
 8 src/lib.rs

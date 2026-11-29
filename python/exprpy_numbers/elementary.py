@@ -1,6 +1,7 @@
-from .domains import declare_function
+from exprpy.domains import declare_function
+from exprpy.logic import true
+
 from .kinds import NumberKind
-from .logic import true
 from .relational import Ne
 
 __all__ = ["cos", "exp", "log", "sin", "tan"]

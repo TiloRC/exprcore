@@ -2,9 +2,9 @@ from fractions import Fraction
 
 import pytest
 
-from nary import Add, Mul, NumberKind, Pow, log, sin
-from nary.arithmetic_rules import rules
-from nary.rewriting import rewrite
+from exprpy_numbers import Add, Mul, NumberKind, Pow, log, sin
+from exprpy_numbers.arithmetic_rules import rules
+from exprpy.rewriting import rewrite
 
 pytestmark = pytest.mark.fuzz
 

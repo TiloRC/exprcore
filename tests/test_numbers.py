@@ -1,9 +1,9 @@
 from fractions import Fraction
 
-import nary as nr
+import exprpy_numbers as nr
 import pytest
-from nary import BoolKind, NumberKind, Symbol, declare_function, declare_kind
-from nary.logic import And, true
+from exprpy_numbers import BoolKind, NumberKind, Symbol, declare_function, declare_kind
+from exprpy.logic import And, true
 
 x, y = NumberKind("x"), NumberKind("y")
 p = BoolKind("p")
