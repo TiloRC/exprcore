@@ -5,10 +5,10 @@ from typing import NamedTuple
 
 import pytest
 
-from nary import Many, declare_function, declare_kind, declare_kind_family, set_operator
-from nary.logic import true
-from nary.normalising import normalise
-from nary.properties import declare_properties
+from exprpy import Many, declare_function, declare_kind, declare_kind_family, set_operator
+from exprpy.logic import true
+from exprpy.normalising import normalise
+from exprpy.properties import declare_properties
 
 N = 4
 

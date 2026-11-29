@@ -1,7 +1,7 @@
 """A lambda of one variable has a function kind.
 
-    >>> from nary import NumberKind
-    >>> from nary.functions import Lambda, is_lambda
+    >>> from exprpy_numbers import NumberKind
+    >>> from exprpy.functions import Lambda, is_lambda
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> square = Lambda(x, x * x)
     >>> square, square.kind

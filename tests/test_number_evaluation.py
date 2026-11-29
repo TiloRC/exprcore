@@ -2,15 +2,15 @@ from fractions import Fraction
 
 import pytest
 
-from nary import (
+from exprpy_numbers import (
     Add, BoolKind, E, Eq, Ge, Gt, Le, Lt, Many, Mul, Ne, NumberKind, Pow, Rational,
     declare_function, declare_kind, exp, log, pi, re, sin,
 )
-from nary.calculus import NumberFunction
-from nary.properties import declare_properties, is_property
-from nary._numbers import MAX_BITS
-from nary.logic import false, true
-from nary.normalising import normalise
+from exprpy_numbers.calculus import NumberFunction
+from exprpy.properties import declare_properties, is_property
+from exprpy_numbers._numbers import MAX_BITS
+from exprpy.logic import false, true
+from exprpy.normalising import normalise
 
 
 def both_literals(first, second):

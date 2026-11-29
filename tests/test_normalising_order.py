@@ -2,15 +2,15 @@ from itertools import combinations, permutations, product
 
 import pytest
 
-from nary import (
+from exprpy_numbers import (
     Add, BoolKind, Lambda, Many, Mul, Ne, NumberKind, Pow, declare_constant, declare_function,
     log, sin,
 )
-from nary.property_steps import step
-from nary.calculus import NumberFunction
-from nary.logic import And, Or, false, true
-from nary.normalising import normalise
-from nary.properties import declare_properties, declare_property
+from exprpy.property_steps import step
+from exprpy_numbers.calculus import NumberFunction
+from exprpy.logic import And, Or, false, true
+from exprpy.normalising import normalise
+from exprpy.properties import declare_properties, declare_property
 
 x, y, z = (NumberKind(name) for name in "xyz")
 p, q, r = (BoolKind(name) for name in "pqr")

@@ -1,8 +1,8 @@
 """Each function has a declared domain.
 
-    >>> from nary import Ne, NumberKind, Pow, declare_function, log, sin
-    >>> from nary.domains import domain, domain_of
-    >>> from nary.logic import true
+    >>> from exprpy_numbers import Ne, NumberKind, Pow, declare_function, log, sin
+    >>> from exprpy.domains import domain, domain_of
+    >>> from exprpy.logic import true
     >>> domain(log), domain(sin), domain(Pow)
     (Ne(x, 0), true, Or(Ne(base, 0), Gt(re(exp), 0)))
 
@@ -30,14 +30,11 @@ from . import _core
 from ._core import Expr
 from .kinds import BoolKind
 
-__all__ = ["declare_function", "domain", "domain_of"]
+__all__ = ["declare_function", "domain", "domain_of", "names_awaiting_a_domain"]
 
 _domains = {}
 
-_AWAITING_A_DECISION = {
-    "Integral", "Sum", "Product", "Limit",
-    "MatAdd", "MatMul", "Transpose", "Inverse", "Determinant", "Trace",
-}
+names_awaiting_a_domain = set()
 
 
 def declare_function(name, *parameters, returns, domain, evaluate_ground=None):
@@ -51,7 +48,7 @@ def declare_function(name, *parameters, returns, domain, evaluate_ground=None):
         if names.count(n) > 1:
             raise ValueError(f"{name} has two parameters named {n}")
 
-    if domain is None and name in _AWAITING_A_DECISION:
+    if domain is None and name in names_awaiting_a_domain:
         pass
     elif not (isinstance(domain, Expr) and domain.kind is BoolKind):
         raise TypeError(f"the domain of {name} must be a BoolKind expression, got {domain!r}")

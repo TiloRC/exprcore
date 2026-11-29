@@ -1,10 +1,12 @@
-from ._core import set_operator
+from exprpy._core import set_operator
+from exprpy.domains import declare_function
+from exprpy.kinds import BoolKind
+from exprpy.logic import And, true
+
 from ._numbers import (
     are_different, are_equal, is_at_least, is_at_most, is_greater, is_less, real_part_of_a_number,
 )
-from .domains import declare_function
-from .kinds import BoolKind, NumberKind
-from .logic import And, true
+from .kinds import NumberKind
 
 __all__ = ["Eq", "Ge", "Gt", "Le", "Lt", "Ne", "re"]
 

@@ -2,13 +2,13 @@ import pytest
 
 from itertools import permutations
 
-from nary import (
+from exprpy_numbers import (
     Add, BoolKind, Lt, Many, Mul, NumberKind, Rational, cos, declare_function, log, pi, sin,
 )
-from nary.ground_evaluation import with_ground_arguments_combined
-from nary.logic import And, Not, Or, false, true
-from nary.normalising import normalise
-from nary.properties import declare_properties
+from exprpy.ground_evaluation import with_ground_arguments_combined
+from exprpy.logic import And, Not, Or, false, true
+from exprpy.normalising import normalise
+from exprpy.properties import declare_properties
 
 x = NumberKind("x")
 p = BoolKind("p")

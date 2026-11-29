@@ -119,7 +119,7 @@ fn kind_tuple<'py>(py: Python<'py>, kinds: &[KindRef]) -> PyResult<Bound<'py, Py
     PyTuple::new(py, objects)
 }
 
-#[pyclass(frozen, module = "nary")]
+#[pyclass(frozen, module = "exprpy")]
 struct Kind {
     data: KindRef,
 }
@@ -341,7 +341,7 @@ fn function_kind_py(
     kind_object(py, function_kind(py, &kinds, output)?)
 }
 
-#[pyclass(frozen, module = "nary")]
+#[pyclass(frozen, module = "exprpy")]
 struct KindFamily {
     name: String,
     params: Option<usize>,
@@ -447,7 +447,7 @@ fn expect_kind(obj: &Bound<'_, PyAny>) -> PyResult<KindRef> {
     }
 }
 
-#[pyclass(frozen, module = "nary", name = "Symbol")]
+#[pyclass(frozen, module = "exprpy", name = "Symbol")]
 struct SymbolMarker {
     kind: KindRef,
 }
@@ -469,7 +469,7 @@ impl SymbolMarker {
     }
 }
 
-#[pyclass(frozen, module = "nary")]
+#[pyclass(frozen, module = "exprpy")]
 struct Expr {
     kind: KindRef,
     hash: Option<isize>,
