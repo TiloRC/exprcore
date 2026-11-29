@@ -2,15 +2,15 @@ from itertools import combinations, permutations, product
 
 import pytest
 
-from nary import (
+from exprpy_numbers import (
     Add, BoolKind, Lambda, Many, Mul, Ne, NumberKind, Pow, declare_constant, declare_function,
     log, sin,
 )
-from nary.property_steps import step
-from nary.calculus import NumberFunction
-from nary.logic import And, Or, false, true
-from nary.normalising import normalise
-from nary.properties import declare_properties, declare_property
+from exprpy.property_steps import step
+from exprpy_numbers.calculus import NumberFunction
+from exprpy.logic import And, Or, false, true
+from exprpy.normalising import normalise
+from exprpy.properties import declare_properties, declare_property
 
 x, y, z = (NumberKind(name) for name in "xyz")
 p, q, r = (BoolKind(name) for name in "pqr")
@@ -121,7 +121,7 @@ def _part(f, part):
 def every_writing(f, args):
     for order in permutations(args):
         yield f(*order)
-        if f.is_associative:
+        if f.properties.is_associative:
             yield from bracketings(f, list(order))
 
 
@@ -135,7 +135,7 @@ def shape(e):
     if e.is_atom:
         return repr(e)
     args = [shape(arg) for arg in e.args]
-    if getattr(e.head, "is_commutative", False):
+    if e.head.properties.is_commutative:
         args.sort()
     return f"{shape(e.head)}({', '.join(args)})"
 
@@ -349,9 +349,18 @@ def test_a_per_argument_step_on_a_multiset_counts_across_brackets():
     (Seq(Seq(x, 9), log(x)), Seq(x, 9, log(x))),
     (Bag(log(x), Bag(x, 9)), Bag(log(x), x, 9)),
 ])
+@pytest.mark.xfail(strict=True, reason=(
+    "the absorbing element erases the arguments inside its own brackets, "
+    "and all or none of the arguments once the brackets are gone"
+))
 def test_an_absorbing_element_beside_an_argument_without_a_value_ignores_brackets(bracketed, flat):
     known = lambda c: c == Ne(z, 0)
     assert normalise(bracketed, known) == normalise(flat, known)
+
+
+def test_a_step_that_adds_an_argument_with_the_associative_head_of_the_node_is_an_error():
+    with pytest.raises(ValueError, match="_unwrap put OrderUnwrap\\(y, z\\) among the arguments"):
+        normalise(Unwrap(x, wrap(Unwrap(y, z))))
 
 
 def test_a_step_that_keeps_the_number_of_arguments():

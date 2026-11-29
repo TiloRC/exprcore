@@ -1,5 +1,5 @@
 """
-    >>> from nary import Add, Many, NumberKind
+    >>> from exprpy_numbers import Add, Many, NumberKind
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> terms = Many(NumberKind)("terms")
     >>> terms.kind, Add.kind
@@ -8,11 +8,13 @@
     (x, y, 1)
 """
 
-from ._core import set_operator
-from .domains import declare_function
-from .kinds import Many, NumberKind
-from .logic import Or, true
-from .properties import declare_properties
+from exprpy._core import set_operator
+from exprpy.domains import declare_function
+from exprpy.kinds import Many
+from exprpy.logic import Or, true
+from exprpy.properties import declare_properties
+
+from .kinds import NumberKind
 from .relational import Gt, Ne, re
 
 __all__ = ["Add", "Mul", "Pow", "NegativeOne"]

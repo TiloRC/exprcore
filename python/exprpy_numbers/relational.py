@@ -1,7 +1,9 @@
-from ._core import set_operator
-from .domains import declare_function
-from .kinds import BoolKind, NumberKind
-from .logic import And, true
+from exprpy._core import set_operator
+from exprpy.domains import declare_function
+from exprpy.kinds import BoolKind
+from exprpy.logic import And, true
+
+from .kinds import NumberKind
 
 __all__ = ["Eq", "Ge", "Gt", "Le", "Lt", "Ne", "re"]
 

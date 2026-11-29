@@ -7,7 +7,7 @@ use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
 use pyo3::sync::{MutexExt, PyOnceLock};
-use pyo3::types::{PyDict, PyString, PyTuple, PyType};
+use pyo3::types::{PyString, PyTuple, PyType};
 
 struct KindData {
     id: usize,
@@ -18,6 +18,7 @@ struct KindData {
     params: Box<[KindRef]>,
     signature: Option<Signature>,
     literals: Box<[Py<PyType>]>,
+    exprs_for_values: Mutex<Vec<(Py<PyAny>, Py<Expr>)>>,
 }
 
 struct Signature {
@@ -68,6 +69,7 @@ fn new_kind_data(
         params,
         signature,
         literals,
+        exprs_for_values: Mutex::new(Vec::new()),
     }))
 }
 
@@ -76,10 +78,32 @@ impl KindData {
         let value_type = value.get_type();
         self.literals.iter().any(|t| value_type.is(t.bind(value.py())))
     }
+
+    fn exprs_for_values(&self, py: Python<'_>) -> Vec<(Py<PyAny>, Py<Expr>)> {
+        let pairs = self.exprs_for_values.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
+        pairs.iter().map(|(value, expr)| (value.clone_ref(py), expr.clone_ref(py))).collect()
+    }
+}
+
+static FRACTION: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+
+fn integer_if_denominator_is_one<'py>(
+    kind: KindRef,
+    value: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let fraction = FRACTION.import(value.py(), "fractions", "Fraction")?;
+    if value.get_type().is(fraction) && value.getattr("denominator")?.eq(1)? {
+        let numerator = value.getattr("numerator")?;
+        if kind.accepts(&numerator) {
+            return Ok(numerator);
+        }
+    }
+    Ok(value.clone())
 }
 
 fn literal<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResult<Bound<'py, Expr>> {
-    new_expr(value.py(), kind, Form::Literal { value: value.clone().unbind() })
+    let value = integer_if_denominator_is_one(kind, value)?;
+    new_expr(value.py(), kind, Form::Literal { value: value.unbind() })
 }
 
 fn kind_object(py: Python<'_>, data: KindRef) -> PyResult<Py<Kind>> {
@@ -95,7 +119,7 @@ fn kind_tuple<'py>(py: Python<'py>, kinds: &[KindRef]) -> PyResult<Bound<'py, Py
     PyTuple::new(py, objects)
 }
 
-#[pyclass(frozen, module = "nary")]
+#[pyclass(frozen, module = "exprpy")]
 struct Kind {
     data: KindRef,
 }
@@ -123,16 +147,21 @@ impl Kind {
         if self.data.accepts(head) {
             return literal(self.data, head);
         }
+        let exprs_for_values = self.data.exprs_for_values(py);
+        if let Some((_, expr)) = exprs_for_values.iter().find(|(value, _)| value.is(head)) {
+            return Ok(expr.bind(py).clone());
+        }
         let types = literal_type_names(py, &self.data.literals)?;
-        let (expected, note) = if types.is_empty() {
-            ("a name (a str)".to_string(), "; it accepts no literals")
-        } else {
-            (format!("a name (a str) or a literal of type {}", types.join(" or ")), "")
-        };
+        let mut accepted = vec!["a name (a str)".to_string()];
+        if !types.is_empty() {
+            accepted.push(format!("a literal of type {}", types.join(" or ")));
+        }
+        accepted.extend(exprs_for_values.iter().map(|(value, _)| describe(value.bind(py))));
+        let note = if accepted.len() == 1 { "; it accepts no literals" } else { "" };
         Err(PyTypeError::new_err(format!(
             "{} takes {}, got {}: {}{}",
             self.data.name,
-            expected,
+            accepted.join(" or "),
             head.get_type().name()?,
             describe(head),
             note
@@ -202,6 +231,17 @@ fn literal_types(name: &str, literals: Option<&Bound<'_, PyAny>>) -> PyResult<Bo
         types.push(t.clone().unbind());
     }
     Ok(types.into_boxed_slice())
+}
+
+#[pyfunction(name = "_calling_with_returns")]
+fn calling_with_returns(kind: &Bound<'_, Kind>, value: Py<PyAny>, expr: &Bound<'_, Expr>) -> PyResult<()> {
+    let kind = kind.get().data;
+    if !same_kind(expr.get().kind, kind) {
+        return Err(PyTypeError::new_err(format!("expected {}, got {}", kind.name, describe(expr))));
+    }
+    let mut pairs = kind.exprs_for_values.lock_py_attached(expr.py()).unwrap_or_else(PoisonError::into_inner);
+    pairs.push((value, expr.clone().unbind()));
+    Ok(())
 }
 
 #[pyfunction]
@@ -301,7 +341,7 @@ fn function_kind_py(
     kind_object(py, function_kind(py, &kinds, output)?)
 }
 
-#[pyclass(frozen, module = "nary")]
+#[pyclass(frozen, module = "exprpy")]
 struct KindFamily {
     name: String,
     params: Option<usize>,
@@ -407,7 +447,7 @@ fn expect_kind(obj: &Bound<'_, PyAny>) -> PyResult<KindRef> {
     }
 }
 
-#[pyclass(frozen, module = "nary", name = "Symbol")]
+#[pyclass(frozen, module = "exprpy", name = "Symbol")]
 struct SymbolMarker {
     kind: KindRef,
 }
@@ -429,10 +469,11 @@ impl SymbolMarker {
     }
 }
 
-#[pyclass(frozen, module = "nary")]
+#[pyclass(frozen, module = "exprpy")]
 struct Expr {
     kind: KindRef,
     hash: Option<isize>,
+    is_ground: bool,
     form: Form,
 }
 
@@ -561,12 +602,31 @@ fn form_hash(py: Python<'_>, kind: KindRef, form: &Form) -> Option<isize> {
 
 fn new_expr(py: Python<'_>, kind: KindRef, form: Form) -> PyResult<Bound<'_, Expr>> {
     let hash = form_hash(py, kind, &form);
-    Bound::new(py, Expr { kind, hash, form })
+    let is_ground = !matches!(form, Form::Symbol { .. });
+    Bound::new(py, Expr { kind, hash, is_ground, form })
 }
 
 enum Piece<'py> {
     Text(&'static str),
     Expr(Bound<'py, Expr>),
+}
+
+static KIND_PRINTING_RATIONAL: AtomicUsize = AtomicUsize::new(usize::MAX);
+
+#[pyfunction(name = "_print_fractions_as_rational")]
+fn print_fractions_as_rational(kind: &Bound<'_, PyAny>) -> PyResult<()> {
+    KIND_PRINTING_RATIONAL.store(expect_kind(kind)?.id, Ordering::Relaxed);
+    Ok(())
+}
+
+fn literal_repr(kind: KindRef, value: &Bound<'_, PyAny>) -> PyResult<String> {
+    let fraction = FRACTION.import(value.py(), "fractions", "Fraction")?;
+    if kind.id == KIND_PRINTING_RATIONAL.load(Ordering::Relaxed) && value.get_type().is(fraction) {
+        let numerator = value.getattr("numerator")?.repr()?;
+        let denominator = value.getattr("denominator")?.repr()?;
+        return Ok(format!("Rational({numerator}, {denominator})"));
+    }
+    Ok(value.repr()?.to_cow()?.into_owned())
 }
 
 fn expr_repr(py: Python<'_>, root: &Expr) -> PyResult<String> {
@@ -580,7 +640,7 @@ fn expr_repr(py: Python<'_>, root: &Expr) -> PyResult<String> {
                 Form::Symbol { name } | Form::Declared { name, .. } => {
                     text.push_str(&name.bind(py).to_cow()?)
                 }
-                Form::Literal { value } => text.push_str(&value.bind(py).repr()?.to_cow()?),
+                Form::Literal { value } => text.push_str(&literal_repr(e.kind, value.bind(py))?),
                 Form::Apply { head, args } => {
                     let args = args.bind(py);
                     if !(args.is_empty() && head.get().plain_name().is_some()) {
@@ -681,6 +741,7 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
     }
     let mut converted: Option<Vec<Bound<'py, PyAny>>> = None;
     let mut hash = expr.hash.map(|head_hash| mix(mix(0, 2), head_hash as usize));
+    let mut is_ground = expr.is_ground;
     for (position, arg) in args.iter_borrowed().enumerate() {
         let expected = match sig.run_element {
             Some(element) if position >= fixed => element,
@@ -689,6 +750,7 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
         match arg.cast_exact::<Expr>() {
             Ok(expr_arg) if same_kind(expr_arg.get().kind, expected) => {
                 hash = hash.zip(expr_arg.get().hash).map(|(h, a)| mix(h, a as usize));
+                is_ground &= expr_arg.get().is_ground;
                 if let Some(converted) = converted.as_mut() {
                     converted.push(arg.to_owned());
                 }
@@ -715,6 +777,7 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
         Expr {
             kind: sig.output,
             hash: hash.map(|h| h as isize),
+            is_ground,
             form: Form::Apply { head: head.clone().unbind(), args: args.unbind() },
         },
     )
@@ -897,6 +960,12 @@ impl Expr {
         !matches!(self.form, Form::Apply { .. })
     }
 
+    /// Whether the expression is ground: it contains no symbols, not even ones bound by a Lambda.
+    #[getter]
+    fn is_ground(&self) -> bool {
+        self.is_ground
+    }
+
     #[getter]
     fn value(&self, py: Python<'_>) -> Option<Py<PyAny>> {
         match &self.form {
@@ -1011,9 +1080,8 @@ impl Expr {
             }
         }
         if let (Some(_), Some(properties)) = (&this.kind.signature, PROPERTIES.get(py)) {
-            let properties = properties.bind(py).call1((slf,))?.cast_into::<PyDict>()?;
-            if let Some(value) = properties.get_item(name)? {
-                return Ok(value.unbind());
+            if name == "properties" {
+                return Ok(properties.bind(py).call1((slf,))?.unbind());
             }
         }
         Err(PyAttributeError::new_err(format!(
@@ -1144,6 +1212,8 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(declare_function, m)?)?;
     m.add_function(wrap_pyfunction!(declare_constant, m)?)?;
     m.add_function(wrap_pyfunction!(set_operator, m)?)?;
+    m.add_function(wrap_pyfunction!(print_fractions_as_rational, m)?)?;
+    m.add_function(wrap_pyfunction!(calling_with_returns, m)?)?;
     m.add_function(wrap_pyfunction!(set_properties, m)?)?;
     Ok(())
 }

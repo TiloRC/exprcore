@@ -1,8 +1,8 @@
 """Add is recorded as unordered and flat, and Pow is not unordered.
 
-    >>> from nary import Add, NumberKind, Pow
-    >>> from nary.arithmetic_rules import rules
-    >>> from nary.rules import is_flat, is_unordered
+    >>> from exprpy_numbers import Add, NumberKind, Pow
+    >>> from exprpy_numbers.arithmetic_rules import rules
+    >>> from exprpy.rules import is_flat, is_unordered
     >>> is_unordered(Add), is_flat(Add), is_unordered(Pow)
     (True, True, False)
 
@@ -14,21 +14,22 @@ The rule a * 0 -> 0 erases a.
 
 """
 
+from exprpy.properties import property_rules
+from exprpy.rules import rule
+
 from .arithmetic import Add, Mul, Pow
 from .elementary import exp, log
 from .kinds import NumberKind
-from .properties import property_rules
 from .relational import Ne
-from .rules import rule
 
 a = NumberKind("a")
 
 add = property_rules(Add) + [
     rule(a + a, 2 * a, name="add_self"),
-    rule(Add(a, Mul(-1, a)), Add.identity_element, name="add_inverse"),
+    rule(Add(a, Mul(-1, a)), Add.properties.identity_element, name="add_inverse"),
 ]
 mul = property_rules(Mul) + [
-    rule(Mul(a, Pow(a, -1)), Mul.identity_element, when=Ne(a, 0), name="mul_inverse"),
+    rule(Mul(a, Pow(a, -1)), Mul.properties.identity_element, when=Ne(a, 0), name="mul_inverse"),
 ]
 power = [
     rule(a ** 1, a, name="pow_one"),

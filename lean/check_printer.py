@@ -2,12 +2,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from fractions import Fraction
 from pathlib import Path
 
-import nary as nr
-from nary.calculus import Derivative, NumberFunction
-from nary.lean import to_lean_example
-from nary.logic import And, Not, Or, false, true
+import exprpy_numbers as nr
+from exprpy_numbers.calculus import Derivative, NumberFunction
+from exprpy_numbers.lean import to_lean_example
+from exprpy.logic import And, Not, Or, false, true
 
 LEAN_DIR = Path(__file__).resolve().parent
 
@@ -18,6 +19,7 @@ f = NumberFunction("f")
 EXAMPLES = [
     x - y,
     x / 2,
+    x * Fraction(-1, 2) + Fraction(3, 4),
     nr.Pow(nr.E, nr.I * nr.pi) + nr.log(nr.sin(x) + nr.cos(y) * nr.tan(x)),
     nr.exp(nr.re(x)) ** -3,
     nr.Add() * nr.Mul(),

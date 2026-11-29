@@ -6,14 +6,14 @@ from operator import or_
 
 import pytest
 
-from nary import (
+from exprpy_numbers import (
     BoolKind, Many, Ne, NumberKind, declare_constant, declare_function, declare_kind, log,
 )
-from nary.arithmetic import Add
-from nary.property_steps import step
-from nary.logic import false, true
-from nary.normalising import normalise
-from nary.properties import declare_properties, declare_property
+from exprpy_numbers.arithmetic import Add
+from exprpy.property_steps import step
+from exprpy.logic import false, true
+from exprpy.normalising import normalise
+from exprpy.properties import declare_properties, declare_property
 
 x, y, z = (NumberKind(name) for name in "xyz")
 p, q = BoolKind("p"), BoolKind("q")
@@ -254,7 +254,8 @@ def test_a_property_whose_value_is_an_element_of_a_new_kind():
     declare_properties(History, is_associative=True, reset_element=clear)
     a, b, c = Edit("a"), Edit("b"), Edit("c")
 
-    assert History.reset_element == clear and History.reset_element.kind is Edit
+    reset = History.properties.reset_element
+    assert reset == clear and reset.kind is Edit
     assert normalise(History(a, b, clear, c)) == History(clear, c)
     assert normalise(History(a, History(clear, b), clear, c)) == History(clear, c)
     assert normalise(History(a, clear)) == clear
