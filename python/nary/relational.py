@@ -1,7 +1,8 @@
 import operator
 
 from ._core import set_operator
-from .domains import declare_function, on_literals
+from .domains import declare_function
+from .ground_evaluation import on_literals
 from .kinds import BoolKind, NumberKind
 from .logic import And, true
 

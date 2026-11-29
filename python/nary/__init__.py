@@ -10,11 +10,12 @@ from ._core import (
     declare_kind_family,
     set_operator,
 )
-from .domains import declare_function, on_literals
+from .domains import declare_function
 from .arithmetic import *  # noqa: F403
 from .constants import *  # noqa: F403
 from .elementary import *  # noqa: F403
 from .functions import *  # noqa: F403
+from .ground_evaluation import on_literals
 from .kinds import *  # noqa: F403
 from .relational import *  # noqa: F403
 

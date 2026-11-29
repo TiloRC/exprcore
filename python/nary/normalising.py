@@ -20,6 +20,7 @@ from typing import Callable
 
 from . import arithmetic_rules, logic_rules  # noqa: F401
 from ._core import Expr
+from .ground_evaluation import evaluated_where_every_argument_is_ground
 from .property_steps import apply_property_steps
 from .logic import true
 from .rewriting import _has_a_value
@@ -66,11 +67,9 @@ def _normalise_with(
     known = known or (lambda condition: False)
 
     def evaluated_or_property_steps(head: Expr, args: list[Expr]) -> Expr:
-        all_ground = all(arg.is_ground for arg in args)
-        if head.evaluate_ground and all_ground and not head.properties.is_associative:
-            evaluated = head.evaluate_ground(*args)
-            if evaluated is not None:
-                return evaluated
+        evaluated = evaluated_where_every_argument_is_ground(head, args)
+        if evaluated is not None:
+            return evaluated
         return apply_property_steps(head, args, has_a_value)
 
     walk = traversal(evaluated_or_property_steps)

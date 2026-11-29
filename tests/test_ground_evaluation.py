@@ -77,25 +77,34 @@ def test_neighbouring_ground_arguments_of_a_head_that_is_not_commutative_are_eva
     assert normalise(Last(2, pi, x, 3, 4)) == Last(pi, x, 4)
 
 
-def test_a_function_made_by_on_literals_combines_literals_beside_a_constant():
+def test_a_constant_among_the_arguments_stops_a_function_made_by_on_literals():
     Largest = declare_function(
         "GroundLargest", Many(NumberKind), returns=NumberKind, domain=true,
         evaluate_ground=on_literals(max),
     )
     declare_properties(Largest, is_associative=True, is_commutative=True)
-    assert normalise(Largest(2, pi, 3)) == Largest(3, pi)
+    assert normalise(Largest(2, pi, 3)) == Largest(2, 3, pi)
 
 
-def test_a_function_made_by_on_literals_keeps_an_argument_that_may_have_no_value():
+def test_a_ground_argument_that_may_have_no_value_stops_a_function_made_by_on_literals():
     Largest = declare_function(
         "GroundLargestBesideLog", Many(NumberKind), returns=NumberKind, domain=true,
         evaluate_ground=on_literals(max),
     )
     declare_properties(Largest, is_associative=True, is_commutative=True)
-    assert normalise(Largest(2, log(0), 3)) == Largest(3, log(0))
+    assert normalise(Largest(2, log(0), 3)) == Largest(2, 3, log(0))
 
 
-def test_literals_of_a_head_that_is_not_commutative_are_not_combined_across_a_constant():
+def test_a_symbol_among_the_arguments_does_not_stop_a_function_made_by_on_literals():
+    Largest = declare_function(
+        "GroundLargestBesideSymbol", Many(NumberKind), returns=NumberKind, domain=true,
+        evaluate_ground=on_literals(max),
+    )
+    declare_properties(Largest, is_associative=True, is_commutative=True)
+    assert normalise(Largest(2, x, 3)) == Largest(3, x)
+
+
+def test_a_constant_between_literals_stops_a_function_made_by_on_literals_that_is_not_commutative():
     Latest = declare_function(
         "GroundLatest", Many(NumberKind), returns=NumberKind, domain=true,
         evaluate_ground=on_literals(lambda *values: values[-1]),
@@ -104,13 +113,22 @@ def test_literals_of_a_head_that_is_not_commutative_are_not_combined_across_a_co
     assert normalise(Latest(2, pi, 3)) == Latest(2, pi, 3)
 
 
-def test_neighbouring_literals_of_a_head_that_is_not_commutative_are_combined_beside_a_constant():
+def test_a_constant_after_neighbouring_literals_stops_a_function_made_by_on_literals():
     Latest = declare_function(
         "GroundLatestOfNeighbours", Many(NumberKind), returns=NumberKind, domain=true,
         evaluate_ground=on_literals(lambda *values: values[-1]),
     )
     declare_properties(Latest, is_associative=True)
-    assert normalise(Latest(1, 2, pi, 3)) == Latest(2, pi, 3)
+    assert normalise(Latest(1, 2, pi, 3)) == Latest(1, 2, pi, 3)
+
+
+def test_a_symbol_after_neighbouring_literals_does_not_stop_a_function_made_by_on_literals():
+    Latest = declare_function(
+        "GroundLatestBesideSymbol", Many(NumberKind), returns=NumberKind, domain=true,
+        evaluate_ground=on_literals(lambda *values: values[-1]),
+    )
+    declare_properties(Latest, is_associative=True)
+    assert normalise(Latest(1, 2, x, 3)) == Latest(2, x, 3)
 
 
 def test_a_function_made_by_on_literals_that_is_not_associative_needs_every_argument_a_literal():
