@@ -1,6 +1,6 @@
 """A function declared with evaluate_ground is computed where its arguments are ground expressions.
 
-    >>> from nary import Add, Lt, Many, Mul, NumberKind, Pow, declare_function, exp, pi, sin
+    >>> from nary import Add, Lt, Many, Mul, NumberKind, Pow, declare_function, exp, log, pi, sin
     >>> from nary.logic import Not, false, true
     >>> from nary.normalising import normalise
     >>> from nary.properties import declare_properties
@@ -12,6 +12,14 @@ evaluate_ground takes ground expressions and gives an expression, or None to lea
     (0, false, None)
     >>> exp.evaluate_ground is None
     True
+
+Its result is used as it is: it must be normalised and keep an argument that may have no value.
+
+    >>> Same = declare_function(
+    ...     "Same", NumberKind, returns=NumberKind, domain=true, evaluate_ground=lambda e: Add(e, 0),
+    ... )
+    >>> normalise(Same(pi)), Mul.evaluate_ground(NumberKind(0), log(0)), normalise(Mul(2, 0, log(0)))
+    (Add(pi, 0), None, Mul(0, log(0)))
 
 It may give a Python value instead, which becomes a literal of the kind that the function returns.
 
@@ -47,39 +55,16 @@ Otherwise each is combined with the ground argument just before it only.
 
 from __future__ import annotations
 
+from functools import partial
 from itertools import groupby
-from typing import Callable, Iterable
+from typing import Callable
 
 from ._core import Expr
 
 __all__ = [
     "evaluated_where_every_argument_is_ground",
-    "on_values",
     "with_ground_arguments_combined",
 ]
-
-
-def on_values(function_of_values: Callable) -> Callable:
-    """An evaluate_ground that computes on arg.value where every argument is a literal.
-
-    Args:
-        function_of_values: Called with the value of each argument.
-
-    Returns:
-        A function of expressions. It gives what function_of_values gives, or None where
-        an argument is not a literal.
-
-    >>> from nary import NumberKind, pi
-    >>> larger = on_values(max)
-    >>> larger(NumberKind(2), NumberKind(3)), larger(NumberKind(2), pi)
-    (3, None)
-    """
-    def evaluate_ground(*args: Expr) -> object:
-        if not all(arg.is_literal for arg in args):
-            return None
-        return function_of_values(*(arg.value for arg in args))
-
-    return evaluate_ground
 
 
 def evaluated_where_every_argument_is_ground(head: Expr, args: list[Expr]) -> Expr | None:
@@ -119,46 +104,57 @@ def with_ground_arguments_combined(head: Expr, args: list[Expr]) -> list[Expr]:
         The new arguments, with the ground ones first where head.properties.is_commutative.
         args itself where nothing was combined or head is not associative.
 
-    >>> from nary import Add, Lt, Many, NumberKind, declare_function, pi
-    >>> from nary.logic import true
-    >>> from nary.properties import declare_properties
+    >>> from nary import Add, Lt, NumberKind, pi
     >>> one, two, four, x = NumberKind(1), NumberKind(2), NumberKind(4), NumberKind("x")
     >>> with_ground_arguments_combined(Add, [one, pi, x, two, four])
     [7, pi, x]
     >>> with_ground_arguments_combined(Add, [x, pi, four]), with_ground_arguments_combined(Lt, [one, two])
     ([x, pi, 4], [1, 2])
-
-    Where head is not commutative, only neighbours are combined, from left to right.
-
-    >>> Row = declare_function(
-    ...     "Row", Many(NumberKind), returns=NumberKind, domain=true, evaluate_ground=on_values(max),
-    ... )
-    >>> declare_properties(Row, is_associative=True)
-    >>> with_ground_arguments_combined(Row, [one, pi, two, four, one, x, one, two])
-    [1, pi, 4, x, 2]
     """
     if head.evaluate_ground is None or not head.properties.is_associative:
         return args
-    commutative = head.properties.is_commutative
-    grouped = sorted(args, key=lambda arg: not arg.is_ground) if commutative else args
+    combined_pair = partial(_combined_pair, head, set())
+    if head.properties.is_commutative:
+        ordered = sorted(args, key=lambda arg: not arg.is_ground)
+        combine = _combine_with_the_first_earlier_one_it_can
+    else:
+        ordered, combine = args, _combine_with_the_one_just_before
     new_args = []
-    for is_ground, neighbours in groupby(grouped, key=lambda arg: arg.is_ground):
-        new_args += _combined(head, neighbours, commutative) if is_ground else neighbours
-    return args if new_args == grouped else new_args
+    for is_ground, neighbours in groupby(ordered, key=lambda arg: arg.is_ground):
+        kept = []
+        for arg in neighbours:
+            if is_ground:
+                combine(kept, arg, combined_pair)
+            else:
+                kept.append(arg)
+        new_args += kept
+    return args if new_args == ordered else new_args
 
 
-def _combined(head: Expr, ground_args: Iterable[Expr], commutative: bool) -> list[Expr]:
-    kept = []
-    for arg in ground_args:
-        tried = range(len(kept)) if commutative else range(len(kept))[-1:]
-        for i in tried:
-            combined = _evaluated(head, [kept[i], arg])
-            if combined is not None and (combined.is_atom or combined.head != head):
-                kept[i] = combined
-                break
-        else:
-            kept.append(arg)
-    return kept
+def _combine_with_the_one_just_before(kept: list[Expr], arg: Expr, combined_pair: Callable) -> None:
+    combined = combined_pair(kept[-1], arg) if kept else None
+    if combined is None:
+        kept.append(arg)
+    else:
+        kept[-1] = combined
+
+
+def _combine_with_the_first_earlier_one_it_can(kept: list[Expr], arg: Expr, combined_pair: Callable) -> None:
+    for i, earlier in enumerate(kept):
+        combined = combined_pair(earlier, arg)
+        if combined is not None:
+            kept[i] = combined
+            return
+    kept.append(arg)
+
+
+def _combined_pair(head: Expr, declined: set, first: Expr, second: Expr) -> Expr | None:
+    if (first, second) not in declined:
+        combined = _evaluated(head, [first, second])
+        if combined is not None and (combined.is_atom or combined.head != head):
+            return combined
+        declined.add((first, second))
+    return None
 
 
 def _evaluated(head: Expr, args: list[Expr]) -> Expr | None:

@@ -5,6 +5,7 @@ from itertools import permutations
 from nary import (
     Add, BoolKind, Lt, Many, Mul, NumberKind, Rational, cos, declare_function, log, pi, sin,
 )
+from nary.ground_evaluation import with_ground_arguments_combined
 from nary.logic import And, Not, Or, false, true
 from nary.normalising import normalise
 from nary.properties import declare_properties
@@ -264,3 +265,61 @@ def test_a_result_that_has_the_head_of_the_node_leaves_the_two_arguments_as_they
     )
     declare_properties(Swap, is_associative=True)
     assert normalise(Swap(pi, 2)) == Swap(pi, 2)
+
+
+def test_a_head_that_is_not_commutative_combines_only_neighbours_from_left_to_right():
+    Row = declare_function(
+        "GroundRow", Many(NumberKind), returns=NumberKind, domain=true,
+        evaluate_ground=larger_literal,
+    )
+    declare_properties(Row, is_associative=True)
+    one, two, four = NumberKind(1), NumberKind(2), NumberKind(4)
+    combined = with_ground_arguments_combined(Row, [one, pi, two, four, one, x, one, two])
+    assert combined == [one, pi, four, x, two]
+
+
+def test_the_arguments_themselves_are_given_back_when_nothing_is_combined():
+    args = [x, pi, NumberKind(4)]
+    assert with_ground_arguments_combined(Add, args) is args
+
+
+def test_a_commutative_head_asks_once_about_a_pair_that_was_declined():
+    asked = []
+    Asked = declare_function(
+        "GroundAsked", Many(NumberKind), returns=NumberKind, domain=true,
+        evaluate_ground=lambda first, second: asked.append((first, second)),
+    )
+    declare_properties(Asked, is_associative=True, is_commutative=True)
+    two = NumberKind(2)
+    assert with_ground_arguments_combined(Asked, [pi, pi, pi, two, pi]) == [pi, pi, pi, two, pi]
+    assert asked == [(pi, pi), (pi, two), (two, pi)]
+
+
+def test_a_head_that_is_not_commutative_asks_once_about_a_pair_that_was_declined():
+    asked = []
+    Asked = declare_function(
+        "GroundAskedInOrder", Many(NumberKind), returns=NumberKind, domain=true,
+        evaluate_ground=lambda first, second: asked.append((first, second)),
+    )
+    declare_properties(Asked, is_associative=True)
+    two = NumberKind(2)
+    args = [pi, pi, pi, two, pi, two]
+    assert with_ground_arguments_combined(Asked, args) is args
+    assert asked == [(pi, pi), (pi, two), (two, pi)]
+
+
+def test_many_copies_of_a_literal_that_do_not_combine_cost_a_handful_of_calls():
+    asked = []
+
+    def counted_product(first, second):
+        asked.append((first, second))
+        return Mul.evaluate_ground(first, second)
+
+    Product = declare_function(
+        "GroundCountedProduct", Many(NumberKind), returns=NumberKind, domain=true,
+        evaluate_ground=counted_product,
+    )
+    declare_properties(Product, is_associative=True, is_commutative=True)
+    large = NumberKind(2**13_000)
+    assert normalise(Product(*[large] * 256)) == Product(*[large] * 256)
+    assert set(asked) == {(large, large)} and len(asked) < 10

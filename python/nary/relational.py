@@ -1,8 +1,8 @@
-import operator
-
 from ._core import set_operator
+from ._numbers import (
+    are_different, are_equal, is_at_least, is_at_most, is_greater, is_less, real_part_of_a_number,
+)
 from .domains import declare_function
-from .ground_evaluation import on_values
 from .kinds import BoolKind, NumberKind
 from .logic import And, true
 
@@ -13,26 +13,26 @@ lhs, rhs = NumberKind("lhs"), NumberKind("rhs")
 
 
 re = declare_function(
-    "re", x, returns=NumberKind, domain=true, evaluate_ground=on_values(lambda value: value),
+    "re", x, returns=NumberKind, domain=true, evaluate_ground=real_part_of_a_number,
 )
 Eq = declare_function(
-    "Eq", lhs, rhs, returns=BoolKind, domain=true, evaluate_ground=on_values(operator.eq),
+    "Eq", lhs, rhs, returns=BoolKind, domain=true, evaluate_ground=are_equal,
 )
 Ne = declare_function(
-    "Ne", lhs, rhs, returns=BoolKind, domain=true, evaluate_ground=on_values(operator.ne),
+    "Ne", lhs, rhs, returns=BoolKind, domain=true, evaluate_ground=are_different,
 )
 both_real = And(Eq(re(lhs), lhs), Eq(re(rhs), rhs))
 Lt = declare_function(
-    "Lt", lhs, rhs, returns=BoolKind, domain=both_real, evaluate_ground=on_values(operator.lt),
+    "Lt", lhs, rhs, returns=BoolKind, domain=both_real, evaluate_ground=is_less,
 )
 Gt = declare_function(
-    "Gt", lhs, rhs, returns=BoolKind, domain=both_real, evaluate_ground=on_values(operator.gt),
+    "Gt", lhs, rhs, returns=BoolKind, domain=both_real, evaluate_ground=is_greater,
 )
 Le = declare_function(
-    "Le", lhs, rhs, returns=BoolKind, domain=both_real, evaluate_ground=on_values(operator.le),
+    "Le", lhs, rhs, returns=BoolKind, domain=both_real, evaluate_ground=is_at_most,
 )
 Ge = declare_function(
-    "Ge", lhs, rhs, returns=BoolKind, domain=both_real, evaluate_ground=on_values(operator.ge),
+    "Ge", lhs, rhs, returns=BoolKind, domain=both_real, evaluate_ground=is_at_least,
 )
 
 set_operator(NumberKind, "<", Lt)

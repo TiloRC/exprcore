@@ -9,9 +9,8 @@
 """
 
 from ._core import set_operator
-from ._numbers import exact_power, exact_product, exact_sum
+from ._numbers import power_of_two_numbers, product_of_two_numbers, sum_of_two_numbers
 from .domains import declare_function
-from .ground_evaluation import on_values
 from .kinds import Many, NumberKind
 from .logic import Or, true
 from .properties import declare_properties
@@ -24,11 +23,11 @@ terms, factors = Many(NumberKind)("terms"), Many(NumberKind)("factors")
 
 
 Add = declare_function(
-    "Add", terms, returns=NumberKind, domain=true, evaluate_ground=on_values(exact_sum),
+    "Add", terms, returns=NumberKind, domain=true, evaluate_ground=sum_of_two_numbers,
 )
 declare_properties(Add, is_associative=True, is_commutative=True, identity_element=0)
 Mul = declare_function(
-    "Mul", factors, returns=NumberKind, domain=true, evaluate_ground=on_values(exact_product),
+    "Mul", factors, returns=NumberKind, domain=true, evaluate_ground=product_of_two_numbers,
 )
 declare_properties(
     Mul, is_associative=True, is_commutative=True, identity_element=1, absorbing_element=0
@@ -36,7 +35,7 @@ declare_properties(
 Pow = declare_function(
     "Pow", base, exponent, returns=NumberKind,
     domain=Or(Ne(base, 0), Gt(re(exponent), 0)),
-    evaluate_ground=on_values(exact_power),
+    evaluate_ground=power_of_two_numbers,
 )
 
 NegativeOne = NumberKind(-1)

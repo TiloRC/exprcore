@@ -210,8 +210,8 @@ def test_the_inverse_of_the_inverse_of_a_symbol_is_the_symbol():
 
 
 @pytest.mark.xfail(strict=True, reason="no property says how many copies of an argument compose to the identity")
-def test_eight_copies_of_a_symbol_compose_to_the_identity():
-    assert normalise(x * x * x * x * x * x * x * x) == identity
+def test_four_copies_of_a_symbol_compose_to_the_identity():
+    assert normalise(x * x * x * x) == identity
 
 
 @pytest.mark.xfail(strict=True, reason="a parameter of a kind family has to be a kind, so not the number 4")
