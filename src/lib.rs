@@ -615,6 +615,39 @@ fn compare_names(a: &Bound<'_, PyString>, b: &Bound<'_, PyString>) -> PyResult<c
     Ok(a.to_cow()?.cmp(&b.to_cow()?))
 }
 
+fn is_comparable_with_itself(x: &Bound<'_, PyAny>) -> bool {
+    !matches!(x.lt(x), Err(error) if error.is_instance_of::<PyTypeError>(x.py()))
+}
+
+fn compare_values_that_have_less_than(
+    kind: KindRef,
+    x: &Bound<'_, PyAny>,
+    y: &Bound<'_, PyAny>,
+) -> PyResult<Option<cmp::Ordering>> {
+    let not_ordered = || {
+        PyValueError::new_err(format!(
+            "{}: its literals {} and {} are not ordered by <, so declare literal_sort_key",
+            kind.name,
+            describe(x),
+            describe(y)
+        ))
+    };
+    match (x.lt(y), y.lt(x)) {
+        (Ok(true), Ok(false)) => Ok(Some(cmp::Ordering::Less)),
+        (Ok(false), Ok(true)) => Ok(Some(cmp::Ordering::Greater)),
+        (Ok(_), Ok(_)) => Err(not_ordered()),
+        (Err(error), _) | (_, Err(error)) => {
+            if !error.is_instance_of::<PyTypeError>(x.py()) {
+                Err(error)
+            } else if is_comparable_with_itself(x) || is_comparable_with_itself(y) {
+                Err(not_ordered())
+            } else {
+                Ok(None)
+            }
+        }
+    }
+}
+
 fn compare_literals(
     kind: KindRef,
     x: &Bound<'_, PyAny>,
@@ -629,6 +662,8 @@ fn compare_literals(
         if by_declared_key.is_ne() {
             return Ok(by_declared_key);
         }
+    } else if let Some(by_less_than) = compare_values_that_have_less_than(kind, x, y)? {
+        return Ok(by_less_than);
     }
     let by_repr = compare_names(&x.repr()?, &y.repr()?)?;
     if by_repr.is_eq() {

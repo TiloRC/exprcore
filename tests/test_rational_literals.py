@@ -268,19 +268,20 @@ def test_normalise_orders_literals_by_repr_where_their_kind_declares_no_literal_
     assert repr(normalise(Total(2j, Complex("z"), 1j))) == "ComplexForSorting(1j, 2j, z)"
 
 
-def test_normalise_orders_floats_by_repr_where_their_kind_declares_no_literal_sort_key():
-    Float, Total = sorting_head("FloatByRepr", float)
-    assert repr(normalise(Total(10.0, Float("Z"), 9.0, -1.5))) == "FloatByRepr(-1.5, 10.0, 9.0, Z)"
-
-
-def test_normalise_orders_literals_of_any_kind_by_the_literal_sort_key_it_declares():
-    Float, Total = sorting_head("FloatForSorting", float, literal_sort_key=lambda value: value)
+def test_normalise_orders_literals_of_any_kind_by_value_where_their_values_have_an_order():
+    Float, Total = sorting_head("FloatForSorting", float)
     assert repr(normalise(Total(10.0, Float("Z"), 9.0, -1.5))) == "FloatForSorting(-1.5, 9.0, 10.0, Z)"
 
 
-def test_normalise_orders_literals_of_two_types_by_repr_where_their_kind_declares_no_literal_sort_key():
+def test_normalise_orders_literals_by_the_literal_sort_key_their_kind_declares_instead():
+    Float, Total = sorting_head("FloatDescending", float, literal_sort_key=lambda value: -value)
+    assert repr(normalise(Total(10.0, Float("Z"), 9.0, -1.5))) == "FloatDescending(10.0, 9.0, -1.5, Z)"
+
+
+def test_normalise_asks_for_a_literal_sort_key_where_only_some_of_the_values_have_an_order():
     Mixed, Total = sorting_head("MixedForSorting", (int, complex))
-    assert repr(normalise(Total(9, 2j, Mixed("z"), 10, 1j))) == "MixedForSorting(10, 1j, 2j, 9, z)"
+    with pytest.raises(ValueError, match="are not ordered by <, so declare literal_sort_key"):
+        normalise(Total(9, 2j, Mixed("z"), 10, 1j))
 
 
 class Colour:
@@ -305,11 +306,25 @@ def test_normalise_orders_literals_of_a_class_with_no_ordering_by_repr():
 
 LITERALS_IN_ANY_ORDER = {
     "IntAndFraction": ((int, Fraction), [10, Fraction(1, 2), 9, -3, Fraction(1, 2)]),
+    "Complex": (complex, [10j, 2j, 9j, 1j, 9j]),
+    "FrozensetsInAChain": (frozenset, [frozenset({1}), frozenset({1, 2, 3}), frozenset({1, 2}), frozenset(), frozenset({1})]),
+    "FloatWithInfinity": (float, [float("inf"), 2.0, 1.0, float("-inf"), 1.0]),
+    "Colour": (Colour, [Colour("red"), Colour("blue"), Colour("red")]),
+}
+LITERALS_WITH_NO_ORDER = {
     "IntAndComplex": ((int, complex), [10, 2j, 9, 1j, 9]),
     "Frozenset": (frozenset, [frozenset({1}), frozenset({2}), frozenset({1, 2}), frozenset(), frozenset({2})]),
     "FloatWithNan": (float, [float("inf"), 2.0, 1.0, float("nan"), 1.0]),
-    "Colour": (Colour, [Colour("red"), Colour("blue"), Colour("red")]),
 }
+
+
+@pytest.mark.parametrize("name", LITERALS_WITH_NO_ORDER)
+def test_normalise_asks_for_a_literal_sort_key_for_any_order_of_literals_with_no_order(name):
+    literals, values = LITERALS_WITH_NO_ORDER[name]
+    kind, head = sorting_head(name + "WithNoOrder", literals)
+    for order in permutations(values):
+        with pytest.raises(ValueError, match="are not ordered by <, so declare literal_sort_key"):
+            normalise(head(*order))
 
 
 @pytest.mark.parametrize("name", LITERALS_IN_ANY_ORDER)

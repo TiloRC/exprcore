@@ -4,9 +4,7 @@ from exprcore._core import _print_fractions_as_rational, declare_kind
 
 __all__ = ["NumberKind", "Rational"]
 
-NumberKind = declare_kind(
-    "NumberKind", literals=(int, Fraction), literal_sort_key=lambda value: value,
-)
+NumberKind = declare_kind("NumberKind", literals=(int, Fraction))
 _print_fractions_as_rational(NumberKind)
 
 

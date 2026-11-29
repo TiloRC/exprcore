@@ -137,9 +137,59 @@ def test_literals_that_literal_sort_key_does_not_tell_apart_are_ordered_by_repr(
     assert in_order(cards) == [cards[2], cards[1], cards[0]]
 
 
-def test_literals_of_a_kind_with_no_literal_sort_key_are_ordered_by_repr():
+def test_literals_of_a_kind_with_no_literal_sort_key_are_ordered_as_python_orders_their_values():
     Plain = declare_kind("PlainForOrder", literals=int)
-    assert in_order([Plain(2), Plain(10)]) == [Plain(10), Plain(2)]
+    assert in_order([Plain(10), Plain(2)]) == [Plain(2), Plain(10)]
+
+
+def test_numbers_are_ordered_by_value_and_number_kind_declares_no_literal_sort_key():
+    assert in_order([ten, Rational(1, 2), two]) == [Rational(1, 2), two, ten]
+
+
+def test_a_named_tuple_literal_is_ordered_as_a_tuple_with_no_literal_sort_key():
+    CardKind = declare_kind("CardAsTuple", literals=Card)
+    cards = [CardKind(Card(10, "hearts")), CardKind(Card(2, "spades")), CardKind(Card(2, "hearts"))]
+    assert in_order(cards) == [cards[2], cards[1], cards[0]]
+
+
+def test_a_literal_sort_key_overrides_the_order_python_gives_the_values():
+    Descending = declare_kind("Descending", literals=int, literal_sort_key=lambda value: -value)
+    assert in_order([Descending(2), Descending(10)]) == [Descending(10), Descending(2)]
+
+
+def test_two_sets_where_neither_contains_the_other_ask_for_a_literal_sort_key():
+    Sets = declare_kind("Sets", literals=frozenset)
+    message = r"^Sets: its literals frozenset\(\{1\}\) and frozenset\(\{2\}\) are not ordered by <, so declare literal_sort_key$"
+    with pytest.raises(ValueError, match=message):
+        compare_expressions(Sets(frozenset({1})), Sets(frozenset({2})))
+
+
+def test_two_sets_where_neither_contains_the_other_are_ordered_once_a_literal_sort_key_is_declared():
+    Sets = declare_kind("SetsWithKey", literals=frozenset, literal_sort_key=sorted)
+    assert compare_expressions(Sets(frozenset({1})), Sets(frozenset({2}))) == -1
+
+
+def test_a_nan_asks_for_a_literal_sort_key():
+    Floats = declare_kind("Floats", literals=float)
+    with pytest.raises(ValueError, match="are not ordered by <, so declare literal_sort_key"):
+        compare_expressions(Floats(float("nan")), Floats(1.0))
+
+
+def test_literals_whose_values_have_no_less_than_are_ordered_by_repr():
+    Complex = declare_kind("ComplexByRepr", literals=complex)
+    assert in_order([Complex(2j), Complex(10j)]) == [Complex(10j), Complex(2j)]
+
+
+def test_an_int_and_bytes_in_one_kind_ask_for_a_literal_sort_key():
+    Mixed = declare_kind("IntAndBytes", literals=(int, bytes))
+    with pytest.raises(ValueError, match="are not ordered by <, so declare literal_sort_key"):
+        compare_expressions(Mixed(1), Mixed(b"a"))
+
+
+def test_an_int_and_a_complex_in_one_kind_ask_for_a_literal_sort_key():
+    Mixed = declare_kind("IntAndComplex", literals=(int, complex))
+    with pytest.raises(ValueError, match="are not ordered by <, so declare literal_sort_key"):
+        compare_expressions(Mixed(1j), Mixed(2))
 
 
 def test_values_that_literal_sort_key_cannot_order_raise_the_error_of_the_comparison():
@@ -203,6 +253,11 @@ PRINT_IN_ORDER = """
 from functools import cmp_to_key
 from exprcore._core import _compare_expressions as compare_expressions
 from exprcore_numbers import Add, E, NumberKind, Rational, declare_kind, pi, sin
+class Tags:
+    def __init__(self, names):
+        self.names = set(names)
+    def __repr__(self):
+        return f"Tags({{self.names}})"
 x, y, Other = NumberKind("x"), NumberKind("y"), declare_kind("Other", literals={literals})
 numbers = [sin(x), Add(y, x), y, pi, NumberKind(10), x, E, Rational(1, 2), sin(y), Add(x, y), NumberKind(2)]
 others = [Other("b"), *map(Other, {values}), Other("a")]
@@ -227,8 +282,8 @@ def test_two_fresh_processes_with_different_string_hashes_give_the_same_order():
     assert first == second == in_order
 
 
-@pytest.mark.xfail(strict=True, reason="with no literal_sort_key the order is by repr, and the repr of a set changes")
-def test_two_fresh_processes_give_the_same_order_of_literals_that_are_sets_of_strings():
-    values = [frozenset("abcdefghij"), frozenset("abcdefghik")]
-    first, second = printed_with_two_different_string_hashes("frozenset", values)
+@pytest.mark.xfail(strict=True, reason="values with no < are ordered by repr, and this repr prints a set of strings")
+def test_two_fresh_processes_give_the_same_order_of_literals_with_no_less_than_and_a_changing_repr():
+    values = "[Tags('abcdefghij'), Tags('abcdefghik')]"
+    first, second = printed_with_two_different_string_hashes("Tags", values)
     assert first == second
