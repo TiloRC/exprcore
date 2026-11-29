@@ -153,13 +153,13 @@ def _arranged_before_each_round(at_node: Callable[[Expr], Expr], e: Expr) -> Exp
     >>> _arranged_before_each_round(lambda node: sin(z) if node == sin(x) else sin(x), sin(x))
     Traceback (most recent call last):
         ...
-    RuntimeError: the steps for sin never stop changing [x]
+    RuntimeError: the rounds for sin never stop changing [x]
     """
     seen_before = set()
     while True:
         e = arranged(e)
         if e in seen_before:
-            raise RuntimeError(f"the steps for {e.head!r} never stop changing {list(e.args)!r}")
+            raise RuntimeError(f"the rounds for {e.head!r} never stop changing {list(e.args)!r}")
         seen_before.add(e)
         after_a_round = at_node(e)
         if after_a_round.is_atom or after_a_round.head != e.head or after_a_round == e:

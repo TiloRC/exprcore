@@ -472,7 +472,7 @@ def test_rounds_that_come_back_to_a_node_they_left_raise():
         return {sin(x): sin(y), sin(y): sin(x)}.get(node, node)
 
     assert bottom_up_every_node(swap)(sin(z)) == sin(z)
-    with pytest.raises(RuntimeError, match="the steps for sin never stop changing \\[x\\]"):
+    with pytest.raises(RuntimeError, match="the rounds for sin never stop changing \\[x\\]"):
         bottom_up_every_node(swap)(sin(x))
     with pytest.raises(RuntimeError, match="never stop changing"):
         bottom_up_every_node(lambda node: node.head(*reversed(node.args)))(Add(y, x))
