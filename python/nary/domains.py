@@ -30,7 +30,7 @@ from . import _core
 from ._core import Expr
 from .kinds import BoolKind
 
-__all__ = ["declare_function", "domain", "domain_of"]
+__all__ = ["declare_function", "domain", "domain_of", "on_literals"]
 
 _domains = {}
 
@@ -40,7 +40,7 @@ _AWAITING_A_DECISION = {
 }
 
 
-def declare_function(name, *parameters, returns, domain, evaluate_literals=None):
+def declare_function(name, *parameters, returns, domain, evaluate_ground=None):
     symbols = [p for p in parameters if isinstance(p, Expr) and p.is_symbol]
     if symbols and len(symbols) != len(parameters):
         raise TypeError(
@@ -62,28 +62,44 @@ def declare_function(name, *parameters, returns, domain, evaluate_literals=None)
                     f"the domain of {name} mentions {e!r}, which is not one of its parameters"
                 )
 
-    if evaluate_literals is not None and not callable(evaluate_literals):
+    if evaluate_ground is not None and not callable(evaluate_ground):
         raise TypeError(
-            f"evaluate_literals of {name} must be a function, got {evaluate_literals!r}"
+            f"evaluate_ground of {name} must be a function, got {evaluate_ground!r}"
         )
 
     if symbols:
         parameters = [symbol.kind for symbol in symbols]
-
-    def evaluate_literal_arguments(*args):
-        args = function(*args).args
-        if not all(arg.is_literal for arg in args):
-            return None
-        value = evaluate_literals(*(arg.value for arg in args))
-        return None if value is None else returns(value)
-
     function = _core.declare_function(
-        name, *parameters, returns=returns, names=tuple(names),
-        evaluate_literals=evaluate_literal_arguments if evaluate_literals else None,
+        name, *parameters, returns=returns, names=tuple(names), evaluate_ground=evaluate_ground,
     )
     if domain is not None:
         _domains[function] = domain
     return function
+
+
+def on_literals(function_of_values, returns):
+    """Make an evaluate_ground for declare_function from a function of Python values.
+
+    Args:
+        function_of_values: Called with arg.value for each argument.
+        returns: The kind of the literal made from what function_of_values returns.
+
+    Returns:
+        A function of expressions. It returns None unless every argument is a literal,
+        and where function_of_values returns None.
+
+    >>> from nary import NumberKind, pi
+    >>> larger = on_literals(max, returns=NumberKind)
+    >>> larger(NumberKind(2), NumberKind(3)), larger(NumberKind(2), pi)
+    (3, None)
+    """
+    def evaluate_ground(*args):
+        if not all(arg.is_literal for arg in args):
+            return None
+        value = function_of_values(*(arg.value for arg in args))
+        return None if value is None else returns(value)
+
+    return evaluate_ground
 
 
 def _subexpressions(e):

@@ -64,14 +64,15 @@ def _normalise_with(
         raise TypeError(f"normalise expects an expression, got {e!r}")
     known = known or (lambda condition: False)
 
-    def literal_or_property_steps(head: Expr, args: list[Expr]) -> Expr:
-        if head.evaluate_literals and not head.is_associative:
-            literal = head.evaluate_literals(*args)
-            if literal is not None:
-                return literal
+    def evaluated_or_property_steps(head: Expr, args: list[Expr]) -> Expr:
+        all_ground = all(arg.is_ground for arg in args)
+        if head.evaluate_ground and all_ground and not head.is_associative:
+            evaluated = head.evaluate_ground(*args)
+            if evaluated is not None:
+                return evaluated
         return apply_property_steps(head, args, has_a_value)
 
-    walk = traversal(literal_or_property_steps)
+    walk = traversal(evaluated_or_property_steps)
 
     def holds(condition: Expr) -> bool:
         condition = walk(condition)
