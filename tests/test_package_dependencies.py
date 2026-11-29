@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 PYTHON = Path(__file__).resolve().parent.parent / "python"
-MODULE_COUNTS = {"exprcore": 12, "exprcore_numbers": 10, "exprcore_matrices": 1}
+MODULE_COUNTS = {"exprcore": 13, "exprcore_numbers": 10, "exprcore_matrices": 1}
 THE_MACHINERY_STILL_IMPORTS = {"normalising.py": {"exprcore_numbers._numbers"}}
 MAY_IMPORT_CALCULUS = {"lean.py"}
 

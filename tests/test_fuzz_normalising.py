@@ -1,8 +1,9 @@
 from fractions import Fraction
-from itertools import groupby, product
+from itertools import groupby, permutations, product
 
 import pytest
 
+from conftest import subexpressions
 from exprcore_numbers import Add, BoolKind, Lt, Many, Mul, NumberKind, Pow, declare_function, log, sin
 from exprcore.property_steps import step
 from exprcore.logic import And, Not, Or, false, true
@@ -153,6 +154,72 @@ def test_normalising_twice_is_normalising_once(fuzz):
         return twice == once or f"{once!r} normalises again to {twice!r}"
 
     fuzz.check(anything, holds)
+
+
+def test_normalising_twice_is_normalising_once_for_numbers_near_the_size_limit(fuzz):
+    def large_leaf(rng):
+        return rng.choice([x, y, n(0), n(1), n(-1), n(2**13_999), n(-(2**13_999)), n(2**14_000), n(Fraction(1, 2**13_999))])
+
+    def holds(e, rng):
+        once = normalise(e)
+        return normalise(once) == once or "the normal form normalises again to something else"
+
+    fuzz.check(lambda rng: tree(rng, 3, large_leaf, [Add, Mul, Bag, sin]), holds)
+
+
+def test_no_argument_in_a_normal_form_has_the_associative_head_of_its_node(fuzz):
+    def holds(e, rng):
+        for node in subexpressions(normalise(e)):
+            if not node.is_atom and node.head.properties.is_associative:
+                if any(not arg.is_atom and arg.head == node.head for arg in node.args):
+                    return f"{node!r} is in the normal form"
+        return True
+
+    fuzz.check(anything, holds)
+
+
+ORDERS_OF_THE_PROPERTIES = list(
+    permutations([("identity_element", 0), ("absorbing_element", 9), ("is_idempotent", True)])
+)
+
+
+def declared_in_every_order(name, *parameters, **structure):
+    heads = []
+    for i, order in enumerate(ORDERS_OF_THE_PROPERTIES):
+        f = declare_function(f"{name}{i}", *parameters, returns=NumberKind, domain=true)
+        declare_properties(f, **structure, **dict(order))
+        heads.append(f)
+    return heads
+
+
+IN_EVERY_ORDER = [
+    declared_in_every_order("FuzzOrderBag", Many(NumberKind), is_associative=True, is_commutative=True),
+    declared_in_every_order("FuzzOrderSeq", Many(NumberKind), is_associative=True),
+    declared_in_every_order("FuzzOrderPair", NumberKind, NumberKind, is_commutative=True),
+    declared_in_every_order("FuzzOrderDuo", NumberKind, NumberKind),
+]
+
+
+def with_other_heads(e, other):
+    if e.is_atom:
+        return e
+    return other.get(e.head, e.head)(*(with_other_heads(arg, other) for arg in e.args))
+
+
+def test_the_order_in_which_the_properties_were_declared_keeps_the_normal_form(fuzz):
+    first = [heads[0] for heads in IN_EVERY_ORDER]
+
+    def holds(e, rng):
+        normal = normalise(e)
+        for i in range(1, len(ORDERS_OF_THE_PROPERTIES)):
+            there = {heads[0]: heads[i] for heads in IN_EVERY_ORDER}
+            back = {heads[i]: heads[0] for heads in IN_EVERY_ORDER}
+            other = with_other_heads(normalise(with_other_heads(e, there)), back)
+            if other != normal:
+                return f"{normal!r}, but {other!r} with the properties declared as {ORDERS_OF_THE_PROPERTIES[i]}"
+        return True
+
+    fuzz.check(lambda rng: tree(rng, 4, partial_leaf, [*first, *first, Add, Mul, sin]), holds)
 
 
 def sequence_leaf(rng):

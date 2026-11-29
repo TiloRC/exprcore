@@ -371,6 +371,140 @@ def test_a_step_cannot_erase_an_argument_that_may_have_no_value():
     assert normalise(Forget(x, log(y), log(z)), lambda c: c == Ne(y, 0)) == Forget(x, log(y), log(z))
 
 
+def test_a_step_that_changes_the_list_it_was_given_cannot_erase_an_argument_that_may_have_no_value():
+    declare_property("is_forgetting_logs_in_place")
+
+    @step("is_forgetting_logs_in_place")
+    def forget_logs(head, args):
+        for e in list(args):
+            if not e.is_atom and e.head == log:
+                args.remove(e)
+        return args
+
+    Forget = declare_function("ForgetInPlace", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(Forget, is_associative=True, is_forgetting_logs_in_place=True)
+
+    assert normalise(Forget(x, log(y), y)) == Forget(x, log(y), y)
+    assert normalise(Forget(x, log(y), y), lambda c: c == Ne(y, 0)) == Forget(x, y)
+    assert normalise(Forget(x, log(y), log(z)), lambda c: c in (Ne(y, 0), Ne(z, 0))) == x
+
+
+def test_a_step_may_return_its_arguments_in_a_tuple():
+    declare_property("is_without_z")
+
+    @step("is_without_z")
+    def without_z(head, args):
+        return tuple(e for e in args if e != z)
+
+    Rest = declare_function("Rest", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(Rest, is_associative=True, is_without_z=True)
+
+    assert normalise(Rest(x, z, y)) == Rest(x, y)
+    assert normalise(Rest(x, y)) == Rest(x, y)
+
+
+def test_a_step_for_two_arguments_is_not_given_the_one_argument_that_another_step_left():
+    neg = declare_function("neg", NumberKind, returns=NumberKind, domain=true)
+    declare_property("is_unchanged_by_negating_both")
+
+    @step("is_unchanged_by_negating_both")
+    def without_both_negations(head, args):
+        first, second = args
+        if all(not e.is_atom and e.head == neg for e in args):
+            return [first.args[0], second.args[0]]
+        return args
+
+    Product = declare_function("ProductOfTwo", NumberKind, NumberKind, returns=NumberKind, domain=true)
+    declare_properties(Product, identity_element=1, is_unchanged_by_negating_both=True)
+
+    assert normalise(Product(neg(x), neg(y))) == Product(x, y)
+    assert normalise(Product(neg(x), 1)) == neg(x)
+
+
+def test_steps_stop_once_a_head_that_is_not_associative_has_other_than_two_arguments():
+    wrap = declare_function("wrap", NumberKind, returns=NumberKind, domain=true)
+    declare_property("default_argument")
+    declare_property("is_unwrapping")
+
+    @step("default_argument")
+    def with_the_default(head, args, default):
+        return args if default in args else args + [default]
+
+    @step("is_unwrapping")
+    def unwrap(head, args):
+        return [e.args[0] if not e.is_atom and e.head == wrap else e for e in args]
+
+    Options = declare_function("Options", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(Options, default_argument=z, is_unwrapping=True)
+
+    assert normalise(Options(wrap(x), y, z)) == Options(wrap(x), y, z)
+    assert normalise(Options(wrap(x), y)) == Options(wrap(x), y, z)
+
+
+def test_every_step_is_given_arguments_that_are_flat_and_in_order():
+    first = declare_constant("first", NumberKind)
+    declare_property("is_given_another_of_itself_around_first")
+    declare_property("is_recorded")
+    recorded = []
+
+    @step("is_given_another_of_itself_around_first")
+    def with_first(head, args):
+        return args if first in args else args + [head(first)]
+
+    @step("is_recorded")
+    def record(head, args):
+        recorded.append(args)
+        return args
+
+    Pile = declare_function("Pile", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(
+        Pile, is_associative=True, is_commutative=True,
+        is_given_another_of_itself_around_first=True, is_recorded=True,
+    )
+
+    assert normalise(Pile(z, y)) == Pile(first, y, z)
+    assert recorded == [[first, y, z]]
+
+
+def test_steps_whose_result_depends_on_their_order_are_tried_in_the_order_their_properties_were_declared():
+    layer = declare_function("layer", NumberKind, returns=NumberKind, domain=true)
+    declare_property("is_without_one_layer")
+
+    @step("is_without_one_layer")
+    def without_one_layer(head, args):
+        return [e.args[0] if not e.is_atom and e.head == layer else e for e in args]
+
+    def two_arguments(name):
+        return declare_function(name, NumberKind, NumberKind, returns=NumberKind, domain=true)
+
+    IdentityFirst, LayersFirst = two_arguments("IdentityFirst"), two_arguments("LayersFirst")
+    declare_properties(IdentityFirst, identity_element=0, is_without_one_layer=True)
+    declare_properties(LayersFirst, is_without_one_layer=True, identity_element=0)
+
+    assert normalise(IdentityFirst(layer(layer(x)), 0)) == layer(layer(x))
+    assert normalise(LayersFirst(layer(layer(x)), 0)) == x
+    assert normalise(IdentityFirst(layer(layer(x)), y)) == IdentityFirst(x, y)
+    assert normalise(LayersFirst(layer(layer(x)), y)) == LayersFirst(x, y)
+
+
+def test_a_step_of_an_associative_head_is_given_at_least_two_arguments():
+    after = declare_constant("after", NumberKind)
+    declare_property("is_followed_by_after")
+    numbers_of_arguments = []
+
+    @step("is_followed_by_after")
+    def with_after(head, args):
+        numbers_of_arguments.append(len(args))
+        return args if after in args else args + [after]
+
+    Row = declare_function("Row", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(Row, is_associative=True, identity_element=0, is_followed_by_after=True)
+
+    assert normalise(Row(x)) == x and normalise(Row()) == zero and normalise(Row(x, 0)) == x
+    assert normalise(Row(Row(x), y)) == normalise(Row(x, y)) == Row(x, y, after)
+    assert min(numbers_of_arguments) == 2
+
+
 def test_a_per_argument_step_is_held_back_only_for_arguments_that_may_have_no_value():
     declare_property("is_thinned_in_pairs")
 
@@ -504,8 +638,37 @@ def test_steps_that_never_stop_changing_the_arguments_raise():
         return args[::-1]
 
     Shelf = declare_function("Shelf", Many(NumberKind), returns=NumberKind, domain=true)
-    declare_properties(Shelf, is_associative=True, is_commutative=True, is_kept_in_reverse=True)
+    declare_properties(Shelf, is_associative=True, is_kept_in_reverse=True)
 
     assert normalise(Shelf(x)) == x
     with pytest.raises(RuntimeError, match="never stop changing"):
         normalise(Shelf(x, y))
+
+
+def test_the_order_in_which_a_step_returns_the_arguments_of_a_commutative_head_changes_nothing():
+    declare_property("is_returned_in_reverse")
+
+    @step("is_returned_in_reverse")
+    def reverse(head, args):
+        return args[::-1]
+
+    Heap = declare_function("Heap", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(Heap, is_associative=True, is_commutative=True, is_returned_in_reverse=True)
+
+    assert normalise(Heap(y, x, z)) == Heap(x, y, z)
+
+
+def test_an_argument_built_by_a_step_of_another_node_with_the_head_of_this_node_is_replaced_by_its_arguments():
+    half = declare_function("half", NumberKind, returns=NumberKind, domain=true)
+    Whole = declare_function("Whole", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(Whole, is_associative=True, is_commutative=True, identity_element=0)
+    declare_property("is_made_of_halves")
+
+    @step("is_made_of_halves")
+    def two_of_each_half(head, args):
+        return [Whole(Whole(e.args[0], 0), e.args[0]) if not e.is_atom and e.head == half else e for e in args]
+
+    Box = declare_function("Box", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(Box, is_associative=True, is_made_of_halves=True, is_idempotent=True)
+
+    assert normalise(Whole(x, Box(half(y), half(y)))) == Whole(x, y, y)
