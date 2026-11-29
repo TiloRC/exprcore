@@ -109,23 +109,24 @@ def normalised_application(head: Expr, args: list[Expr], has_a_value: Callable) 
     """
     properties = head.properties
     args = flat_and_in_order(head, args)
-    literal = evaluate(head, args)
-    if literal is not None:
-        return literal
-    if properties.is_associative or len(args) == 2:
-        args = _after_the_steps_until_unchanged(head, args, has_a_value)
-        if len(args) == 1:
-            return args[0]
-        if not args and properties.identity_element is not None:
-            return properties.identity_element
-    return head(*args)
-
-
-def _after_the_steps_until_unchanged(head: Expr, args: list[Expr], has_a_value: Callable) -> list[Expr]:
+    steps_apply = properties.is_associative or len(args) == 2
     seen_before = []
     while args not in seen_before:
+        literal = evaluate(head, args)
+        if literal is not None:
+            return literal
+        if not steps_apply:
+            return head(*args)
         seen_before.append(args)
         args = flat_and_in_order(head, apply_each_step_once(head, args, has_a_value))
         if args == seen_before[-1]:
-            return args
+            return _the_one_left_or_the_identity_element_or_the_application(head, args)
     raise RuntimeError(f"the steps for {head!r} never stop changing {args!r}")
+
+
+def _the_one_left_or_the_identity_element_or_the_application(head: Expr, args: list[Expr]) -> Expr:
+    if len(args) == 1:
+        return args[0]
+    if not args and head.properties.identity_element is not None:
+        return head.properties.identity_element
+    return head(*args)

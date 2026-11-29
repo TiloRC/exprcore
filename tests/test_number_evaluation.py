@@ -346,6 +346,13 @@ def test_normalise_leaves_a_product_above_the_size_limit_as_written():
     assert normalise(Mul(large, large)) == Mul(large, large)
 
 
+def test_normalise_evaluates_the_numbers_that_are_left_once_a_step_has_removed_an_argument():
+    large = NumberKind(2 ** (MAX_BITS - 1))
+    assert evaluate(Add, numbers(0, large, large)) is None
+    assert normalise(Add(0, large, large)) == NumberKind(2**MAX_BITS)
+    assert normalise(normalise(Add(0, large, large))) == normalise(Add(0, large, large))
+
+
 def test_normalise_of_a_literal_result_changes_nothing():
     half = normalise(Pow(2, -1))
     assert normalise(half) == half
