@@ -2,7 +2,7 @@ An early prototype of a symbolic manipulation core for computer algebra in Pytho
 
 ## Where this is heading
 
-The example below illustrates the direction the project is taking. It doesn't run as written (at least of the time of writing this). I figured the dihedral group would make a good example since it's simple and beyond what is within the scope of what SymPy does (to demonstrate the aim to make it easy to implement a wide variety of mathematical objects). 
+The example below illustrates the direction the project is taking. It doesn't run as written (at least of the time of writing this). I figured the dihedral group would make a good example since it's simple yet interesting and beyond what is within the scope of what SymPy does (to demonstrate the aim to make it easy to implement a wide variety of mathematical objects). 
 
 ```python
 from typing import NamedTuple
