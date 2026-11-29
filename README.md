@@ -1,0 +1,1 @@
+An early prototype of a symbolic manipulation core for computer algebra in Python. Declare the functions of a new mathematical object and their properties, such as associativity, and correct simplification follows. Functions declare where they are defined, so nothing that might be undefined is simplified away.
