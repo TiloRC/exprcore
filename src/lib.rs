@@ -696,7 +696,7 @@ fn compare_expressions<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyRes
     ordering
 }
 
-#[pyfunction(name = "compare_expressions")]
+#[pyfunction(name = "_compare_expressions")]
 fn compare_expressions_py(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> PyResult<i8> {
     if !same_kind(a.get().kind, b.get().kind) {
         return Err(different_kinds_are_not_ordered(a, b));

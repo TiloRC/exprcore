@@ -4,12 +4,12 @@ from functools import cmp_to_key
 from itertools import groupby
 from typing import Callable, NamedTuple
 
-from ._core import Expr, compare_expressions
+from ._core import Expr, _compare_expressions
 from .properties import is_property
 
 __all__ = ["apply_property_steps", "step"]
 
-_sort_key = cmp_to_key(compare_expressions)
+_sort_key = cmp_to_key(_compare_expressions)
 
 
 class _Step(NamedTuple):

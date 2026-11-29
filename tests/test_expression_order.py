@@ -7,9 +7,10 @@ from typing import NamedTuple
 import pytest
 
 from exprcore_numbers import (
-    Add, E, FunctionKind, Lt, Many, Mul, NumberKind, Rational, compare_expressions, cos,
-    declare_constant, declare_function, declare_kind, pi, sin,
+    Add, E, FunctionKind, Lt, Many, Mul, NumberKind, Rational, cos, declare_constant,
+    declare_function, declare_kind, pi, sin,
 )
+from exprcore._core import _compare_expressions as compare_expressions
 from exprcore.logic import true
 from exprcore.normalising import normalise
 from exprcore.properties import declare_properties
@@ -200,7 +201,8 @@ def test_normalise_puts_the_arguments_of_a_commutative_head_in_this_order():
 
 PRINT_IN_ORDER = """
 from functools import cmp_to_key
-from exprcore_numbers import Add, E, NumberKind, Rational, compare_expressions, declare_kind, pi, sin
+from exprcore._core import _compare_expressions as compare_expressions
+from exprcore_numbers import Add, E, NumberKind, Rational, declare_kind, pi, sin
 x, y, Other = NumberKind("x"), NumberKind("y"), declare_kind("Other", literals={literals})
 numbers = [sin(x), Add(y, x), y, pi, NumberKind(10), x, E, Rational(1, 2), sin(y), Add(x, y), NumberKind(2)]
 others = [Other("b"), *map(Other, {values}), Other("a")]

@@ -25,7 +25,8 @@ PRELUDE = f"""
 import ctypes, sys
 if sys.platform == "linux":
     ctypes.CDLL(None).prctl({PR_SET_DUMPABLE}, 0, 0, 0, 0)
-from exprcore_numbers import Add, Lambda, NumberKind, compare_expressions, cos, sin
+from exprcore._core import _compare_expressions as compare_expressions
+from exprcore_numbers import Add, Lambda, NumberKind, cos, sin
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.lean import to_lean
 from exprcore.rewriting import rewrite
@@ -104,7 +105,7 @@ OPERATIONS = {
 
 REWRITE = "rewrite recurses in Python: RecursionError from depth ~1e3"
 TO_LEAN = "to_lean recurses in Python: RecursionError from depth ~1e3"
-ORDER = "compare_expressions recurses in the core: RecursionError from depth ~1e4"
+ORDER = "_compare_expressions recurses in the core: RecursionError from depth ~1e4"
 FAILS_TODAY = {
     "order": ORDER,
     "rewrite": REWRITE,
