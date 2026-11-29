@@ -1,8 +1,8 @@
 """rule checks a rule and returns it.
 
-    >>> from exprpy_numbers import BoolKind, Ne, NumberKind
-    >>> from exprpy.logic import Not
-    >>> from exprpy.rules import rule
+    >>> from exprcore_numbers import BoolKind, Ne, NumberKind
+    >>> from exprcore.logic import Not
+    >>> from exprcore.rules import rule
     >>> a, p = NumberKind("a"), BoolKind("p")
     >>> r = rule(a / a, 1, when=Ne(a, 0))
     >>> r

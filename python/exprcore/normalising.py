@@ -1,8 +1,8 @@
 """normalise applies the steps of the properties that act on each head's arguments, from the leaves up.
 
-    >>> from exprpy_numbers import BoolKind, NumberKind, Pow, log, sin
-    >>> from exprpy.logic import And, Not, Or, false, true
-    >>> from exprpy.normalising import normalise
+    >>> from exprcore_numbers import BoolKind, NumberKind, Pow, log, sin
+    >>> from exprcore.logic import And, Not, Or, false, true
+    >>> from exprcore.normalising import normalise
     >>> x, y, p, q = NumberKind("x"), NumberKind("y"), BoolKind("p"), BoolKind("q")
     >>> normalise(y + (x + 0) + x * 1), normalise(Pow(y * (2 * x) * 1, 1))
     (Add(x, x, y), Pow(Mul(2, x, y), 1))
@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from exprpy_numbers._numbers import evaluate
+from exprcore_numbers._numbers import evaluate
 
 from . import logic_rules  # noqa: F401
 from ._core import Expr
@@ -41,7 +41,7 @@ def normalise(e: Expr, known: Callable[[Expr], object] | None = None) -> Expr:
     Returns:
         The rewritten expression.
 
-    >>> from exprpy_numbers import Ne, NumberKind, log
+    >>> from exprcore_numbers import Ne, NumberKind, log
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> normalise((y + 0) + (x + y) * 1)
     Add(x, y, y)
@@ -55,8 +55,8 @@ def _normalise_with(
     traversal: Callable, e: Expr, known: Callable[[Expr], object] | None = None,
 ) -> Expr:
     """
-    >>> from exprpy_numbers import NumberKind
-    >>> from exprpy.traversal import bottom_up
+    >>> from exprcore_numbers import NumberKind
+    >>> from exprcore.traversal import bottom_up
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> is_associative = lambda head: head.properties.is_associative
     >>> flattening_first = lambda at_node: bottom_up(at_node, flat=is_associative)

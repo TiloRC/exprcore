@@ -1,7 +1,7 @@
-from exprpy._core import set_operator
-from exprpy.domains import declare_function
-from exprpy.kinds import BoolKind
-from exprpy.logic import And, true
+from exprcore._core import set_operator
+from exprcore.domains import declare_function
+from exprcore.kinds import BoolKind
+from exprcore.logic import And, true
 
 from .kinds import NumberKind
 

@@ -1,4 +1,4 @@
-from exprpy._core import declare_constant
+from exprcore._core import declare_constant
 
 from .kinds import NumberKind
 

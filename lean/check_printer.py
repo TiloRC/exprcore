@@ -5,10 +5,10 @@ import tempfile
 from fractions import Fraction
 from pathlib import Path
 
-import exprpy_numbers as nr
-from exprpy_numbers.calculus import Derivative, NumberFunction
-from exprpy_numbers.lean import to_lean_example
-from exprpy.logic import And, Not, Or, false, true
+import exprcore_numbers as nr
+from exprcore_numbers.calculus import Derivative, NumberFunction
+from exprcore_numbers.lean import to_lean_example
+from exprcore.logic import And, Not, Or, false, true
 
 LEAN_DIR = Path(__file__).resolve().parent
 

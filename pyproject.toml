@@ -9,8 +9,8 @@ requires-python = ">=3.9"
 
 [tool.maturin]
 python-source = "python"
-python-packages = ["exprpy_numbers", "exprpy_matrices"]
-module-name = "exprpy._core"
+python-packages = ["exprcore_numbers", "exprcore_matrices"]
+module-name = "exprcore._core"
 
 [tool.pytest.ini_options]
 markers = ["fuzz"]

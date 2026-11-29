@@ -1,5 +1,5 @@
-from exprpy.domains import declare_function
-from exprpy.logic import true
+from exprcore.domains import declare_function
+from exprcore.logic import true
 
 from .kinds import NumberKind
 from .relational import Ne

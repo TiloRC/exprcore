@@ -1,8 +1,8 @@
 import threading
 
-import exprpy_numbers as nr
+import exprcore_numbers as nr
 import pytest
-from exprpy_numbers import (
+from exprcore_numbers import (
     BoolKind,
     Expr,
     FunctionKind,
@@ -13,7 +13,7 @@ from exprpy_numbers import (
     declare_function,
     is_lambda,
 )
-from exprpy.logic import true
+from exprcore.logic import true
 
 x, y = NumberKind("x"), NumberKind("y")
 p = BoolKind("p")

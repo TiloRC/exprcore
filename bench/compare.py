@@ -43,7 +43,7 @@ def main():
     for text in args.versions:
         label, _, rest = text.partition("=")
         path, _, module = rest.partition(":")
-        versions.append((label, path, module or "exprpy_numbers"))
+        versions.append((label, path, module or "exprcore_numbers"))
     labels = [label for label, _, _ in versions]
 
     operations = [label for label, _, _ in STATEMENTS if not args.only or label in args.only]

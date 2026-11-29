@@ -1,8 +1,8 @@
-import exprpy_numbers as nr
+import exprcore_numbers as nr
 import pytest
-from exprpy import _core
-from exprpy_numbers import BoolKind, Expr, Kind, NumberKind, declare_function, declare_kind, set_operator
-from exprpy.logic import true
+from exprcore import _core
+from exprcore_numbers import BoolKind, Expr, Kind, NumberKind, declare_function, declare_kind, set_operator
+from exprcore.logic import true
 
 SetKind = declare_kind("SetKind")
 
@@ -149,7 +149,7 @@ def test_set_operator_once_for_each_kind_and_operator():
 
 
 def test_only_a_kind_is_accepted_where_a_kind_is_expected():
-    for not_a_kind, text in ((Expr, "<class 'exprpy.Expr'>"), (int, "<class 'int'>"), (x + 1, r"Add\(x, 1\)"), ("NumberKind", "'NumberKind'"), (Kind, "<class 'exprpy.Kind'>")):
+    for not_a_kind, text in ((Expr, "<class 'exprcore.Expr'>"), (int, "<class 'int'>"), (x + 1, r"Add\(x, 1\)"), ("NumberKind", "'NumberKind'"), (Kind, "<class 'exprcore.Kind'>")):
         with pytest.raises(TypeError, match=f"^expected a kind, got {text}$"):
             declare_function("f", not_a_kind, returns=NumberKind, domain=true)
         with pytest.raises(TypeError, match=f"^expected a kind, got {text}$"):

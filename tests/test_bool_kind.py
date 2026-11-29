@@ -1,12 +1,12 @@
 import copy
 import pickle
 
-import exprpy_numbers as nr
+import exprcore_numbers as nr
 import pytest
-from exprpy import _core
-from exprpy_numbers import BoolKind, NumberKind, declare_constant, declare_kind
-from exprpy_numbers.lean import to_lean
-from exprpy.logic import And, Not, Or, false, true
+from exprcore import _core
+from exprcore_numbers import BoolKind, NumberKind, declare_constant, declare_kind
+from exprcore_numbers.lean import to_lean
+from exprcore.logic import And, Not, Or, false, true
 
 x, p = NumberKind("x"), BoolKind("p")
 
@@ -53,12 +53,12 @@ def test_true_and_false_print_in_lean_as_before():
 
 
 def test_true_is_not_pickled_as_before():
-    with pytest.raises(TypeError, match="^cannot pickle 'exprpy.Expr' object$"):
+    with pytest.raises(TypeError, match="^cannot pickle 'exprcore.Expr' object$"):
         pickle.dumps(true)
 
 
 def test_true_is_not_copied_as_before():
-    with pytest.raises(TypeError, match="^cannot pickle 'exprpy.Expr' object$"):
+    with pytest.raises(TypeError, match="^cannot pickle 'exprcore.Expr' object$"):
         copy.copy(true)
 
 

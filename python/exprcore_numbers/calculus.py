@@ -1,7 +1,7 @@
 """Integral takes a function, here a lambda, and two numbers.
 
-    >>> from exprpy_numbers import Lambda, NumberKind, sin
-    >>> from exprpy_numbers.calculus import Derivative, Integral, Limit, NumberFunction
+    >>> from exprcore_numbers import Lambda, NumberKind, sin
+    >>> from exprcore_numbers.calculus import Derivative, Integral, Limit, NumberFunction
     >>> x, a, b = NumberKind("x"), NumberKind("a"), NumberKind("b")
     >>> f = NumberFunction("f")
     >>> Integral(Lambda(x, x * x), a, b)
@@ -35,9 +35,9 @@ An expression is not accepted where a function is expected.
     TypeError: Integral expects FunctionKind((NumberKind,), NumberKind), got NumberKind: Mul(x, x)
 """
 
-from exprpy._core import FunctionKind
-from exprpy.domains import declare_function, names_awaiting_a_domain
-from exprpy.logic import true
+from exprcore._core import FunctionKind
+from exprcore.domains import declare_function, names_awaiting_a_domain
+from exprcore.logic import true
 
 from .kinds import NumberKind
 

@@ -1,7 +1,7 @@
 """
-    >>> from exprpy_numbers import Add, Mul, NumberKind, Pow
-    >>> from exprpy_numbers.calculus import NumberFunction
-    >>> from exprpy.functions import Lambda
+    >>> from exprcore_numbers import Add, Mul, NumberKind, Pow
+    >>> from exprcore_numbers.calculus import NumberFunction
+    >>> from exprcore.functions import Lambda
     >>> Mul.properties
     Properties(is_associative=True, is_commutative=True, identity_element=1, absorbing_element=0)
     >>> Mul.properties.is_commutative, Mul.properties.identity_element
@@ -115,8 +115,8 @@ def _bind(F, name, value):
 
 def declare_properties(F, **given):
     """
-    >>> from exprpy_numbers import NumberKind, declare_function
-    >>> from exprpy.logic import true
+    >>> from exprcore_numbers import NumberKind, declare_function
+    >>> from exprcore.logic import true
     >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind, domain=true)
     >>> declare_properties(G, is_commutative=1)
     Traceback (most recent call last):

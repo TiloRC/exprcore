@@ -1,8 +1,8 @@
 """rewrite applies the rules until none applies.
 
-    >>> from exprpy_numbers import NumberKind, log, sin
-    >>> from exprpy_numbers.arithmetic_rules import rules
-    >>> from exprpy.rewriting import rewrite
+    >>> from exprcore_numbers import NumberKind, log, sin
+    >>> from exprcore_numbers.arithmetic_rules import rules
+    >>> from exprcore.rewriting import rewrite
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> rewrite((x + 0) * 1 + y * 0, rules)
     x
@@ -77,8 +77,8 @@ def _holds(condition, known):
 def _has_a_value(e, known):
     """Whether e is known to have a value, given the conditions that known says hold.
 
-    >>> from exprpy_numbers import Lambda, Ne, NumberKind, log, pi, sin
-    >>> from exprpy_numbers.calculus import Integral
+    >>> from exprcore_numbers import Lambda, Ne, NumberKind, log, pi, sin
+    >>> from exprcore_numbers.calculus import Integral
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> nothing = lambda condition: False
     >>> _has_a_value(x, nothing), _has_a_value(NumberKind(2), nothing), _has_a_value(pi, nothing)

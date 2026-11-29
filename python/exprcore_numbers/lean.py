@@ -1,8 +1,8 @@
 """to_lean writes an expression as a Lean term.
 
-    >>> from exprpy_numbers import Lambda, NumberKind, sin
-    >>> from exprpy_numbers.calculus import Derivative, Integral, NumberFunction
-    >>> from exprpy_numbers.lean import to_lean, to_lean_example
+    >>> from exprcore_numbers import Lambda, NumberKind, sin
+    >>> from exprcore_numbers.calculus import Derivative, Integral, NumberFunction
+    >>> from exprcore_numbers.lean import to_lean, to_lean_example
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> to_lean(x - y)
     'Nary.Add [some x, Nary.Mul [Nary.lit (-1), some y]]'
@@ -32,12 +32,12 @@ A function with no Lean definition is refused.
     >>> to_lean(Integral(sin, 0, x))
     Traceback (most recent call last):
         ...
-    ValueError: Integral has no Lean definition: it is not in exprpy_numbers.lean.LEAN_NAMES
+    ValueError: Integral has no Lean definition: it is not in exprcore_numbers.lean.LEAN_NAMES
 
 to_lean_rule writes the claim of a rule as a Lean proposition.
 
-    >>> from exprpy_numbers import Add, Ne
-    >>> from exprpy.rules import rule
+    >>> from exprcore_numbers import Add, Ne
+    >>> from exprcore.rules import rule
     >>> a = NumberKind("a")
     >>> print(to_lean_rule(rule(a / a, 1, when=Ne(a, 0), name="div_self")))
     abbrev div_self : Prop :=
@@ -56,11 +56,11 @@ to_lean_facts writes the facts recorded for a function.
 import re as _re
 from fractions import Fraction
 
-from exprpy import logic
-from exprpy._core import Expr
-from exprpy.functions import is_lambda
-from exprpy.kinds import BoolKind, Many
-from exprpy.rules import Rule, is_flat, is_unordered
+from exprcore import logic
+from exprcore._core import Expr
+from exprcore.functions import is_lambda
+from exprcore.kinds import BoolKind, Many
+from exprcore.rules import Rule, is_flat, is_unordered
 
 from . import arithmetic, calculus, constants, elementary, relational
 from .calculus import NumberFunction
@@ -188,7 +188,7 @@ def _no_definition(e, why=""):
 
 
 def _not_in_table(e):
-    return _no_definition(e, ": it is not in exprpy_numbers.lean.LEAN_NAMES")
+    return _no_definition(e, ": it is not in exprcore_numbers.lean.LEAN_NAMES")
 
 
 def _is_declared_function(e):

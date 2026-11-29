@@ -1,5 +1,5 @@
-import exprpy
-from exprpy import *  # noqa: F403
+import exprcore
+from exprcore import *  # noqa: F403
 
 from . import arithmetic, constants, elementary, kinds, relational
 from .arithmetic import *  # noqa: F403
@@ -9,7 +9,7 @@ from .kinds import *  # noqa: F403
 from .relational import *  # noqa: F403
 
 __all__ = [
-    *exprpy.__all__,
+    *exprcore.__all__,
     *kinds.__all__,
     *arithmetic.__all__,
     *constants.__all__,
