@@ -123,7 +123,7 @@ def _apply_step_keeping_arguments_without_a_value(
     registered: _Step, head: Expr, args: list[Expr], declared_value: tuple, has_a_value: Callable,
 ) -> list[Expr]:
     if not registered.per_argument:
-        new_args = registered.function(head, args, *declared_value)
+        new_args = list(registered.function(head, list(args), *declared_value))
         if head.properties.is_associative:
             _raise_if_an_added_argument_has_the_head(head, args, new_args, registered)
         removed = set(args) - set(new_args)

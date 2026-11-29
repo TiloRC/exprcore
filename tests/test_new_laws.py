@@ -371,6 +371,38 @@ def test_a_step_cannot_erase_an_argument_that_may_have_no_value():
     assert normalise(Forget(x, log(y), log(z)), lambda c: c == Ne(y, 0)) == Forget(x, log(y), log(z))
 
 
+def test_a_step_that_changes_the_list_it_was_given_cannot_erase_an_argument_that_may_have_no_value():
+    declare_property("is_forgetting_logs_in_place")
+
+    @step("is_forgetting_logs_in_place")
+    def forget_logs(head, args):
+        for e in list(args):
+            if not e.is_atom and e.head == log:
+                args.remove(e)
+        return args
+
+    Forget = declare_function("ForgetInPlace", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(Forget, is_associative=True, is_forgetting_logs_in_place=True)
+
+    assert normalise(Forget(x, log(y), y)) == Forget(x, log(y), y)
+    assert normalise(Forget(x, log(y), y), lambda c: c == Ne(y, 0)) == Forget(x, y)
+    assert normalise(Forget(x, log(y), log(z)), lambda c: c in (Ne(y, 0), Ne(z, 0))) == x
+
+
+def test_a_step_may_return_its_arguments_in_a_tuple():
+    declare_property("is_without_z")
+
+    @step("is_without_z")
+    def without_z(head, args):
+        return tuple(e for e in args if e != z)
+
+    Rest = declare_function("Rest", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(Rest, is_associative=True, is_without_z=True)
+
+    assert normalise(Rest(x, z, y)) == Rest(x, y)
+    assert normalise(Rest(x, y)) == Rest(x, y)
+
+
 def test_a_per_argument_step_is_held_back_only_for_arguments_that_may_have_no_value():
     declare_property("is_thinned_in_pairs")
 
