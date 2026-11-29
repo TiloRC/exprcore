@@ -83,25 +83,26 @@ def _normalise_with(
 
 
 def normalised_application(head: Expr, args: list[Expr], has_a_value: Callable) -> Expr:
-    """Build head(*args) with nothing left for normalise to do to it, given arguments that are like that already.
+    """Normalise head(*args), given that each of args is already normalised.
 
     Args:
         head: A function.
-        args: Its arguments, each already normalised.
+        args: Its arguments.
         has_a_value: Called as has_a_value(arg). An argument is removed only where this
             returns True.
 
     Returns:
-        A number literal where evaluate(head, args) gives one. Otherwise head applied to
-        the arguments that are left. If one is left, that argument. If none is left,
-        head.properties.identity_element unless that is None.
+        A number literal where evaluate gives one. Otherwise head applied to the arguments
+        that are left when no step changes them. Where steps_apply_to(head, args): if one
+        is left, that argument, and if none is left, head.properties.identity_element
+        unless that is None.
 
     >>> from exprcore_numbers import Add, Mul, NumberKind, log, sin
     >>> x, y, zero, two = NumberKind("x"), NumberKind("y"), NumberKind(0), NumberKind(2)
     >>> def at_node(head, args):
     ...     return normalised_application(head, args, lambda arg: _has_a_value(arg, lambda condition: False))
-    >>> at_node(Mul, [y, Mul(two, x), NumberKind(1)]), at_node(Add, [two, Add(two, two)])
-    (Mul(2, x, y), 6)
+    >>> at_node(Mul, [y, Mul(two, x), NumberKind(1)]), at_node(Add, [two, two])
+    (Mul(2, x, y), 4)
     >>> at_node(Mul, [sin(x), zero]), at_node(Mul, [log(x), zero])
     (0, Mul(0, log(x)))
     >>> at_node(Add, [zero, x]), at_node(Add, []), at_node(sin, [x])

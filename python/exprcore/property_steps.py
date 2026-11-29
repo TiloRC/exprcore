@@ -33,7 +33,10 @@ def step(name: str, commutative_only: bool = False, per_argument: bool = False) 
     Returns:
         A decorator. Unless per_argument is True, the function it registers is called as
         fn(head, args) and returns the new args. Either way getattr(head.properties, name)
-        is passed as one more argument, unless name starts with is_.
+        is passed as one more argument, unless name starts with is_. The function is
+        called where steps_apply_to(head, args), with a list of its own that
+        flat_and_in_order(head, args) has left, and what it returns is put through
+        flat_and_in_order too.
 
     >>> from exprcore_numbers import Many, NumberKind, declare_function, log
     >>> from exprcore.logic import true
@@ -114,7 +117,7 @@ def after_the_first_step_that_changes_them(head: Expr, args: list[Expr], has_a_v
         changes them or steps_apply_to(head, args) is False.
 
     >>> from exprcore_numbers import BoolKind, Mul, NumberKind, log, sin
-    >>> from exprcore.logic import And
+    >>> from exprcore.logic import And, true
     >>> from exprcore.rewriting import _has_a_value
     >>> x, y, one, zero = NumberKind("x"), NumberKind("y"), NumberKind(1), NumberKind(0)
     >>> def after(head, args):
@@ -123,7 +126,7 @@ def after_the_first_step_that_changes_them(head: Expr, args: list[Expr], has_a_v
     ([x, y], [x, y], [])
     >>> after(Mul, [zero, sin(x)]), after(Mul, [zero, log(x)])
     ([0], [0, log(x)])
-    >>> p, true = BoolKind("p"), And.properties.identity_element
+    >>> p = BoolKind("p")
     >>> after(And, [p, p, true]), after(And, [p, p])
     ([p, p], [p])
     """
