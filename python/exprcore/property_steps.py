@@ -1,14 +1,15 @@
 from __future__ import annotations
 
+from functools import cmp_to_key
 from itertools import groupby
 from typing import Callable, NamedTuple
 
-from ._core import Expr
+from ._core import Expr, compare_expressions
 from .properties import is_property
 
 __all__ = ["apply_property_steps", "step"]
 
-_sort_key = repr
+_sort_key = cmp_to_key(compare_expressions)
 
 
 class _Step(NamedTuple):
@@ -74,7 +75,7 @@ def step(name: str, commutative_only: bool = False, per_argument: bool = False) 
     What a function returns is not used if it leaves out an argument that may have no value.
 
     >>> normalise(Tally(log(x), y, undo(log(x))))
-    Tally(log(x), undo(log(x)), y)
+    Tally(y, log(x), undo(log(x)))
     """
     if not is_property(name):
         raise ValueError(f"{name} is not a property")

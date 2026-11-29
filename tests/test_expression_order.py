@@ -1,0 +1,200 @@
+import subprocess
+import sys
+from functools import cmp_to_key
+from itertools import product
+from typing import NamedTuple
+
+import pytest
+
+from exprcore_numbers import (
+    Add, E, Lt, Many, Mul, NumberKind, Rational, compare_expressions, declare_constant,
+    declare_function, declare_kind, pi, sin,
+)
+from exprcore.logic import true
+from exprcore.normalising import normalise
+from exprcore.properties import declare_properties
+
+x, y = NumberKind("x"), NumberKind("y")
+two, ten = NumberKind(2), NumberKind(10)
+
+
+def in_order(expressions):
+    return sorted(expressions, key=cmp_to_key(compare_expressions))
+
+
+def test_ten_comes_after_two():
+    assert compare_expressions(two, ten) == -1
+
+
+def test_two_comes_before_ten_the_other_way_round():
+    assert compare_expressions(ten, two) == 1
+
+
+def test_an_expression_compares_equal_to_itself_built_again():
+    assert compare_expressions(sin(x + 2), sin(x + 2)) == 0
+
+
+def test_a_rational_literal_is_ordered_by_value_among_integers():
+    assert in_order([two, Rational(5, 2), NumberKind(-3), ten]) == [NumberKind(-3), two, Rational(5, 2), ten]
+
+
+def test_a_literal_comes_before_a_symbol():
+    assert in_order([NumberKind("A"), ten]) == [ten, NumberKind("A")]
+
+
+def test_a_literal_comes_before_a_constant():
+    assert in_order([E, ten]) == [ten, E]
+
+
+def test_a_constant_comes_before_a_symbol():
+    assert in_order([NumberKind("a"), pi]) == [pi, NumberKind("a")]
+
+
+def test_a_symbol_comes_before_an_application():
+    assert in_order([sin(x), y]) == [y, sin(x)]
+
+
+def test_symbols_are_ordered_by_name():
+    assert in_order([y, NumberKind("X"), x]) == [NumberKind("X"), x, y]
+
+
+def test_symbols_with_one_name_are_ordered_by_the_name_of_their_kind():
+    Later, Earlier = declare_kind("SameNameZ"), declare_kind("SameNameA")
+    assert in_order([Later("s"), Earlier("s")]) == [Earlier("s"), Later("s")]
+
+
+def test_constants_with_one_name_are_ordered_by_which_was_declared_first():
+    first, second = declare_constant("twin", NumberKind), declare_constant("twin", NumberKind)
+    assert in_order([second, first]) == [first, second]
+
+
+def test_applications_are_ordered_by_head_first():
+    assert in_order([sin(x), Mul(x, y), Add(y, y)]) == [Add(y, y), Mul(x, y), sin(x)]
+
+
+def test_applications_of_one_head_are_ordered_by_their_first_different_argument():
+    assert in_order([Add(x, y, x), Add(x, x, y)]) == [Add(x, x, y), Add(x, y, x)]
+
+
+def test_an_application_comes_after_one_whose_arguments_it_starts_with():
+    assert in_order([Add(x, y, 2), Add(x, y)]) == [Add(x, y), Add(x, y, 2)]
+
+
+class Card(NamedTuple):
+    rank: int
+    suit: str
+
+
+def test_literals_of_a_kind_are_ordered_by_its_literal_sort_key():
+    CardKind = declare_kind("CardKind", literals=Card, literal_sort_key=lambda card: (card.suit, card.rank))
+    cards = [CardKind(Card(2, "spades")), CardKind(Card(10, "hearts")), CardKind(Card(3, "hearts"))]
+    assert in_order(cards) == [cards[2], cards[1], cards[0]]
+
+
+def test_literals_that_literal_sort_key_does_not_tell_apart_are_ordered_by_repr():
+    CardKind = declare_kind("CardBySuit", literals=Card, literal_sort_key=lambda card: card.suit)
+    cards = [CardKind(Card(2, "spades")), CardKind(Card(3, "hearts")), CardKind(Card(10, "hearts"))]
+    assert in_order(cards) == [cards[2], cards[1], cards[0]]
+
+
+def test_literals_of_a_kind_with_no_literal_sort_key_are_ordered_by_repr():
+    Plain = declare_kind("PlainForOrder", literals=int)
+    assert in_order([Plain(2), Plain(10)]) == [Plain(10), Plain(2)]
+
+
+def test_literals_of_two_kinds_are_ordered_by_the_name_of_the_kind_first():
+    Apples, Pears = declare_kind("Apples", literals=int), declare_kind("Pears", literals=int)
+    assert in_order([Pears(1), two, Apples(7), Pears(0)]) == [Apples(7), two, Pears(0), Pears(1)]
+
+
+def test_values_that_literal_sort_key_cannot_order_raise_the_error_of_the_comparison():
+    Complex = declare_kind("ComplexWithKey", literals=complex, literal_sort_key=lambda value: value)
+    with pytest.raises(TypeError, match="not supported"):
+        compare_expressions(Complex(1j), Complex(2j))
+
+
+class Opaque:
+    def __repr__(self):
+        return "opaque"
+
+
+def test_two_different_literals_with_one_repr_and_no_literal_sort_key_raise():
+    OpaqueKind = declare_kind("OpaqueKind", literals=Opaque)
+    with pytest.raises(ValueError, match="OpaqueKind: two different literals print as opaque"):
+        compare_expressions(OpaqueKind(Opaque()), OpaqueKind(Opaque()))
+
+
+def test_literal_sort_key_has_to_be_a_function():
+    with pytest.raises(TypeError, match="literal_sort_key must be a function"):
+        declare_kind("KeyIsNotAFunction", literals=int, literal_sort_key=3)
+
+
+def test_what_is_not_an_expression_is_refused():
+    with pytest.raises(TypeError):
+        compare_expressions(x, 2)
+
+
+def test_less_than_on_numbers_still_builds_an_expression():
+    assert (x < y) == Lt(x, y)
+
+
+Bag = declare_function("BagForOrder", Many(NumberKind), returns=NumberKind, domain=true)
+declare_properties(Bag, is_associative=True, is_commutative=True)
+twin, other_twin = declare_constant("twin", NumberKind), declare_constant("twin", NumberKind)
+VARIED = [
+    two, ten, NumberKind(2), Rational(1, 2), E, pi, twin, other_twin, x, y, NumberKind("x"),
+    declare_kind("OtherForOrder")("x"), sin, Add, sin(x), sin(y), Add(x, y), Add(y, x),
+    Add(x, y, 2), Mul(x, y), Bag(), Bag(x), sin(sin(x)), Lt(x, y),
+]
+
+
+def test_two_expressions_compare_equal_exactly_when_they_are_equal():
+    assert all((compare_expressions(a, b) == 0) == (a == b) for a, b in product(VARIED, repeat=2))
+
+
+def test_swapping_the_two_expressions_negates_the_result():
+    assert all(compare_expressions(a, b) == -compare_expressions(b, a) for a, b in product(VARIED, repeat=2))
+
+
+def test_the_order_is_transitive():
+    ordered = in_order(VARIED)
+    assert all(compare_expressions(a, b) <= 0 for i, a in enumerate(ordered) for b in ordered[i:])
+
+
+def test_normalise_puts_the_arguments_of_a_commutative_head_in_this_order():
+    assert normalise(Bag(sin(x), y, pi, ten, x, two)) == Bag(two, ten, pi, x, y, sin(x))
+
+
+PRINT_IN_ORDER = """
+from functools import cmp_to_key
+from exprcore_numbers import Add, E, NumberKind, Rational, compare_expressions, declare_kind, pi, sin
+x, y, Other = NumberKind("x"), NumberKind("y"), declare_kind("Other", literals={literals})
+expressions = [
+    sin(x), Add(y, x), y, pi, *map(Other, {values}), NumberKind(10), x, E, Other("x"),
+    Rational(1, 2), sin(y), Add(x, y), NumberKind(2), Other("y"),
+]
+print(sorted(expressions, key=cmp_to_key(compare_expressions)))
+"""
+
+
+def printed_in_a_fresh_process(hash_seed, literals, values):
+    return subprocess.run(
+        [sys.executable, "-c", PRINT_IN_ORDER.format(literals=literals, values=values)],
+        check=True, capture_output=True, text=True, env={"PYTHONHASHSEED": hash_seed},
+    ).stdout
+
+
+def printed_with_two_different_string_hashes(literals, values):
+    return [printed_in_a_fresh_process(hash_seed, literals, values) for hash_seed in "12"]
+
+
+def test_two_fresh_processes_with_different_string_hashes_give_the_same_order():
+    first, second = printed_with_two_different_string_hashes("bytes", [b"b", b"a"])
+    assert first == second and first.startswith("[Rational(1, 2), 2, 10, b'a', b'b', E, pi, x, ")
+
+
+@pytest.mark.xfail(strict=True, reason="with no literal_sort_key the order is by repr, and the repr of a set changes")
+def test_two_fresh_processes_give_the_same_order_of_literals_that_are_sets_of_strings():
+    values = [frozenset("abcdefghij"), frozenset("abcdefghik")]
+    first, second = printed_with_two_different_string_hashes("frozenset", values)
+    assert first == second

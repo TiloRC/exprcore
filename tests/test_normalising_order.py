@@ -368,9 +368,6 @@ def test_a_step_that_keeps_the_number_of_arguments():
     assert normalise(once) == once
 
 
-@pytest.mark.xfail(
-    strict=True, reason="two constants with the same name tie in the order of a commutative head",
-)
 def test_two_constants_with_one_name_in_either_order():
     k1, k2 = declare_constant("order_k", NumberKind), declare_constant("order_k", NumberKind)
     assert normalise(k1 + k2) == normalise(k2 + k1)

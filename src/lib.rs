@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::cmp;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError};
@@ -18,6 +19,7 @@ struct KindData {
     params: Box<[KindRef]>,
     signature: Option<Signature>,
     literals: Box<[Py<PyType>]>,
+    literal_sort_key: PyOnceLock<Py<PyAny>>,
     exprs_for_values: Mutex<Vec<(Py<PyAny>, Py<Expr>)>>,
 }
 
@@ -69,6 +71,7 @@ fn new_kind_data(
         params,
         signature,
         literals,
+        literal_sort_key: PyOnceLock::new(),
         exprs_for_values: Mutex::new(Vec::new()),
     }))
 }
@@ -245,14 +248,26 @@ fn calling_with_returns(kind: &Bound<'_, Kind>, value: Py<PyAny>, expr: &Bound<'
 }
 
 #[pyfunction]
-#[pyo3(signature = (name, literals=None))]
+#[pyo3(signature = (name, literals=None, literal_sort_key=None))]
 fn declare_kind(
     py: Python<'_>,
     name: String,
     literals: Option<&Bound<'_, PyAny>>,
+    literal_sort_key: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<Py<Kind>> {
     let literals = literal_types(&name, literals)?;
-    kind_object(py, new_kind_data(name, None, Box::new([]), None, literals))
+    let data = new_kind_data(name, None, Box::new([]), None, literals);
+    if let Some(key) = literal_sort_key {
+        if !key.is_callable() {
+            return Err(PyTypeError::new_err(format!(
+                "{}: literal_sort_key must be a function of the value of a literal, got {}",
+                data.name,
+                describe(key)
+            )));
+        }
+        data.literal_sort_key.get_or_init(py, || key.clone().unbind());
+    }
+    kind_object(py, data)
 }
 
 static FUNCTION_KINDS: LazyLock<Mutex<HashMap<Box<[usize]>, KindRef>>> =
@@ -482,6 +497,7 @@ enum Form {
     Literal { value: Py<PyAny> },
     Declared {
         name: Py<PyString>,
+        declared_before: usize,
         names: Option<Py<PyTuple>>,
         symbols: Option<Box<[bool]>>,
     },
@@ -530,6 +546,10 @@ impl Expr {
     }
 }
 
+fn is_same_value(x: &Bound<'_, PyAny>, y: &Bound<'_, PyAny>) -> PyResult<bool> {
+    Ok(x.get_type().is(&y.get_type()) && x.eq(y)?)
+}
+
 fn structural_eq<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyResult<bool> {
     let py = a.py();
     let mut pending = vec![(a.clone(), b.clone())];
@@ -546,8 +566,7 @@ fn structural_eq<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyResult<bo
                 x.bind(py).as_any().eq(y.bind(py))?
             }
             (Form::Literal { value: x }, Form::Literal { value: y }) => {
-                let (x, y) = (x.bind(py), y.bind(py));
-                x.get_type().is(&y.get_type()) && x.eq(y)?
+                is_same_value(x.bind(py), y.bind(py))?
             }
             (Form::Apply { head: h1, args: a1 }, Form::Apply { head: h2, args: a2 }) => {
                 let (a1, a2) = (a1.bind(py), a2.bind(py));
@@ -582,6 +601,98 @@ fn compare(slf: &Bound<'_, Expr>, other: &Bound<'_, PyAny>, op: CompareOp) -> Py
     })
 }
 
+fn compare_kinds(a: KindRef, b: KindRef) -> cmp::Ordering {
+    a.name.cmp(&b.name).then(a.id.cmp(&b.id))
+}
+
+fn compare_names(a: &Bound<'_, PyString>, b: &Bound<'_, PyString>) -> PyResult<cmp::Ordering> {
+    Ok(a.to_cow()?.cmp(&b.to_cow()?))
+}
+
+fn compare_literals(
+    kind: KindRef,
+    x: &Bound<'_, PyAny>,
+    y: &Bound<'_, PyAny>,
+) -> PyResult<cmp::Ordering> {
+    if is_same_value(x, y)? {
+        return Ok(cmp::Ordering::Equal);
+    }
+    if let Some(key) = kind.literal_sort_key.get(x.py()) {
+        let key = key.bind(x.py());
+        let by_declared_key = key.call1((x,))?.compare(key.call1((y,))?)?;
+        if by_declared_key.is_ne() {
+            return Ok(by_declared_key);
+        }
+    }
+    let by_repr = compare_names(&x.repr()?, &y.repr()?)?;
+    if by_repr.is_eq() {
+        return Err(PyValueError::new_err(format!(
+            "{}: two different literals print as {} and literal_sort_key does not order them",
+            kind.name,
+            describe(x)
+        )));
+    }
+    Ok(by_repr)
+}
+
+fn form_rank(form: &Form) -> u8 {
+    match form {
+        Form::Literal { .. } => 0,
+        Form::Declared { .. } => 1,
+        Form::Symbol { .. } => 2,
+        Form::Apply { .. } => 3,
+    }
+}
+
+fn compare_without_checking_depth<'py>(
+    a: &Bound<'py, Expr>,
+    b: &Bound<'py, Expr>,
+) -> PyResult<cmp::Ordering> {
+    let py = a.py();
+    if a.is(b) {
+        return Ok(cmp::Ordering::Equal);
+    }
+    let (a, b) = (a.get(), b.get());
+    Ok(match (&a.form, &b.form) {
+        (Form::Literal { value: x }, Form::Literal { value: y }) => match compare_kinds(a.kind, b.kind) {
+            cmp::Ordering::Equal => compare_literals(a.kind, x.bind(py), y.bind(py))?,
+            by_kind => by_kind,
+        },
+        (
+            Form::Declared { name: x, declared_before: m, .. },
+            Form::Declared { name: y, declared_before: n, .. },
+        ) => compare_names(x.bind(py), y.bind(py))?.then(m.cmp(n)),
+        (Form::Symbol { name: x }, Form::Symbol { name: y }) => {
+            compare_names(x.bind(py), y.bind(py))?.then(compare_kinds(a.kind, b.kind))
+        }
+        (Form::Apply { head: h1, args: a1 }, Form::Apply { head: h2, args: a2 }) => {
+            let (a1, a2) = (a1.bind(py), a2.bind(py));
+            let mut ordering = compare_expressions(h1.bind(py), h2.bind(py))?;
+            for (x, y) in a1.iter().zip(a2.iter()) {
+                if ordering.is_eq() {
+                    ordering = compare_expressions(&x.cast_into()?, &y.cast_into()?)?;
+                }
+            }
+            ordering.then(a1.len().cmp(&a2.len()))
+        }
+        _ => form_rank(&a.form).cmp(&form_rank(&b.form)),
+    })
+}
+
+fn compare_expressions<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyResult<cmp::Ordering> {
+    if unsafe { pyo3::ffi::Py_EnterRecursiveCall(c" while comparing expressions".as_ptr()) } != 0 {
+        return Err(PyErr::fetch(a.py()));
+    }
+    let ordering = compare_without_checking_depth(a, b);
+    unsafe { pyo3::ffi::Py_LeaveRecursiveCall() };
+    ordering
+}
+
+#[pyfunction(name = "compare_expressions")]
+fn compare_expressions_py(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> PyResult<i8> {
+    Ok(compare_expressions(a, b)? as i8)
+}
+
 fn mix(hash: u64, part: usize) -> u64 {
     const MULTIPLIER: u64 = 0x9E37_79B9_7F4A_7C15;
     let hash = (hash ^ part as u64).wrapping_mul(MULTIPLIER);
@@ -593,7 +704,7 @@ static DECLARED_COUNT: AtomicUsize = AtomicUsize::new(0);
 fn form_hash(py: Python<'_>, kind: KindRef, form: &Form) -> Option<isize> {
     let parts = match form {
         Form::Symbol { name } => [0, kind.id, name.bind(py).hash().ok()? as usize],
-        Form::Declared { .. } => [1, kind.id, DECLARED_COUNT.fetch_add(1, Ordering::Relaxed)],
+        Form::Declared { declared_before, .. } => [1, kind.id, *declared_before],
         Form::Literal { value } => [3, kind.id, value.bind(py).hash().ok()? as usize],
         Form::Apply { .. } => unreachable!("apply computes the hash of an application"),
     };
@@ -1142,7 +1253,8 @@ fn declare_function<'py>(
         other => other,
     };
     let kind = function_kind(py, &kinds, returns)?;
-    new_expr(py, kind, Form::Declared { name, names, symbols })
+    let declared_before = DECLARED_COUNT.fetch_add(1, Ordering::Relaxed);
+    new_expr(py, kind, Form::Declared { name, declared_before, names, symbols })
 }
 
 #[pyfunction]
@@ -1152,7 +1264,8 @@ fn declare_constant<'py>(
     kind: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, Expr>> {
     let kind = expect_kind(kind)?;
-    new_expr(py, kind, Form::Declared { name, names: None, symbols: None })
+    let declared_before = DECLARED_COUNT.fetch_add(1, Ordering::Relaxed);
+    new_expr(py, kind, Form::Declared { name, declared_before, names: None, symbols: None })
 }
 
 #[pyfunction]
@@ -1206,6 +1319,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
         )
     })?;
     m.add("Many", many.clone_ref(m.py()))?;
+    m.add_function(wrap_pyfunction!(compare_expressions_py, m)?)?;
     m.add_function(wrap_pyfunction!(declare_kind, m)?)?;
     m.add_function(wrap_pyfunction!(declare_kind_family, m)?)?;
     m.add_function(wrap_pyfunction!(function_kind_py, m)?)?;

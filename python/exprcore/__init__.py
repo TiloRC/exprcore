@@ -5,6 +5,7 @@ from ._core import (
     Kind,
     KindFamily,
     Symbol,
+    compare_expressions,
     declare_constant,
     declare_kind,
     declare_kind_family,
@@ -16,7 +17,7 @@ from .kinds import *  # noqa: F403
 
 __all__ = [
     "Expr", "FunctionKind", "Kind", "KindFamily", "Symbol",
-    "declare_constant", "declare_function", "declare_kind", "declare_kind_family",
+    "compare_expressions", "declare_constant", "declare_function", "declare_kind", "declare_kind_family",
     "set_operator",
     *kinds.__all__,
     *functions.__all__,
