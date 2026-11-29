@@ -6,7 +6,7 @@ from typing import Callable, NamedTuple
 from ._core import Expr
 from .properties import is_property
 
-__all__ = ["apply_each_step_once", "step"]
+__all__ = ["apply_each_step_once", "step", "steps_apply_to"]
 
 
 class _Step(NamedTuple):
@@ -86,6 +86,19 @@ def step(name: str, commutative_only: bool = False, per_argument: bool = False) 
     return register
 
 
+def steps_apply_to(head: Expr, args: list[Expr]) -> bool:
+    """Whether args are two arguments, or any number of arguments of a head that is associative.
+
+    >>> from exprcore_numbers import Add, NumberKind, Pow, sin
+    >>> x, y = NumberKind("x"), NumberKind("y")
+    >>> Add.properties.is_associative, steps_apply_to(Add, [x, y, x]), steps_apply_to(Add, [x])
+    (True, True, True)
+    >>> Pow.properties.is_associative, steps_apply_to(Pow, [x, y]), steps_apply_to(sin, [x])
+    (False, True, False)
+    """
+    return head.properties.is_associative or len(args) == 2
+
+
 def apply_each_step_once(head: Expr, args: list[Expr], has_a_value: Callable) -> list[Expr]:
     """Call each function that step registered for a property of head, on what the one before it returned.
 
@@ -96,9 +109,12 @@ def apply_each_step_once(head: Expr, args: list[Expr], has_a_value: Callable) ->
             returns True.
 
     Returns:
-        The arguments that are left.
+        The arguments that are left. No function is called once steps_apply_to(head, the
+        arguments that are left) is False.
 
-    >>> from exprcore_numbers import Mul, NumberKind, log, sin
+    >>> from exprcore_numbers import Many, Mul, NumberKind, declare_function, log, sin
+    >>> from exprcore.logic import true
+    >>> from exprcore.properties import declare_properties
     >>> from exprcore.rewriting import _has_a_value
     >>> x, y, one, zero = NumberKind("x"), NumberKind("y"), NumberKind(1), NumberKind(0)
     >>> has_a_value = lambda e: _has_a_value(e, lambda condition: False)
@@ -106,9 +122,15 @@ def apply_each_step_once(head: Expr, args: list[Expr], has_a_value: Callable) ->
     ([x, y], [])
     >>> apply_each_step_once(Mul, [zero, sin(x)], has_a_value), apply_each_step_once(Mul, [zero, log(x)], has_a_value)
     ([0], [0, log(x)])
+    >>> Either = declare_function("Either", Many(NumberKind), returns=NumberKind, domain=true)
+    >>> declare_properties(Either, identity_element=0, is_idempotent=True)
+    >>> apply_each_step_once(Either, [x, zero], has_a_value), apply_each_step_once(Either, [x, zero, x], has_a_value)
+    ([x], [x, 0, x])
     """
     properties = head.properties
     for name, value in properties:
+        if not steps_apply_to(head, args):
+            break
         registered = _step_of_property.get(name)
         if registered is None or (registered.commutative_only and not properties.is_commutative):
             continue

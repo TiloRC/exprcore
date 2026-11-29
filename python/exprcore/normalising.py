@@ -23,7 +23,7 @@ from exprcore_numbers._numbers import evaluate
 from . import logic_rules  # noqa: F401
 from ._core import Expr
 from .arranging import flat_and_in_order
-from .property_steps import apply_each_step_once
+from .property_steps import apply_each_step_once, steps_apply_to
 from .logic import true
 from .rewriting import _has_a_value
 from .traversal import bottom_up
@@ -107,19 +107,17 @@ def normalised_application(head: Expr, args: list[Expr], has_a_value: Callable) 
     >>> at_node(Add, [zero, x]), at_node(Add, []), at_node(sin, [x])
     (x, 0, sin(x))
     """
-    properties = head.properties
     args = flat_and_in_order(head, args)
-    steps_apply = properties.is_associative or len(args) == 2
     seen_before = []
     while args not in seen_before:
         literal = evaluate(head, args)
         if literal is not None:
             return literal
-        if not steps_apply:
+        if not steps_apply_to(head, args):
             return head(*args)
         seen_before.append(args)
         args = flat_and_in_order(head, apply_each_step_once(head, args, has_a_value))
-        if args == seen_before[-1]:
+        if args == seen_before[-1] or not steps_apply_to(head, args):
             return _the_one_left_or_the_identity_element_or_the_application(head, args)
     raise RuntimeError(f"the steps for {head!r} never stop changing {args!r}")
 

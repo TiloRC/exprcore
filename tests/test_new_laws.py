@@ -403,6 +403,44 @@ def test_a_step_may_return_its_arguments_in_a_tuple():
     assert normalise(Rest(x, y)) == Rest(x, y)
 
 
+def test_a_step_for_two_arguments_is_not_given_the_one_argument_that_another_step_left():
+    neg = declare_function("neg", NumberKind, returns=NumberKind, domain=true)
+    declare_property("is_unchanged_by_negating_both")
+
+    @step("is_unchanged_by_negating_both")
+    def without_both_negations(head, args):
+        first, second = args
+        if all(not e.is_atom and e.head == neg for e in args):
+            return [first.args[0], second.args[0]]
+        return args
+
+    Product = declare_function("ProductOfTwo", NumberKind, NumberKind, returns=NumberKind, domain=true)
+    declare_properties(Product, identity_element=1, is_unchanged_by_negating_both=True)
+
+    assert normalise(Product(neg(x), neg(y))) == Product(x, y)
+    assert normalise(Product(neg(x), 1)) == neg(x)
+
+
+def test_steps_stop_once_a_head_that_is_not_associative_has_other_than_two_arguments():
+    wrap = declare_function("wrap", NumberKind, returns=NumberKind, domain=true)
+    declare_property("default_argument")
+    declare_property("is_unwrapping")
+
+    @step("default_argument")
+    def with_the_default(head, args, default):
+        return args if default in args else args + [default]
+
+    @step("is_unwrapping")
+    def unwrap(head, args):
+        return [e.args[0] if not e.is_atom and e.head == wrap else e for e in args]
+
+    Options = declare_function("Options", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(Options, default_argument=z, is_unwrapping=True)
+
+    assert normalise(Options(wrap(x), y, z)) == Options(wrap(x), y, z)
+    assert normalise(Options(wrap(x), y)) == Options(wrap(x), y, z)
+
+
 def test_a_per_argument_step_is_held_back_only_for_arguments_that_may_have_no_value():
     declare_property("is_thinned_in_pairs")
 
