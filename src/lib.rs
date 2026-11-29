@@ -473,6 +473,7 @@ impl SymbolMarker {
 struct Expr {
     kind: KindRef,
     hash: Option<isize>,
+    is_ground: bool,
     form: Form,
 }
 
@@ -602,7 +603,8 @@ fn form_hash(py: Python<'_>, kind: KindRef, form: &Form) -> Option<isize> {
 
 fn new_expr(py: Python<'_>, kind: KindRef, form: Form) -> PyResult<Bound<'_, Expr>> {
     let hash = form_hash(py, kind, &form);
-    Bound::new(py, Expr { kind, hash, form })
+    let is_ground = !matches!(form, Form::Symbol { .. });
+    Bound::new(py, Expr { kind, hash, is_ground, form })
 }
 
 enum Piece<'py> {
@@ -740,6 +742,7 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
     }
     let mut converted: Option<Vec<Bound<'py, PyAny>>> = None;
     let mut hash = expr.hash.map(|head_hash| mix(mix(0, 2), head_hash as usize));
+    let mut is_ground = expr.is_ground;
     for (position, arg) in args.iter_borrowed().enumerate() {
         let expected = match sig.run_element {
             Some(element) if position >= fixed => element,
@@ -748,6 +751,7 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
         match arg.cast_exact::<Expr>() {
             Ok(expr_arg) if same_kind(expr_arg.get().kind, expected) => {
                 hash = hash.zip(expr_arg.get().hash).map(|(h, a)| mix(h, a as usize));
+                is_ground &= expr_arg.get().is_ground;
                 if let Some(converted) = converted.as_mut() {
                     converted.push(arg.to_owned());
                 }
@@ -774,6 +778,7 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
         Expr {
             kind: sig.output,
             hash: hash.map(|h| h as isize),
+            is_ground,
             form: Form::Apply { head: head.clone().unbind(), args: args.unbind() },
         },
     )
@@ -962,6 +967,12 @@ impl Expr {
     #[getter]
     fn is_atom(&self) -> bool {
         !matches!(self.form, Form::Apply { .. })
+    }
+
+    /// Whether the expression is ground: it contains no symbols, not even ones bound by a Lambda.
+    #[getter]
+    fn is_ground(&self) -> bool {
+        self.is_ground
     }
 
     #[getter]
