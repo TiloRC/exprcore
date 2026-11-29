@@ -98,7 +98,7 @@ def shuffled(e, rng):
     if e.is_atom:
         return e
     args = [shuffled(arg, rng) for arg in e.args]
-    if e.head.is_commutative:
+    if e.head.properties.is_commutative:
         rng.shuffle(args)
     return e.head(*args)
 
@@ -116,7 +116,7 @@ def bracketed(f, args, rng):
 def rebracketed(e, rng):
     if e.is_atom:
         return e
-    if e.head.is_associative:
+    if e.head.properties.is_associative:
         args = [rebracketed(arg, rng) for arg in flat_args(e.head, e)]
         if rng.random() < 0.2:
             args.insert(rng.randrange(len(args) + 1), e.head())

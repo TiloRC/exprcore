@@ -29,7 +29,7 @@ __all__ = ["normalise"]
 
 
 def normalise(e: Expr, known: Callable[[Expr], object] | None = None) -> Expr:
-    """Rewrite e using the properties of the functions in it, such as Add.identity_element.
+    """Rewrite e using the properties of the functions in it, such as Add.properties.
 
     Args:
         e: The expression to rewrite.
@@ -56,7 +56,8 @@ def _normalise_with(
     >>> from nary import NumberKind
     >>> from nary.traversal import bottom_up
     >>> x, y = NumberKind("x"), NumberKind("y")
-    >>> flattening_first = lambda at_node: bottom_up(at_node, flat=lambda head: head.is_associative)
+    >>> is_associative = lambda head: head.properties.is_associative
+    >>> flattening_first = lambda at_node: bottom_up(at_node, flat=is_associative)
     >>> _normalise_with(flattening_first, (y + 0) + x)
     Add(x, y)
     """
@@ -65,7 +66,7 @@ def _normalise_with(
     known = known or (lambda condition: False)
 
     def literal_or_property_steps(head: Expr, args: list[Expr]) -> Expr:
-        if head.evaluate_literals and not head.is_associative:
+        if head.evaluate_literals and not head.properties.is_associative:
             literal = head.evaluate_literals(*args)
             if literal is not None:
                 return literal
