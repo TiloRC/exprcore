@@ -16,48 +16,30 @@
 
 from __future__ import annotations
 
-from itertools import groupby
-
 from ._core import Expr
-from .traversal import _args_if_headed_by
+from .grouping import with_groups_replaced
 
 __all__ = ["with_ground_arguments_evaluated"]
 
 
 def with_ground_arguments_evaluated(head: Expr, args: list[Expr]) -> list[Expr]:
-    """Replace ground arguments next to each other, or anywhere where head.is_commutative.
+    """Replace each group of ground arguments by what head.evaluate_ground gives for it.
 
     Args:
         head: A function with head.is_associative.
         args: Its arguments, each already normalised.
 
     Returns:
-        The arguments, with each group of ground ones replaced by what head.evaluate_ground
-        gives for it, or args itself if that changed nothing.
+        The arguments, or args itself if nothing was evaluated. Ground arguments form
+        groups as in with_groups_replaced.
 
-    >>> from nary import Add, Many, NumberKind, declare_function, on_literals, pi
-    >>> from nary.logic import true
-    >>> from nary.properties import declare_properties
+    >>> from nary import Add, NumberKind, pi
     >>> one, two, four, x = NumberKind(1), NumberKind(2), NumberKind(4), NumberKind("x")
     >>> with_ground_arguments_evaluated(Add, [one, two, x, pi, four])
     [7, pi, x]
-    >>> Last = declare_function(
-    ...     "Last", Many(NumberKind), returns=NumberKind, domain=true,
-    ...     evaluate_ground=on_literals(lambda *values: values[-1], returns=NumberKind),
-    ... )
-    >>> declare_properties(Last, is_associative=True)
-    >>> with_ground_arguments_evaluated(Last, [one, two, x, four])
-    [2, x, 4]
     """
-    evaluate_ground = head.evaluate_ground
-    if evaluate_ground is None:
+    if head.evaluate_ground is None:
         return args
-    ground_together = (
-        sorted(args, key=lambda arg: not arg.is_ground) if head.is_commutative else args
+    return with_groups_replaced(
+        head, args, lambda arg: arg.is_ground, lambda group: head.evaluate_ground(*group),
     )
-    new_args = []
-    for is_ground, neighbours in groupby(ground_together, key=lambda arg: arg.is_ground):
-        neighbours = list(neighbours)
-        evaluated = evaluate_ground(*neighbours) if is_ground and len(neighbours) > 1 else None
-        new_args += neighbours if evaluated is None else _args_if_headed_by(head, evaluated)
-    return args if new_args == ground_together else new_args

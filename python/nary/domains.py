@@ -28,6 +28,7 @@ A domain must be a BoolKind expression whose symbols are all parameters.
 
 from . import _core
 from ._core import Expr
+from .grouping import with_groups_replaced
 from .kinds import BoolKind
 
 __all__ = ["declare_function", "domain", "domain_of", "on_literals"]
@@ -62,6 +63,12 @@ def declare_function(name, *parameters, returns, domain, evaluate_ground=None):
                     f"the domain of {name} mentions {e!r}, which is not one of its parameters"
                 )
 
+    if isinstance(evaluate_ground, on_literals):
+        function_of_values = evaluate_ground.function_of_values
+
+        def evaluate_ground(*args):
+            return _evaluated_on_literals(function, function_of_values, list(args))
+
     if evaluate_ground is not None and not callable(evaluate_ground):
         raise TypeError(
             f"evaluate_ground of {name} must be a function, got {evaluate_ground!r}"
@@ -77,29 +84,46 @@ def declare_function(name, *parameters, returns, domain, evaluate_ground=None):
     return function
 
 
-def on_literals(function_of_values, returns):
-    """Make an evaluate_ground for declare_function from a function of Python values.
+class on_literals:
+    """Given to declare_function as evaluate_ground: compute on the values of literals.
 
-    Args:
-        function_of_values: Called with arg.value for each argument.
-        returns: The kind of the literal made from what function_of_values returns.
-
-    Returns:
-        A function of expressions. It returns None unless every argument is a literal,
-        and where function_of_values returns None.
-
-    >>> from nary import NumberKind, pi
-    >>> larger = on_literals(max, returns=NumberKind)
-    >>> larger(NumberKind(2), NumberKind(3)), larger(NumberKind(2), pi)
+    >>> from nary import Many, NumberKind, declare_function, pi
+    >>> from nary.logic import true
+    >>> from nary.properties import declare_properties
+    >>> two, three = NumberKind(2), NumberKind(3)
+    >>> larger = declare_function(
+    ...     "larger", NumberKind, NumberKind, returns=NumberKind, domain=true,
+    ...     evaluate_ground=on_literals(max),
+    ... )
+    >>> larger.evaluate_ground(two, three), larger.evaluate_ground(two, pi)
     (3, None)
-    """
-    def evaluate_ground(*args):
-        if not all(arg.is_literal for arg in args):
-            return None
-        value = function_of_values(*(arg.value for arg in args))
-        return None if value is None else returns(value)
 
-    return evaluate_ground
+    Where the function is associative, its literals are combined beside other arguments.
+
+    >>> largest = declare_function(
+    ...     "largest", Many(NumberKind), returns=NumberKind, domain=true,
+    ...     evaluate_ground=on_literals(max),
+    ... )
+    >>> declare_properties(largest, is_associative=True, is_commutative=True)
+    >>> largest.evaluate_ground(two, pi, three), largest.evaluate_ground(three, pi)
+    (largest(3, pi), None)
+    """
+
+    def __init__(self, function_of_values):
+        self.function_of_values = function_of_values
+
+
+def _evaluated_on_literals(head, function_of_values, args):
+    def literal_of(literals):
+        value = function_of_values(*(literal.value for literal in literals))
+        return None if value is None else head.kind.output(value)
+
+    if all(arg.is_literal for arg in args):
+        return literal_of(args)
+    if not head.is_associative:
+        return None
+    new_args = with_groups_replaced(head, args, lambda arg: arg.is_literal, literal_of)
+    return None if new_args is args else head(*new_args)
 
 
 def _subexpressions(e):

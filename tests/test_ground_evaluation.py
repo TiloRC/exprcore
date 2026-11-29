@@ -77,17 +77,48 @@ def test_neighbouring_ground_arguments_of_a_head_that_is_not_commutative_are_eva
     assert normalise(Last(2, pi, x, 3, 4)) == Last(pi, x, 4)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "on_literals gives None unless every ground argument is a literal, "
-    "so 2 and 3 are not combined beside pi"
-))
 def test_a_function_made_by_on_literals_combines_literals_beside_a_constant():
     Largest = declare_function(
         "GroundLargest", Many(NumberKind), returns=NumberKind, domain=true,
-        evaluate_ground=on_literals(max, returns=NumberKind),
+        evaluate_ground=on_literals(max),
     )
     declare_properties(Largest, is_associative=True, is_commutative=True)
     assert normalise(Largest(2, pi, 3)) == Largest(3, pi)
+
+
+def test_a_function_made_by_on_literals_keeps_an_argument_that_may_have_no_value():
+    Largest = declare_function(
+        "GroundLargestBesideLog", Many(NumberKind), returns=NumberKind, domain=true,
+        evaluate_ground=on_literals(max),
+    )
+    declare_properties(Largest, is_associative=True, is_commutative=True)
+    assert normalise(Largest(2, log(0), 3)) == Largest(3, log(0))
+
+
+def test_literals_of_a_head_that_is_not_commutative_are_not_combined_across_a_constant():
+    Latest = declare_function(
+        "GroundLatest", Many(NumberKind), returns=NumberKind, domain=true,
+        evaluate_ground=on_literals(lambda *values: values[-1]),
+    )
+    declare_properties(Latest, is_associative=True)
+    assert normalise(Latest(2, pi, 3)) == Latest(2, pi, 3)
+
+
+def test_neighbouring_literals_of_a_head_that_is_not_commutative_are_combined_beside_a_constant():
+    Latest = declare_function(
+        "GroundLatestOfNeighbours", Many(NumberKind), returns=NumberKind, domain=true,
+        evaluate_ground=on_literals(lambda *values: values[-1]),
+    )
+    declare_properties(Latest, is_associative=True)
+    assert normalise(Latest(1, 2, pi, 3)) == Latest(2, pi, 3)
+
+
+def test_a_function_made_by_on_literals_that_is_not_associative_needs_every_argument_a_literal():
+    Larger = declare_function(
+        "GroundLarger", NumberKind, NumberKind, returns=NumberKind, domain=true,
+        evaluate_ground=on_literals(max),
+    )
+    assert Larger.evaluate_ground(NumberKind(2), pi) is None
 
 
 def test_not_true_is_false():
