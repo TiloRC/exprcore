@@ -32,4 +32,6 @@ _calling_with_returns(BoolKind, False, false)
 
 And = declare_function("And", Many(BoolKind), returns=BoolKind, domain=true)
 Or = declare_function("Or", Many(BoolKind), returns=BoolKind, domain=true)
-Not = declare_function("Not", BoolKind, returns=BoolKind, domain=true)
+Not = declare_function(
+    "Not", BoolKind, returns=BoolKind, domain=true, evaluate_ground={true: false, false: true}.get,
+)

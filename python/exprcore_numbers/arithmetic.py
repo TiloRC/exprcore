@@ -14,6 +14,7 @@ from exprcore.kinds import Many
 from exprcore.logic import Or, true
 from exprcore.properties import declare_properties
 
+from ._numbers import power_of_two_numbers, product_of_two_numbers, sum_of_two_numbers
 from .kinds import NumberKind
 from .relational import Gt, Ne, re
 
@@ -22,15 +23,21 @@ __all__ = ["Add", "Mul", "Pow", "NegativeOne"]
 base, exponent = NumberKind("base"), NumberKind("exp")
 terms, factors = Many(NumberKind)("terms"), Many(NumberKind)("factors")
 
-Add = declare_function("Add", terms, returns=NumberKind, domain=true)
+
+Add = declare_function(
+    "Add", terms, returns=NumberKind, domain=true, evaluate_ground=sum_of_two_numbers,
+)
 declare_properties(Add, is_associative=True, is_commutative=True, identity_element=0)
-Mul = declare_function("Mul", factors, returns=NumberKind, domain=true)
+Mul = declare_function(
+    "Mul", factors, returns=NumberKind, domain=true, evaluate_ground=product_of_two_numbers,
+)
 declare_properties(
     Mul, is_associative=True, is_commutative=True, identity_element=1, absorbing_element=0
 )
 Pow = declare_function(
     "Pow", base, exponent, returns=NumberKind,
     domain=Or(Ne(base, 0), Gt(re(exponent), 0)),
+    evaluate_ground=power_of_two_numbers,
 )
 
 NegativeOne = NumberKind(-1)
