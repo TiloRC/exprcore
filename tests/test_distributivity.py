@@ -8,11 +8,11 @@ from distributivity_support import (
     cases, check_different_normal_form, check_same_normal_form, check_shape_kept, every_writing,
     knowing, pairs, shape, unequal_pairs,
 )
-from exprpy import BoolKind, Many, declare_constant, declare_function, declare_kind
-from exprpy_numbers import Add, Lt, Mul, Ne, NumberKind, Pow, cos, log, sin
-from exprpy.logic import And, Not, Or, false, true
-from exprpy.normalising import normalise
-from exprpy.properties import declare_properties, declare_property, is_property
+from exprcore import BoolKind, Many, declare_constant, declare_function, declare_kind
+from exprcore_numbers import Add, Lt, Mul, Ne, NumberKind, Pow, cos, log, sin
+from exprcore.logic import And, Not, Or, false, true
+from exprcore.normalising import normalise
+from exprcore.properties import declare_properties, declare_property, is_property
 
 if not is_property("distributes_over"):
     declare_property("distributes_over")

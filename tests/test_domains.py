@@ -1,8 +1,8 @@
 import pytest
-from exprpy_numbers import BoolKind, Eq, Lambda, Lt, Ne, NumberKind, Pow, Symbol, declare_function, log, sin, tan
-from exprpy_numbers.calculus import Derivative, Integral
-from exprpy.domains import domain, domain_of
-from exprpy.logic import true
+from exprcore_numbers import BoolKind, Eq, Lambda, Lt, Ne, NumberKind, Pow, Symbol, declare_function, log, sin, tan
+from exprcore_numbers.calculus import Derivative, Integral
+from exprcore.domains import domain, domain_of
+from exprcore.logic import true
 
 x, y = NumberKind("x"), NumberKind("y")
 

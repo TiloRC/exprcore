@@ -3,11 +3,11 @@ from itertools import groupby, product
 
 import pytest
 
-from exprpy_numbers import Add, BoolKind, Lt, Many, Mul, NumberKind, Pow, declare_function, log, sin
-from exprpy.property_steps import step
-from exprpy.logic import And, Not, Or, false, true
-from exprpy.normalising import normalise
-from exprpy.properties import declare_properties, declare_property
+from exprcore_numbers import Add, BoolKind, Lt, Many, Mul, NumberKind, Pow, declare_function, log, sin
+from exprcore.property_steps import step
+from exprcore.logic import And, Not, Or, false, true
+from exprcore.normalising import normalise
+from exprcore.properties import declare_properties, declare_property
 
 pytestmark = pytest.mark.fuzz
 

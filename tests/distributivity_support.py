@@ -5,8 +5,8 @@ from itertools import permutations, product
 
 import pytest
 
-from exprpy import BoolKind
-from exprpy.normalising import normalise
+from exprcore import BoolKind
+from exprcore.normalising import normalise
 
 
 def value(e, at, model):

@@ -6,14 +6,14 @@ from operator import or_
 
 import pytest
 
-from exprpy_numbers import (
+from exprcore_numbers import (
     BoolKind, Many, Ne, NumberKind, declare_constant, declare_function, declare_kind, log,
 )
-from exprpy_numbers.arithmetic import Add
-from exprpy.property_steps import step
-from exprpy.logic import false, true
-from exprpy.normalising import normalise
-from exprpy.properties import declare_properties, declare_property
+from exprcore_numbers.arithmetic import Add
+from exprcore.property_steps import step
+from exprcore.logic import false, true
+from exprcore.normalising import normalise
+from exprcore.properties import declare_properties, declare_property
 
 x, y, z = (NumberKind(name) for name in "xyz")
 p, q = BoolKind("p"), BoolKind("q")
