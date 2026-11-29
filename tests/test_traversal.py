@@ -5,11 +5,11 @@ import sys
 from pathlib import Path
 
 import pytest
-from exprpy import traversal
-from exprpy_numbers import Add, FunctionKind, Lambda, Mul, NumberKind, sin
-from exprpy._core import Many
-from exprpy.functions import is_lambda
-from exprpy.traversal import bottom_up, bottom_up_every_node
+from exprcore import traversal
+from exprcore_numbers import Add, FunctionKind, Lambda, Mul, NumberKind, sin
+from exprcore._core import Many
+from exprcore.functions import is_lambda
+from exprcore.traversal import bottom_up, bottom_up_every_node
 
 x, y, z, u, v = (NumberKind(name) for name in "xyzuv")
 a = NumberKind("a")
@@ -356,8 +356,8 @@ def test_every_node_walk_deeper_than_the_recursion_limit():
 
 
 DEEP = (
-    "from exprpy_numbers import Add, NumberKind\n"
-    "from exprpy.traversal import bottom_up\n"
+    "from exprcore_numbers import Add, NumberKind\n"
+    "from exprcore.traversal import bottom_up\n"
     "def chain():\n"
     "    e = NumberKind('x')\n"
     "    for i in range(100000):\n"

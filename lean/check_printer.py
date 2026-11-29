@@ -5,10 +5,10 @@ import tempfile
 from fractions import Fraction
 from pathlib import Path
 
-import exprpy_numbers as nr
-from exprpy_numbers.calculus import Derivative, NumberFunction
-from exprpy_numbers.lean import to_lean_example
-from exprpy.logic import And, Not, Or, false, true
+import exprcore_numbers as nr
+from exprcore_numbers.calculus import Derivative, NumberFunction
+from exprcore_numbers.lean import to_lean_example
+from exprcore.logic import And, Not, Or, false, true
 
 LEAN_DIR = Path(__file__).resolve().parent
 
@@ -53,14 +53,14 @@ def main():
         print(f"{e!r}\n    {line}")
     body = "\n".join(lines)
     source = (
-        "import Nary\n\n"
+        "import Exprcore\n\n"
         f"{body}\n\n"
-        "section\nopen Nary\n\n"
+        "section\nopen Exprcore\n\n"
         f"{body}\n\n"
         "end\n\n"
-        "namespace Nary\n\n"
+        "namespace Exprcore\n\n"
         f"{body}\n\n"
-        "end Nary\n"
+        "end Exprcore\n"
     )
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "CheckPrinter.lean"

@@ -52,7 +52,7 @@ def measure(nr, repeats, target, only=None):
 
 def main():
     parser = argparse.ArgumentParser(description="Time building, comparing and hashing expressions.")
-    parser.add_argument("--module", default="exprpy_numbers")
+    parser.add_argument("--module", default="exprcore_numbers")
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--target", type=float, default=0.1, help="seconds per repeat")
     parser.add_argument(

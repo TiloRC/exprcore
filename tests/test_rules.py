@@ -1,8 +1,8 @@
-import exprpy_numbers.arithmetic_rules
+import exprcore_numbers.arithmetic_rules
 import pytest
-from exprpy_numbers import Add, BoolKind, Lambda, Mul, Ne, NumberKind, Pow, declare_function
-from exprpy.logic import And, true
-from exprpy.rules import flat, is_flat, is_unordered, rule, unordered
+from exprcore_numbers import Add, BoolKind, Lambda, Mul, Ne, NumberKind, Pow, declare_function
+from exprcore.logic import And, true
+from exprcore.rules import flat, is_flat, is_unordered, rule, unordered
 
 a, b = NumberKind("a"), NumberKind("b")
 
@@ -17,7 +17,7 @@ def test_stored_fields():
 
 
 def test_arithmetic_rules():
-    [mul_zero] = [r for r in exprpy_numbers.arithmetic_rules.rules if r.pattern == a * 0]
+    [mul_zero] = [r for r in exprcore_numbers.arithmetic_rules.rules if r.pattern == a * 0]
     assert mul_zero.replacement == NumberKind(0)
     assert mul_zero.condition is None
     assert mul_zero.erased == (a,)

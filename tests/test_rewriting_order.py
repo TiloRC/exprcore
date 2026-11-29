@@ -1,8 +1,8 @@
 import pytest
 
-from exprpy_numbers import Add, Mul, NumberKind
-from exprpy_numbers.arithmetic_rules import rules
-from exprpy.rewriting import rewrite
+from exprcore_numbers import Add, Mul, NumberKind
+from exprcore_numbers.arithmetic_rules import rules
+from exprcore.rewriting import rewrite
 
 x, y, z = (NumberKind(name) for name in "xyz")
 

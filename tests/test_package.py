@@ -1,9 +1,9 @@
 import importlib
 
-import exprpy
-import exprpy_numbers
-from exprpy import functions
-from exprpy_numbers import relational
+import exprcore
+import exprcore_numbers
+from exprcore import functions
+from exprcore_numbers import relational
 
 MACHINERY_NAMES = {
     "Expr", "FunctionKind", "Kind", "KindFamily", "Symbol",
@@ -13,35 +13,35 @@ MACHINERY_NAMES = {
 NUMBER_NAMES = {"NumberKind", "Rational", "Add", "Mul", "Pow", "sin", "Lt", "Eq", "pi", "E", "I"}
 
 
-def test_import_exprpy_exposes_the_core_and_the_machinery():
-    assert set(exprpy.__all__) == MACHINERY_NAMES
-    for name in exprpy.__all__:
-        assert hasattr(exprpy, name), name
-    assert not any(hasattr(exprpy, name) for name in ("function", "kind", "kind_family"))
-    assert exprpy.Expr is exprpy._core.Expr
-    assert exprpy.Lambda is functions.Lambda and not hasattr(exprpy._core, "Lambda")
-    assert not hasattr(exprpy, "Bool")
-    assert not any(hasattr(exprpy, name) for name in NUMBER_NAMES)
+def test_import_exprcore_exposes_the_core_and_the_machinery():
+    assert set(exprcore.__all__) == MACHINERY_NAMES
+    for name in exprcore.__all__:
+        assert hasattr(exprcore, name), name
+    assert not any(hasattr(exprcore, name) for name in ("function", "kind", "kind_family"))
+    assert exprcore.Expr is exprcore._core.Expr
+    assert exprcore.Lambda is functions.Lambda and not hasattr(exprcore._core, "Lambda")
+    assert not hasattr(exprcore, "Bool")
+    assert not any(hasattr(exprcore, name) for name in NUMBER_NAMES)
 
 
-def test_import_exprpy_numbers_exposes_the_machinery_and_the_numbers():
-    assert set(exprpy_numbers.__all__) >= MACHINERY_NAMES | NUMBER_NAMES
-    for name in exprpy_numbers.__all__:
-        assert hasattr(exprpy_numbers, name), name
-    assert all(getattr(exprpy_numbers, name) is getattr(exprpy, name) for name in exprpy.__all__)
-    assert exprpy_numbers.Lt is relational.Lt
+def test_import_exprcore_numbers_exposes_the_machinery_and_the_numbers():
+    assert set(exprcore_numbers.__all__) >= MACHINERY_NAMES | NUMBER_NAMES
+    for name in exprcore_numbers.__all__:
+        assert hasattr(exprcore_numbers, name), name
+    assert all(getattr(exprcore_numbers, name) is getattr(exprcore, name) for name in exprcore.__all__)
+    assert exprcore_numbers.Lt is relational.Lt
 
 
 def test_a_name_in_a_module_all_is_reexported():
     relational.Extra = Extra = object()
     relational.__all__.append("Extra")
     try:
-        importlib.reload(exprpy_numbers)
-        assert exprpy_numbers.Extra is Extra
-        assert "Extra" in exprpy_numbers.__all__
+        importlib.reload(exprcore_numbers)
+        assert exprcore_numbers.Extra is Extra
+        assert "Extra" in exprcore_numbers.__all__
     finally:
         relational.__all__.remove("Extra")
         del relational.Extra
-        importlib.reload(exprpy_numbers)
-        vars(exprpy_numbers).pop("Extra", None)
-    assert "Extra" not in exprpy_numbers.__all__
+        importlib.reload(exprcore_numbers)
+        vars(exprcore_numbers).pop("Extra", None)
+    assert "Extra" not in exprcore_numbers.__all__

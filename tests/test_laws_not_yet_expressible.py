@@ -2,14 +2,14 @@ from collections import Counter
 
 import pytest
 
-from exprpy_numbers import (
+from exprcore_numbers import (
     BoolKind, Many, Ne, NumberKind, declare_constant, declare_function, declare_kind,
 )
-from exprpy_numbers.arithmetic import Add, Mul
-from exprpy.property_steps import step
-from exprpy.logic import true
-from exprpy.normalising import normalise
-from exprpy.properties import declare_properties, declare_property
+from exprcore_numbers.arithmetic import Add, Mul
+from exprcore.property_steps import step
+from exprcore.logic import true
+from exprcore.normalising import normalise
+from exprcore.properties import declare_properties, declare_property
 
 x, y, z = (NumberKind(name) for name in "xyz")
 
