@@ -225,3 +225,8 @@ def test_normalise_in_rust_gives_what_normalise_in_python_gives(fuzz):
 
 def test_normalise_in_rust_gives_what_normalise_in_python_gives_on_fixed_examples(request):
     Fuzz(20261130, 300, request.node.nodeid).check(anything, the_same)
+
+
+def test_an_unhashable_literal_raises_the_error_python_raises():
+    e = Join(Listed([1]), Listed("a"))
+    assert outcome(normalise, e, None) == outcome(_normalise_in_python, e, None)

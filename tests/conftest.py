@@ -27,10 +27,10 @@ def subexpressions(e):
 def smaller(e):
     if e.is_atom:
         return
-    seen = set()
+    seen = []
     for arg in e.args:
         if arg.kind == e.kind and arg not in seen:
-            seen.add(arg)
+            seen.append(arg)
             yield arg
     for i, arg in enumerate(e.args):
         for new in [None, *smaller(arg)] if len(e.args) > 2 else smaller(arg):

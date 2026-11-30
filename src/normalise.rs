@@ -114,13 +114,17 @@ fn properties_of<'a>(head: &'a Bound<'_, Expr>) -> PyResult<Option<&'a HeadPrope
     }
     match &expr.form {
         Form::Declared { behaviour, .. } => Ok(behaviour.properties.get(py)),
-        _ if expr.hash.is_none() => Err(unhashable()),
+        _ if expr.hash.is_none() => Err(error_of(head.getattr("properties").map(drop))),
         _ => Ok(None),
     }
 }
 
 fn unhashable() -> PyErr {
     PyTypeError::new_err("unhashable literal in expression")
+}
+
+fn error_of(result: PyResult<()>) -> PyErr {
+    result.err().unwrap_or_else(unhashable)
 }
 
 fn same_expr<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyResult<bool> {
@@ -427,7 +431,8 @@ fn apply_steps_until_unchanged<'py>(
             args = sorted_exprs(&args)?;
         }
         if args.iter().any(|arg| arg.get().hash.is_none()) {
-            return Err(unhashable());
+            let tuple = PyTuple::new(py, &args)?;
+            return Err(error_of(PySet::empty(py)?.contains(tuple).map(drop)));
         }
         for earlier in &seen_before {
             if same_hashes(earlier, &args) && same_list(earlier, &args)? {
@@ -517,7 +522,7 @@ fn only_the_absorbing_element<'py>(
         return Ok(args);
     }
     if absorbing.get().hash.is_none() {
-        return Err(unhashable());
+        return Err(error_of(PySet::new(absorbing.py(), [absorbing]).map(drop)));
     }
     let mut removed_applications: Vec<&Bound<'py, Expr>> = Vec::new();
     for arg in &args {
