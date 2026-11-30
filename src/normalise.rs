@@ -7,7 +7,7 @@ use pyo3::intern;
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
 use pyo3::sync::PyOnceLock;
-use pyo3::types::{PyBool, PyDict, PyList, PyTuple};
+use pyo3::types::{PyBool, PyBytes, PyDict, PyList, PyString, PyTuple};
 
 use crate::steps::apply_property_steps;
 use crate::{apply, same_kind, structural_eq, Expr, Form, KindRef, PROPERTIES};
@@ -27,7 +27,7 @@ pub struct HeadProperties {
     pub is_associative: bool,
     pub is_commutative: bool,
     pub identity_element: Option<Py<PyAny>>,
-    declared: Vec<(String, Py<PyAny>)>,
+    declared: Vec<(Vec<u8>, Py<PyAny>)>,
     resolved: Mutex<Option<(usize, Arc<[ResolvedStep]>)>>,
 }
 
@@ -53,7 +53,7 @@ struct RegisteredStep {
     per_argument: bool,
 }
 
-static STEPS: LazyLock<Mutex<HashMap<String, RegisteredStep>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static STEPS: LazyLock<Mutex<HashMap<Vec<u8>, RegisteredStep>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static STEPS_VERSION: AtomicUsize = AtomicUsize::new(0);
 static BUILT_IN_STEPS: Mutex<Option<Arc<[Py<PyAny>; 3]>>> = Mutex::new(None);
 
@@ -102,7 +102,7 @@ impl HeadProperties {
             if step.commutative_only && !self.is_commutative {
                 continue;
             }
-            let has_value = !name.starts_with("is_");
+            let has_value = !name.starts_with(b"is_");
             steps.push(ResolvedStep {
                 position,
                 action: built_in_action(py, built_in.as_deref(), step, has_value),
@@ -475,9 +475,10 @@ fn apply_property_steps_in_python<'py>(
 }
 
 #[pyfunction(name = "_register_step")]
-fn register_step(name: String, function: Py<PyAny>, commutative_only: &Bound<'_, PyAny>, per_argument: &Bound<'_, PyAny>) -> PyResult<()> {
+fn register_step(name: &Bound<'_, PyString>, function: Py<PyAny>, commutative_only: &Bound<'_, PyAny>, per_argument: &Bound<'_, PyAny>) -> PyResult<()> {
     let commutative_only = commutative_only.is_truthy()?;
     let per_argument = per_argument.is_truthy()?;
+    let name = property_name(name)?;
     let replaced = STEPS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -502,22 +503,34 @@ fn declared_function<'a>(function: &'a Bound<'_, Expr>, what: &str) -> PyResult<
     }
 }
 
+fn property_name(name: &Bound<'_, PyString>) -> PyResult<Vec<u8>> {
+    match name.to_str() {
+        Ok(name) => Ok(name.as_bytes().to_vec()),
+        Err(_) => {
+            let encoded = name.call_method1(intern!(name.py(), "encode"), ("utf-8", "surrogatepass"))?;
+            Ok(encoded.cast_into::<PyBytes>()?.as_bytes().to_vec())
+        }
+    }
+}
+
 #[pyfunction(name = "_declare_properties_in_core")]
-fn declare_properties_in_core(function: &Bound<'_, Expr>, declared: Vec<(String, Py<PyAny>)>) -> PyResult<()> {
+fn declare_properties_in_core(function: &Bound<'_, Expr>, declared: Vec<(Bound<'_, PyString>, Py<PyAny>)>) -> PyResult<()> {
     let py = function.py();
+    let declared =
+        declared.into_iter().map(|(name, value)| Ok((property_name(&name)?, value))).collect::<PyResult<Vec<_>>>()?;
     let behaviour = declared_function(function, "_declare_properties_in_core")?;
-    let flag = |name: &str| -> PyResult<bool> {
+    let flag = |name: &[u8]| -> PyResult<bool> {
         match declared.iter().find(|(declared_name, _)| declared_name == name) {
             Some((_, value)) => value.bind(py).is_truthy(),
             None => Ok(false),
         }
     };
     let properties = HeadProperties {
-        is_associative: flag("is_associative")?,
-        is_commutative: flag("is_commutative")?,
+        is_associative: flag(b"is_associative")?,
+        is_commutative: flag(b"is_commutative")?,
         identity_element: declared
             .iter()
-            .find(|(name, _)| name == "identity_element")
+            .find(|(name, _)| name == b"identity_element")
             .map(|(_, value)| value.clone_ref(py)),
         declared,
         resolved: Mutex::new(None),

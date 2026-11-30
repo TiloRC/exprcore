@@ -267,3 +267,14 @@ def test_a_step_flag_that_is_not_a_bool_counts_by_its_truth(flag, commutative_on
     declare_properties(T, is_associative=True, is_commutative=True, **{name: True})
     assert outcome(normalise, T(x, y, x)) == "y"
     assert the_same(T(x, y, x))
+
+
+def test_property_names_with_lone_surrogates_are_declared_and_kept_apart():
+    declare_property("review_\ud800")
+    declare_property("review_\ud801")
+    step("review_\ud800")(lambda head, args, value: args[:1])
+    F, G = numbers("ReviewSurrogateF"), numbers("ReviewSurrogateG")
+    declare_properties(F, is_associative=True, **{"review_\ud800": 1})
+    declare_properties(G, is_associative=True, **{"review_\ud801": 1})
+    assert (outcome(normalise, F(F(x, y), x)), outcome(normalise, G(G(x, y), x))) == ("x", "ReviewSurrogateG(x, y, x)")
+    assert the_same(F(F(x, y), x)) and the_same(G(G(x, y), x))
