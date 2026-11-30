@@ -8,7 +8,7 @@ from exprcore.logic import true
 from exprcore.normalising import _normalise_in_python, normalise
 from exprcore.properties import declare_properties, declare_property
 from exprcore.property_steps import _no_copies_of_the_identity, _only_the_absorbing_element, step
-from exprcore_numbers import Many, Mul, Ne, NumberKind, declare_function, log
+from exprcore_numbers import Many, Mul, Ne, NumberKind, declare_function, log, sin
 
 x, y = NumberKind("x"), NumberKind("y")
 
@@ -101,3 +101,11 @@ def test_reloading_a_module_keeps_normalise_working(module):
     )
     result = subprocess.run([sys.executable, "-c", program], capture_output=True, text=True)
     assert (result.returncode, result.stdout) == (0, "x\n"), result.stderr
+
+
+@pytest.mark.parametrize("e", [log(x) * 0, (log(x) + log(y)) * 0, log(x) * log(y) * 0, log(x) + 0 * sin(log(y))])
+def test_a_known_that_raises_stop_iteration_ends_the_check_as_in_main(e):
+    def known(condition):
+        raise StopIteration
+
+    assert the_same(e, known)

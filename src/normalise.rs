@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
-use pyo3::exceptions::{PyAttributeError, PyRuntimeError, PyTypeError, PyValueError};
+use pyo3::exceptions::{PyAttributeError, PyRuntimeError, PyStopIteration, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyBool, PyList, PyTuple};
@@ -347,11 +347,12 @@ pub fn expr_has_a_value<'py>(normaliser: &Bound<'py, Normaliser>, e: &Bound<'py,
         Start::Known(has_a_value) => return Ok(has_a_value),
         start => vec![start],
     };
+    let py = e.py();
     while let Some(Start::Pending(condition, args, next)) = pending.last_mut() {
         if *next < args.len() {
             let arg = args.get_item(*next)?.cast_into::<Expr>()?;
             *next += 1;
-            match start_deciding(&arg)? {
+            match start_deciding(&arg).map_err(|error| as_in_a_generator(py, error))? {
                 Start::Known(true) => {}
                 Start::Known(false) => return Ok(false),
                 start => pending.push(start),
@@ -359,12 +360,25 @@ pub fn expr_has_a_value<'py>(normaliser: &Bound<'py, Normaliser>, e: &Bound<'py,
         } else {
             let condition = condition.clone();
             pending.pop();
-            if !holds(normaliser, &condition)? {
+            let condition_holds = match holds(normaliser, &condition) {
+                Err(error) if !pending.is_empty() => Err(as_in_a_generator(py, error)),
+                result => result,
+            };
+            if !condition_holds? {
                 return Ok(false);
             }
         }
     }
     Ok(true)
+}
+
+fn as_in_a_generator(py: Python<'_>, error: PyErr) -> PyErr {
+    if !error.is_instance_of::<PyStopIteration>(py) {
+        return error;
+    }
+    let raised = PyRuntimeError::new_err("generator raised StopIteration");
+    raised.set_cause(py, Some(error));
+    raised
 }
 
 fn at_node<'py>(

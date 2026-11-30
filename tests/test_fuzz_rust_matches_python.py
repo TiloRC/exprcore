@@ -301,11 +301,16 @@ def known_functions():
             raise LookupError(f"nothing known about {condition!r}")
         return True
 
+    def stopping_for_x(condition):
+        if "x" in repr(condition):
+            raise StopIteration
+        return True
+
     def logging(condition):
         comparisons.append(("known", repr(condition)))
         return len(repr(condition)) % 2 == 0
 
-    return [None, nothing, everything, x_is_not_zero, by_text, truthy_but_not_true, raising_for_y, logging]
+    return [None, nothing, everything, x_is_not_zero, by_text, truthy_but_not_true, raising_for_y, stopping_for_x, logging]
 
 
 KNOWN = known_functions()

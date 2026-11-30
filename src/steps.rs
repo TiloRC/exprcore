@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::exceptions::{PyRuntimeError, PyStopIteration, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyInt, PyList, PySet, PyTuple};
 
@@ -403,8 +403,11 @@ impl<'py> Node<'_, 'py> {
         }
         let removed = set_of(&args)?.sub(set_of(&new_args)?)?;
         for arg in removed.try_iter()? {
-            if !has_a_value(self.normaliser, &arg?)? {
-                return Ok(args);
+            match has_a_value(self.normaliser, &arg?) {
+                Ok(true) => {}
+                Ok(false) => return Ok(args),
+                Err(error) if error.is_instance_of::<PyStopIteration>(self.head.py()) => break,
+                Err(error) => return Err(error),
             }
         }
         Ok(new_args)
