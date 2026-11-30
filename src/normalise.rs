@@ -39,6 +39,7 @@ pub enum Action {
 }
 
 pub struct ResolvedStep {
+    pub position: usize,
     pub action: Action,
     pub function: Py<PyAny>,
     pub declared_value: Option<Py<PyAny>>,
@@ -52,7 +53,7 @@ struct RegisteredStep {
 
 static STEPS: LazyLock<Mutex<HashMap<String, RegisteredStep>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static STEPS_VERSION: AtomicUsize = AtomicUsize::new(0);
-static BUILT_IN_STEPS: PyOnceLock<[Py<PyAny>; 3]> = PyOnceLock::new();
+static BUILT_IN_STEPS: Mutex<Option<Arc<[Py<PyAny>; 3]>>> = Mutex::new(None);
 
 struct Hooks {
     evaluate: Py<PyAny>,
@@ -62,15 +63,17 @@ struct Hooks {
     apply_property_steps: Py<PyAny>,
 }
 
-static HOOKS: PyOnceLock<Hooks> = PyOnceLock::new();
+static HOOKS: Mutex<Option<Arc<Hooks>>> = Mutex::new(None);
 
-fn hooks(py: Python<'_>) -> PyResult<&Hooks> {
-    HOOKS.get(py).ok_or_else(|| PyRuntimeError::new_err("exprcore.normalising sets the hooks of normalise"))
+fn hooks() -> PyResult<Arc<Hooks>> {
+    let hooks = HOOKS.lock().unwrap_or_else(PoisonError::into_inner);
+    hooks.clone().ok_or_else(|| PyRuntimeError::new_err("exprcore.normalising sets the hooks of normalise"))
 }
 
 fn built_in_action(py: Python<'_>, step: &RegisteredStep, has_value: bool) -> Action {
     let python_action = if step.per_argument { Action::PythonPerArgument } else { Action::PythonWhole };
-    let Some([identity, idempotent, absorbing]) = BUILT_IN_STEPS.get(py) else { return python_action };
+    let built_in = BUILT_IN_STEPS.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let Some([identity, idempotent, absorbing]) = built_in.as_deref() else { return python_action };
     let function = step.function.bind(py);
     match (step.per_argument, has_value) {
         (true, true) if function.is(identity) => Action::NoCopiesOfTheIdentity,
@@ -91,13 +94,14 @@ impl HeadProperties {
         }
         let registered = STEPS.lock().unwrap_or_else(PoisonError::into_inner);
         let mut steps = Vec::new();
-        for (name, value) in &self.declared {
+        for (position, (name, value)) in self.declared.iter().enumerate() {
             let Some(step) = registered.get(name) else { continue };
             if step.commutative_only && !self.is_commutative {
                 continue;
             }
             let has_value = !name.starts_with("is_");
             steps.push(ResolvedStep {
+                position,
                 action: built_in_action(py, step, has_value),
                 function: step.function.clone_ref(py),
                 declared_value: has_value.then(|| value.clone_ref(py)),
@@ -107,6 +111,10 @@ impl HeadProperties {
         *resolved = Some((version, steps.clone()));
         steps
     }
+}
+
+pub fn steps_version() -> usize {
+    STEPS_VERSION.load(Ordering::Acquire)
 }
 
 pub fn properties_of<'a>(head: &'a Bound<'_, Expr>) -> PyResult<Option<&'a HeadProperties>> {
@@ -290,7 +298,8 @@ fn holds<'py>(normaliser: &Bound<'py, Normaliser>, condition: &Bound<'py, PyAny>
     let condition = walk(normaliser, condition);
     unsafe { pyo3::ffi::Py_LeaveRecursiveCall() };
     let condition = condition?;
-    let true_ = hooks(py)?.true_.bind(py);
+    let hooks = hooks()?;
+    let true_ = hooks.true_.bind(py);
     let is_true = match condition.cast_exact::<Expr>() {
         Ok(condition) => same_expr(condition, true_)?,
         Err(_) => condition.eq(true_)?,
@@ -310,34 +319,52 @@ pub fn has_a_value<'py>(normaliser: &Bound<'py, Normaliser>, e: &Bound<'py, PyAn
         Err(_) => {
             let py = e.py();
             let holds = normaliser.getattr("_holds")?;
-            hooks(py)?.has_a_value.bind(py).call1((e, holds))?.is_truthy()
+            hooks()?.has_a_value.bind(py).call1((e, holds))?.is_truthy()
         }
     }
 }
 
-fn expr_has_a_value<'py>(normaliser: &Bound<'py, Normaliser>, e: &Bound<'py, Expr>) -> PyResult<bool> {
+enum Start<'py> {
+    Known(bool),
+    Pending(Bound<'py, PyAny>, Bound<'py, PyTuple>, usize),
+}
+
+fn start_deciding<'py>(e: &Bound<'py, Expr>) -> PyResult<Start<'py>> {
     let py = e.py();
-    let Form::Apply { head, args } = &e.get().form else { return Ok(true) };
+    let Form::Apply { head, args } = &e.get().form else { return Ok(Start::Known(true)) };
     if !matches!(head.get().form, Form::Declared { .. }) {
-        return Ok(false);
+        return Ok(Start::Known(false));
     }
-    let condition = hooks(py)?.domain_of.bind(py).call1((e,))?;
+    let condition = hooks()?.domain_of.bind(py).call1((e,))?;
     if condition.is_none() {
-        return Ok(false);
+        return Ok(Start::Known(false));
     }
-    if unsafe { pyo3::ffi::Py_EnterRecursiveCall(c" while deciding whether an expression has a value".as_ptr()) } != 0 {
-        return Err(PyErr::fetch(py));
-    }
-    let args_have_values = (|| -> PyResult<bool> {
-        for arg in args.bind(py).iter() {
-            if !expr_has_a_value(normaliser, &arg.cast_into()?)? {
+    Ok(Start::Pending(condition, args.bind(py).clone(), 0))
+}
+
+pub fn expr_has_a_value<'py>(normaliser: &Bound<'py, Normaliser>, e: &Bound<'py, Expr>) -> PyResult<bool> {
+    let mut pending = match start_deciding(e)? {
+        Start::Known(has_a_value) => return Ok(has_a_value),
+        start => vec![start],
+    };
+    while let Some(Start::Pending(condition, args, next)) = pending.last_mut() {
+        if *next < args.len() {
+            let arg = args.get_item(*next)?.cast_into::<Expr>()?;
+            *next += 1;
+            match start_deciding(&arg)? {
+                Start::Known(true) => {}
+                Start::Known(false) => return Ok(false),
+                start => pending.push(start),
+            }
+        } else {
+            let condition = condition.clone();
+            pending.pop();
+            if !holds(normaliser, &condition)? {
                 return Ok(false);
             }
         }
-        Ok(true)
-    })();
-    unsafe { pyo3::ffi::Py_LeaveRecursiveCall() };
-    Ok(args_have_values? && holds(normaliser, &condition)?)
+    }
+    Ok(true)
 }
 
 fn at_node<'py>(
@@ -347,7 +374,7 @@ fn at_node<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = head.py();
     if should_evaluate(&args) {
-        let literal = hooks(py)?.evaluate.bind(py).call1((head, PyList::new(py, &args)?))?;
+        let literal = hooks()?.evaluate.bind(py).call1((head, PyList::new(py, &args)?))?;
         if !literal.is_none() {
             return Ok(literal);
         }
@@ -365,7 +392,7 @@ fn apply_property_steps_in_python<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = head.py();
     let has_a_value = normaliser.getattr("has_a_value")?;
-    hooks(py)?.apply_property_steps.bind(py).call1((head, PyList::new(py, args)?, has_a_value))
+    hooks()?.apply_property_steps.bind(py).call1((head, PyList::new(py, args)?, has_a_value))
 }
 
 #[pyfunction(name = "_register_step")]
@@ -376,12 +403,11 @@ fn register_step(name: String, function: Py<PyAny>, commutative_only: bool, per_
 }
 
 #[pyfunction(name = "_use_built_in_steps")]
-fn use_built_in_steps(py: Python<'_>, identity: Py<PyAny>, idempotent: Py<PyAny>, absorbing: Py<PyAny>) -> PyResult<()> {
-    BUILT_IN_STEPS
-        .set(py, [identity, idempotent, absorbing])
-        .map_err(|_| PyValueError::new_err("the built-in steps are already set"))?;
+fn use_built_in_steps(identity: Py<PyAny>, idempotent: Py<PyAny>, absorbing: Py<PyAny>) {
+    let built_in = Some(Arc::new([identity, idempotent, absorbing]));
+    let replaced = std::mem::replace(&mut *BUILT_IN_STEPS.lock().unwrap_or_else(PoisonError::into_inner), built_in);
     STEPS_VERSION.fetch_add(1, Ordering::Release);
-    Ok(())
+    drop(replaced);
 }
 
 fn declared_function<'a>(function: &'a Bound<'_, Expr>, what: &str) -> PyResult<&'a Behaviour> {
@@ -425,16 +451,15 @@ fn mark_lambda(function: &Bound<'_, Expr>) -> PyResult<()> {
 
 #[pyfunction(name = "_set_normalise_hooks")]
 fn set_normalise_hooks(
-    py: Python<'_>,
     evaluate: Py<PyAny>,
     domain_of: Py<PyAny>,
     true_: Py<Expr>,
     has_a_value: Py<PyAny>,
     apply_property_steps: Py<PyAny>,
-) -> PyResult<()> {
-    HOOKS
-        .set(py, Hooks { evaluate, domain_of, true_, has_a_value, apply_property_steps })
-        .map_err(|_| PyValueError::new_err("the hooks of normalise are already set"))
+) {
+    let hooks = Some(Arc::new(Hooks { evaluate, domain_of, true_, has_a_value, apply_property_steps }));
+    let replaced = std::mem::replace(&mut *HOOKS.lock().unwrap_or_else(PoisonError::into_inner), hooks);
+    drop(replaced);
 }
 
 pub fn add_to_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
