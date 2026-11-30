@@ -1,13 +1,14 @@
 use std::cell::{Cell, RefCell};
 use std::cmp;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
 use pyo3::sync::{MutexExt, PyOnceLock};
+use pyo3::type_object::PyTypeInfo;
 use pyo3::types::{PyList, PyString, PyTuple, PyType};
 
 mod normalise;
@@ -558,6 +559,16 @@ fn is_same_value(x: &Bound<'_, PyAny>, y: &Bound<'_, PyAny>) -> PyResult<bool> {
 
 fn structural_eq<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyResult<bool> {
     let py = a.py();
+    if a.is(b) {
+        return Ok(true);
+    }
+    let (x, y) = (a.get(), b.get());
+    if !same_kind(x.kind, y.kind) || matches!((x.hash, y.hash), (Some(h), Some(k)) if h != k) {
+        return Ok(false);
+    }
+    if let (Form::Symbol { name: x }, Form::Symbol { name: y }) = (&x.form, &y.form) {
+        return x.bind(py).as_any().eq(y.bind(py));
+    }
     let mut pending = vec![(a.clone(), b.clone())];
     while let Some((a, b)) = pending.pop() {
         if a.is(&b) {
@@ -596,7 +607,7 @@ fn structural_eq<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyResult<bo
 
 fn compare(slf: &Bound<'_, Expr>, other: &Bound<'_, PyAny>, op: CompareOp) -> PyResult<Py<PyAny>> {
     let py = other.py();
-    let equal = match other.cast_exact::<Expr>() {
+    let equal = match as_expr(&other) {
         Ok(other) => structural_eq(slf, other)?,
         Err(_) => return Ok(py.NotImplemented()),
     };
@@ -618,7 +629,17 @@ fn different_kinds_are_not_ordered(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> 
 }
 
 fn compare_names(a: &Bound<'_, PyString>, b: &Bound<'_, PyString>) -> PyResult<cmp::Ordering> {
-    Ok(a.to_cow()?.cmp(&b.to_cow()?))
+    if a.is(b) {
+        return Ok(cmp::Ordering::Equal);
+    }
+    match unsafe { pyo3::ffi::PyUnicode_Compare(a.as_ptr(), b.as_ptr()) } {
+        -1 => match PyErr::take(a.py()) {
+            Some(error) => Err(error),
+            None => Ok(cmp::Ordering::Less),
+        },
+        0 => Ok(cmp::Ordering::Equal),
+        _ => Ok(cmp::Ordering::Greater),
+    }
 }
 
 fn compare_literals(
@@ -718,10 +739,24 @@ fn compare_expressions_py(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> PyResult<
     Ok(compare_expressions(a, b)? as i8)
 }
 
+static EXPR_TYPE: AtomicPtr<pyo3::ffi::PyTypeObject> = AtomicPtr::new(std::ptr::null_mut());
+
+fn as_expr<'a, 'py>(any: &'a Bound<'py, PyAny>) -> Result<&'a Bound<'py, Expr>, pyo3::CastError<'a, 'py>> {
+    let mut expected = EXPR_TYPE.load(Ordering::Relaxed);
+    if expected.is_null() {
+        expected = Expr::type_object_raw(any.py());
+        EXPR_TYPE.store(expected, Ordering::Relaxed);
+    }
+    if unsafe { pyo3::ffi::Py_TYPE(any.as_ptr()) } == expected {
+        return Ok(unsafe { any.cast_unchecked() });
+    }
+    any.cast_exact::<Expr>()
+}
+
 static COMPARE_EXPRESSIONS: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
 
 fn sorts_before<'py>(a: &Bound<'py, PyAny>, b: &Bound<'py, PyAny>) -> PyResult<bool> {
-    if let (Ok(a), Ok(b)) = (a.cast_exact::<Expr>(), b.cast_exact::<Expr>()) {
+    if let (Ok(a), Ok(b)) = (as_expr(&a), as_expr(&b)) {
         return Ok(compare_expressions_py(a, b)? < 0);
     }
     let py = a.py();
@@ -841,7 +876,7 @@ fn expr_repr(py: Python<'_>, root: &Expr) -> PyResult<String> {
 
 fn wrong_kind(py: Python<'_>, head: &Expr, expected: KindRef, arg: &Bound<'_, PyAny>) -> PyErr {
     let text = (|| -> PyResult<String> {
-        let got = match arg.cast_exact::<Expr>() {
+        let got = match as_expr(&arg) {
             Ok(expr) => expr.get().kind.name.clone(),
             Err(_) => arg.get_type().name()?.to_string(),
         };
@@ -871,7 +906,7 @@ fn check_symbols(
             continue;
         }
         let arg = args.get_borrowed_item(position)?;
-        if !arg.cast_exact::<Expr>().is_ok_and(|arg| arg.get().is_symbol()) {
+        if !as_expr(&arg).is_ok_and(|arg| arg.get().is_symbol()) {
             let kind = &inputs[position].name;
             return Err(PyTypeError::new_err(format!(
                 "{} expects a {} symbol, got {}: {}",
@@ -918,7 +953,7 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
             Some(element) if position >= fixed => element,
             _ => sig.inputs[position],
         };
-        match arg.cast_exact::<Expr>() {
+        match as_expr(&arg) {
             Ok(expr_arg) if same_kind(expr_arg.get().kind, expected) => {
                 hash = hash.zip(expr_arg.get().hash).map(|(h, a)| mix(h, a as usize));
                 is_ground &= expr_arg.get().is_ground;
@@ -1007,7 +1042,7 @@ fn operate<'py>(
     operands: &[&Bound<'py, PyAny>],
 ) -> PyResult<Bound<'py, PyAny>> {
     let result = function.bind(py).call1(PyTuple::new(py, operands)?)?;
-    if result.cast_exact::<Expr>().is_err() {
+    if as_expr(&result).is_err() {
         return Err(PyTypeError::new_err(format!(
             "the {} operator for {} must return an expression, got {}: {}",
             operator.symbol(),
@@ -1038,7 +1073,7 @@ fn reflected<'py>(
     operator: Operator,
 ) -> PyResult<Bound<'py, PyAny>> {
     let kind = right.get().kind;
-    if left.cast_exact::<Expr>().is_err() && kind.accepts(left) {
+    if as_expr(&left).is_err() && kind.accepts(left) {
         binary(&literal(kind, left)?, right.as_any(), operator)
     } else {
         Ok(right.py().NotImplemented().into_bound(right.py()))
@@ -1345,7 +1380,7 @@ fn set_operator(
     let Some(operator) = Operator::ALL.into_iter().find(|op| op.symbol() == symbol) else {
         return Err(PyValueError::new_err(format!("unknown operator {symbol:?}")));
     };
-    if function.cast_exact::<Expr>().is_ok_and(|expr| expr.get().kind.signature.is_none()) {
+    if as_expr(&function).is_ok_and(|expr| expr.get().kind.signature.is_none()) {
         return Err(PyTypeError::new_err(format!(
             "set_operator expects an expression of a function kind, got {}",
             describe(function)

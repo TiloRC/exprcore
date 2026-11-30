@@ -7,7 +7,7 @@ use pyo3::types::{PyInt, PyList, PySet, PyTuple};
 use std::sync::Arc;
 
 use crate::normalise::{has_a_value, properties_of, steps_version, Action, HeadProperties, Normaliser, ResolvedStep};
-use crate::{apply, sorted_expressions, structural_eq, Expr};
+use crate::{apply, as_expr, sorted_expressions, structural_eq, Expr};
 
 const LARGEST_NATIVE_REPEAT: isize = 1 << 16;
 
@@ -45,7 +45,7 @@ fn keep_of(kept: Bound<'_, PyAny>) -> Keep<'_> {
 }
 
 fn equal<'py>(a: &Bound<'py, PyAny>, b: &Bound<'py, PyAny>) -> PyResult<bool> {
-    match (a.cast_exact::<Expr>(), b.cast_exact::<Expr>()) {
+    match (as_expr(&a), as_expr(&b)) {
         (Ok(a), Ok(b)) => structural_eq(a, b),
         _ => a.eq(b),
     }
@@ -68,7 +68,7 @@ fn same_items<'py>(a: &[Bound<'py, PyAny>], b: &[Bound<'py, PyAny>]) -> PyResult
 }
 
 fn hash_of(arg: &Bound<'_, PyAny>) -> Option<isize> {
-    arg.cast_exact::<Expr>().ok().and_then(|arg| arg.get().hash)
+    as_expr(&arg).ok().and_then(|arg| arg.get().hash)
 }
 
 #[derive(Default)]
