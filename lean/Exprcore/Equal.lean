@@ -82,7 +82,7 @@ macro "exprcore_unfold" : tactic => `(tactic|
     tanDomain, logDomain, rat, lit, pi, E, I, Eq, Ne, Lt, Le, Gt, Ge, Not, and_nil,
     and_cons_some, or_nil, or_cons_some, Exprcore.true, Exprcore.false, Holds])
 
-macro "exprcore_equal" : tactic => `(tactic|
+macro "exprcore_equal_steps" : tactic => `(tactic|
   first
   | rfl
   | (intros
@@ -91,8 +91,14 @@ macro "exprcore_equal" : tactic => `(tactic|
      try exprcore_unfold
      try split_ifs at * <;> try exprcore_unfold
      try ring_nf
-     try tauto
-     done))
+     try tauto))
+
+open Lean Elab Tactic in
+elab "exprcore_equal" : tactic => do
+  evalTactic (← `(tactic| exprcore_equal_steps))
+  let goals ← getUnsolvedGoals
+  unless goals.isEmpty do
+    throwError "no Lean proof for {(← Term.getDeclName?).getD .anonymous}: exprcore_equal does not prove it, so it is false or needs a proof by hand. It leaves\n{goalsToMessageData goals}"
 
 example : ¬ ∀ (x : ℂ), Exprcore.Mul [Exprcore.lit 0, Exprcore.log (some x)] = Exprcore.lit 0 :=
   fun h => by simpa [Mul, log, withDomain, logDomain, lit] using h 0
