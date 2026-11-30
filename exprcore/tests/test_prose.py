@@ -7,8 +7,8 @@ import sys
 import tokenize
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-BUDGET = ROOT / "tests" / "prose_budget.txt"
+ROOT = Path(__file__).resolve().parents[2]
+BUDGET = Path(__file__).resolve().parent / "prose_budget.txt"
 EXEMPT = {"AGENTS.md"}
 
 
@@ -232,7 +232,7 @@ def test_the_budget_is_lowered_when_prose_is_removed():
         for name, allowed in read_budget().items()
         if counts.get(name, 0) < allowed
     }
-    assert not under, "run python tests/test_prose.py, (found, budget): " + repr(under)
+    assert not under, "run python exprcore/tests/test_prose.py, (found, budget): " + repr(under)
 
 
 if __name__ == "__main__":

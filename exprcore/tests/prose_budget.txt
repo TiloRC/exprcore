@@ -1,3 +1,3 @@
 66 README.md
-5 python/exprcore_numbers/lean.py
-8 src/lib.rs
+8 exprcore/src/lib.rs
+5 exprcore_numbers/lean.py

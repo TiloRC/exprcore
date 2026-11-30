@@ -3,7 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-PYTHON = Path(__file__).resolve().parent.parent / "python"
+ROOT = Path(__file__).resolve().parents[2]
 MODULE_COUNTS = {"exprcore": 12, "exprcore_numbers": 10, "exprcore_matrices": 1}
 THE_MACHINERY_STILL_IMPORTS = {"normalising.py": {"exprcore_numbers._numbers"}}
 MAY_IMPORT_CALCULUS = {"lean.py"}
@@ -29,7 +29,7 @@ def is_inside(module, parent):
 def imports_inside(parent, package):
     found = {
         path.name: {module for module in imported_modules(path, package) if is_inside(module, parent)}
-        for path in (PYTHON / package).glob("*.py")
+        for path in (ROOT / package).glob("*.py")
     }
     return {name: modules for name, modules in found.items() if modules}
 
@@ -42,7 +42,7 @@ def loaded_after(code):
 
 def test_every_module_is_looked_at():
     for package, count in MODULE_COUNTS.items():
-        assert len(list((PYTHON / package).glob("*.py"))) == count, package
+        assert len(list((ROOT / package).glob("*.py"))) == count, package
 
 
 def test_only_the_listed_modules_of_exprcore_import_the_numbers_and_none_the_matrices():

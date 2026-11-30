@@ -81,8 +81,8 @@ def test_generated_lean_file_is_current():
     generate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(generate)
     assert generate.PATH.read_text(encoding="utf-8") == generate.render(), (
-        "lean/Exprcore/ArithmeticRules/Statements.lean is out of date: run "
-        ".venv/bin/python lean/generate_rules.py, then prove any new statement"
+        "exprcore_numbers/lean/Exprcore/ArithmeticRules/Statements.lean is out of date: run "
+        ".venv/bin/python exprcore_numbers/lean/generate_rules.py, then prove any new statement"
     )
 
 

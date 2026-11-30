@@ -99,12 +99,12 @@ No README and no other Markdown file.
 
 ## The check
 
-`tests/test_prose.py` counts the lines of prose in each file and compares
-them with `tests/prose_budget.txt`. A file that is not listed has a budget
+`exprcore/tests/test_prose.py` counts the lines of prose in each file and compares
+them with `exprcore/tests/prose_budget.txt`. A file that is not listed has a budget
 of 0.
 
 - The first line of a docstring is not counted, and neither are `Args:` and
   `Returns:` on a public function when `Args:` has the parameters in order.
-- After removing prose, run `python tests/test_prose.py` and commit the
+- After removing prose, run `python exprcore/tests/test_prose.py` and commit the
   lower budget.
 - Do not raise a number or add a file to the budget unless the owner asks.
