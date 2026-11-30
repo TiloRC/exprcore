@@ -8,7 +8,7 @@ use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyBool, PyDict, PyList, PyTuple};
 
 use crate::steps::apply_property_steps;
-use crate::{apply, as_expr, same_kind, structural_eq, Expr, Form, KindRef, PROPERTIES};
+use crate::{apply, same_kind, structural_eq, Expr, Form, KindRef, PROPERTIES};
 
 pub struct Behaviour {
     properties: PyOnceLock<HeadProperties>,
@@ -148,7 +148,7 @@ fn same_expr<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyResult<bool> 
 
 fn should_evaluate(args: &[Bound<'_, PyAny>]) -> bool {
     for arg in args {
-        match as_expr(&arg) {
+        match arg.cast_exact::<Expr>() {
             Ok(arg) if matches!(arg.get().form, Form::Literal { .. }) => continue,
             Ok(_) => return false,
             Err(_) => return true,
@@ -218,7 +218,7 @@ impl<'py> Visit<'py> {
 }
 
 fn walk<'py>(normaliser: &Bound<'py, Normaliser>, root: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-    let root = match as_expr(&root) {
+    let root = match root.cast_exact::<Expr>() {
         Ok(root) if !is_left_alone(root.get()) => root,
         Ok(_) => return Ok(root.clone()),
         Err(_) => return Err(PyAttributeError::new_err(format!(
@@ -231,7 +231,7 @@ fn walk<'py>(normaliser: &Bound<'py, Normaliser>, root: &Bound<'py, PyAny>) -> P
         let visit = stack.last_mut().expect("the stack holds the root until the end");
         match visit.next_child() {
             Some(child) => {
-                let child_expr = as_expr(&child)?;
+                let child_expr = child.cast_exact::<Expr>()?;
                 if is_left_alone(child_expr.get()) {
                     visit.done.push(child);
                 } else {
@@ -255,7 +255,7 @@ fn finish_node<'py>(normaliser: &Bound<'py, Normaliser>, done: Vec<Bound<'py, Py
     let mut done = done.into_iter();
     let head = done.next().expect("a visit has a head");
     let args: Vec<Bound<'py, PyAny>> = done.collect();
-    let is_associative = match as_expr(&head) {
+    let is_associative = match head.cast_exact::<Expr>() {
         Ok(head) => properties_of(head)?.is_some_and(|properties| properties.is_associative),
         Err(_) => head.getattr("properties")?.getattr("is_associative")?.is_truthy()?,
     };
@@ -267,7 +267,7 @@ fn flattened<'py>(head: &Bound<'py, PyAny>, args: Vec<Bound<'py, PyAny>>) -> PyR
     let py = head.py();
     let mut flat = Vec::with_capacity(args.len());
     for arg in args {
-        let Ok(expr) = as_expr(&arg) else {
+        let Ok(expr) = arg.cast_exact::<Expr>() else {
             if arg.getattr("is_atom")?.is_truthy()? || arg.getattr("head")?.ne(head)? {
                 flat.push(arg);
             } else {
@@ -278,7 +278,7 @@ fn flattened<'py>(head: &Bound<'py, PyAny>, args: Vec<Bound<'py, PyAny>>) -> PyR
         let inner_args = match &expr.get().form {
             Form::Apply { head: inner_head, args: inner_args } => {
                 let inner_head = inner_head.bind(py);
-                let same_head = match as_expr(&head) {
+                let same_head = match head.cast_exact::<Expr>() {
                     Ok(head) => same_expr(inner_head, head)?,
                     Err(_) => !inner_head.as_any().ne(head)?,
                 };
@@ -307,7 +307,7 @@ fn holds<'py>(normaliser: &Bound<'py, Normaliser>, condition: &Bound<'py, PyAny>
     let condition = condition?;
     let hooks = hooks()?;
     let true_ = hooks.true_.bind(py);
-    let is_true = match as_expr(&condition) {
+    let is_true = match condition.cast_exact::<Expr>() {
         Ok(condition) => same_expr(condition, true_)?,
         Err(_) => condition.eq(true_)?,
     };
@@ -321,7 +321,7 @@ fn holds<'py>(normaliser: &Bound<'py, Normaliser>, condition: &Bound<'py, PyAny>
 }
 
 pub fn has_a_value<'py>(normaliser: &Bound<'py, Normaliser>, e: &Bound<'py, PyAny>) -> PyResult<bool> {
-    match as_expr(&e) {
+    match e.cast_exact::<Expr>() {
         Ok(e) => expr_has_a_value(normaliser, e),
         Err(_) => {
             let py = e.py();
@@ -355,7 +355,7 @@ fn start_deciding<'py>(e: &Bound<'py, Expr>) -> PyResult<Start<'py>> {
     let inputs = head.get().kind.signature.as_ref().map_or(&[][..], |signature| &signature.inputs[..]);
     let parameters: Vec<(KindRef, Bound<'py, PyAny>)> =
         inputs.iter().zip(names.iter()).take(args.len()).map(|(kind, name)| (*kind, name)).collect();
-    let condition = with_arguments(as_expr(&condition)?, &parameters, args)?;
+    let condition = with_arguments(condition.cast_exact::<Expr>()?, &parameters, args)?;
     Ok(Start::Pending(condition.into_any(), args.clone(), 0))
 }
 
@@ -381,7 +381,7 @@ fn with_arguments<'py>(
             let head = with_arguments(head.bind(py), parameters, args)?;
             let mut replaced = Vec::with_capacity(children.bind(py).len());
             for child in children.bind(py).iter() {
-                replaced.push(with_arguments(as_expr(&child)?, parameters, args)?);
+                replaced.push(with_arguments(child.cast_exact::<Expr>()?, parameters, args)?);
             }
             apply(&head, &PyTuple::new(py, replaced)?)
         }
@@ -440,7 +440,7 @@ fn at_node<'py>(
             return Ok(literal);
         }
     }
-    match as_expr(&head) {
+    match head.cast_exact::<Expr>() {
         Ok(head) => apply_property_steps(normaliser, head, args),
         Err(_) => apply_property_steps_in_python(normaliser, head, &args),
     }

@@ -7,7 +7,7 @@ use pyo3::types::{PyBool, PyInt, PyList, PySet, PyString, PyTuple};
 use std::sync::Arc;
 
 use crate::normalise::{has_a_value, properties_of, steps_version, Action, HeadProperties, Normaliser, ResolvedStep};
-use crate::{apply, as_expr, sorted_expressions, structural_eq, Expr, Form};
+use crate::{apply, sorted_expressions, structural_eq, Expr, Form};
 
 const LARGEST_NATIVE_REPEAT: isize = 1 << 16;
 
@@ -45,7 +45,7 @@ fn keep_of(kept: Bound<'_, PyAny>) -> Keep<'_> {
 }
 
 fn equal<'py>(a: &Bound<'py, PyAny>, b: &Bound<'py, PyAny>) -> PyResult<bool> {
-    match (as_expr(&a), as_expr(&b)) {
+    match (a.cast_exact::<Expr>(), b.cast_exact::<Expr>()) {
         (Ok(a), Ok(b)) => structural_eq(a, b),
         _ => a.eq(b),
     }
@@ -68,40 +68,46 @@ fn same_items<'py>(a: &[Bound<'py, PyAny>], b: &[Bound<'py, PyAny>]) -> PyResult
 }
 
 fn hash_of(arg: &Bound<'_, PyAny>) -> Option<isize> {
-    as_expr(&arg).ok().and_then(|arg| arg.get().hash)
+    arg.cast_exact::<Expr>().ok().and_then(|arg| arg.get().hash)
 }
 
 #[derive(Default)]
 struct SeenInTheCore<'py> {
-    lists: Vec<Vec<Bound<'py, PyAny>>>,
-    by_hashes: HashMap<Vec<isize>, Vec<usize>>,
+    lists: Vec<(u64, Vec<Bound<'py, PyAny>>)>,
 }
 
 impl<'py> SeenInTheCore<'py> {
-    fn repeats(&mut self, args: &[Bound<'py, PyAny>], hashes: Vec<isize>) -> PyResult<bool> {
-        if let Some(earlier) = self.by_hashes.get(&hashes) {
-            for &index in earlier {
-                if same_items(&self.lists[index], args)? {
-                    return Ok(true);
-                }
+    fn repeats(&mut self, args: &[Bound<'py, PyAny>], hashes: u64) -> PyResult<bool> {
+        for (earlier_hashes, earlier) in &self.lists {
+            if *earlier_hashes == hashes && same_hashes(earlier, args) && same_items(earlier, args)? {
+                return Ok(true);
             }
         }
-        self.by_hashes.entry(hashes).or_default().push(self.lists.len());
-        self.lists.push(args.to_vec());
+        self.lists.push((hashes, args.to_vec()));
         Ok(false)
     }
 
     fn into_python(self, py: Python<'py>) -> PyResult<Bound<'py, PySet>> {
         let seen = PySet::empty(py)?;
-        for earlier in self.lists {
+        for (_, earlier) in self.lists {
             seen.add(PyTuple::new(py, earlier)?)?;
         }
         Ok(seen)
     }
 }
 
+fn same_hashes(a: &[Bound<'_, PyAny>], b: &[Bound<'_, PyAny>]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| hash_of(x) == hash_of(y))
+}
+
+fn hashes_of(args: &[Bound<'_, PyAny>]) -> Option<u64> {
+    args.iter().try_fold(args.len() as u64, |combined, arg| {
+        hash_of(arg).map(|hash| (combined.rotate_left(5) ^ hash as u64).wrapping_mul(0x100000001b3))
+    })
+}
+
 fn compares_without_python(e: &Bound<'_, PyAny>) -> bool {
-    let Ok(e) = as_expr(e) else { return false };
+    let Ok(e) = e.cast_exact::<Expr>() else { return false };
     let py = e.py();
     match &e.get().form {
         Form::Declared { .. } => true,
@@ -306,8 +312,7 @@ impl<'py> Node<'_, 'py> {
             if self.is_commutative {
                 args = sorted_expressions(&args)?;
             }
-            let hashes: Option<Vec<isize>> =
-                if seen_before_in_python.is_none() { args.iter().map(hash_of).collect() } else { None };
+            let hashes = if seen_before_in_python.is_none() { hashes_of(&args) } else { None };
             let repeated = match hashes {
                 Some(hashes) => seen_before.repeats(&args, hashes)?,
                 None => {
