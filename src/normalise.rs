@@ -435,6 +435,9 @@ fn at_node<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = head.py();
     if should_evaluate(&args) {
+        if let Some(literal) = crate::integers::evaluated(head, &args)? {
+            return Ok(literal);
+        }
         let literal = hooks()?.evaluate.bind(py).call1((head, PyList::new(py, &args)?))?;
         if !literal.is_none() {
             return Ok(literal);

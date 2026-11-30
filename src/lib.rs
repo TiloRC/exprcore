@@ -10,6 +10,7 @@ use pyo3::pyclass::CompareOp;
 use pyo3::sync::{MutexExt, PyOnceLock};
 use pyo3::types::{PyList, PyString, PyTuple, PyType};
 
+mod integers;
 mod normalise;
 mod sort;
 mod stack;
@@ -1409,6 +1410,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     COMPARE_EXPRESSIONS.get_or_init(m.py(), || compare.into_any().unbind());
     m.add_function(wrap_pyfunction!(sorted_expressions_py, m)?)?;
     normalise::add_to_module(m)?;
+    integers::add_to_module(m)?;
     m.add_function(wrap_pyfunction!(declare_kind, m)?)?;
     m.add_function(wrap_pyfunction!(declare_kind_family, m)?)?;
     m.add_function(wrap_pyfunction!(function_kind_py, m)?)?;
