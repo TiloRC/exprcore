@@ -475,13 +475,16 @@ fn apply_property_steps_in_python<'py>(
 }
 
 #[pyfunction(name = "_register_step")]
-fn register_step(name: String, function: Py<PyAny>, commutative_only: bool, per_argument: bool) {
+fn register_step(name: String, function: Py<PyAny>, commutative_only: &Bound<'_, PyAny>, per_argument: &Bound<'_, PyAny>) -> PyResult<()> {
+    let commutative_only = commutative_only.is_truthy()?;
+    let per_argument = per_argument.is_truthy()?;
     let replaced = STEPS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert(name, RegisteredStep { function, commutative_only, per_argument });
     STEPS_VERSION.fetch_add(1, Ordering::Release);
     drop(replaced);
+    Ok(())
 }
 
 #[pyfunction(name = "_use_built_in_steps")]

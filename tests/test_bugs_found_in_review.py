@@ -256,3 +256,14 @@ def test_a_list_seen_many_passes_ago_ends_the_steps_as_in_main(cycle):
     assert in_rust == (outcome(_normalise_in_python, C(x, y)), calls)
     assert len(in_rust[1]) > cycle
 
+
+@pytest.mark.parametrize("flag", [1, "yes", [0]])
+@pytest.mark.parametrize("commutative_only", [False, True])
+def test_a_step_flag_that_is_not_a_bool_counts_by_its_truth(flag, commutative_only):
+    name = f"is_review_cancelled_by_a_copy_{type(flag).__name__}_{commutative_only}"
+    declare_property(name)
+    step(name, commutative_only=commutative_only and flag, per_argument=flag)(lambda arg, copies: copies % 2)
+    T = numbers(f"ReviewToggle_{type(flag).__name__}_{commutative_only}")
+    declare_properties(T, is_associative=True, is_commutative=True, **{name: True})
+    assert outcome(normalise, T(x, y, x)) == "y"
+    assert the_same(T(x, y, x))
