@@ -111,13 +111,16 @@ def _in_order(head: Expr, args: list[Expr]) -> list[Expr]:
 
 def _copies_combined(head: Expr, args: list[Expr], holds: Callable, normal: Callable) -> list[Expr]:
     template = head.properties.repetition
-    counted = [_Copies(*_count_and_base(arg, template), arg) for arg in args]
-    if head.properties.is_commutative:
-        counted.sort(key=lambda copies: _sort_key(copies.base))
-    combined = []
-    for base, same_base in groupby(counted, key=lambda copies: copies.base):
-        combined += _combined(template, base, list(same_base), holds, normal)
-    return combined
+    while True:
+        counted = [_Copies(*_count_and_base(arg, template), arg) for arg in args]
+        if head.properties.is_commutative:
+            counted.sort(key=lambda copies: _sort_key(copies.base))
+        combined = []
+        for base, same_base in groupby(counted, key=lambda copies: copies.base):
+            combined += _combined(template, base, list(same_base), holds, normal)
+        if head.properties.is_commutative or len(combined) == len(args):
+            return combined
+        args = combined
 
 
 def _count_and_base(arg: Expr, template: Expr) -> tuple[object, Expr]:
@@ -134,7 +137,7 @@ def _count_and_base(arg: Expr, template: Expr) -> tuple[object, Expr]:
     count, base, written = template.args
     if written == base:
         return 1, arg
-    one = _whole_number(count.kind, 1)
+    one = count.kind(1).value
     if arg.is_atom or arg.head != written.head:
         return one, arg
     function, args = written.head, list(arg.args)
@@ -151,10 +154,6 @@ def _count_and_base(arg: Expr, template: Expr) -> tuple[object, Expr]:
         if len(rest) > 1 and function.properties.is_associative:
             return literal.value, function(*rest)
     return one, arg
-
-
-def _whole_number(kind: Expr, number: int) -> object:
-    return number if kind.whole_numbers is None else kind.whole_numbers(number)
 
 
 def _combined(
@@ -176,7 +175,7 @@ def _combined(
     count = reduce(add, defined)
     if not _defined_at(template, count, base, holds):
         return [copies.arg for copies in same_base]
-    no_copies = count == _whole_number(count_symbol.kind, 0)
+    no_copies = count == count_symbol.kind(0).value
     if no_copies and _has_a_value(_written_as_is(template, count, base), holds):
         return left_alone
     return [_written(template, count, base, normal), *left_alone]
@@ -194,7 +193,7 @@ def _written_as_is(template: Expr, count: object, base: Expr) -> Expr:
 
 
 def _written(template: Expr, count: object, base: Expr, normal: Callable) -> Expr:
-    if count == _whole_number(template.args[0].kind, 1):
+    if count == template.args[0].kind(1).value:
         return base
     copy = _written_as_is(template, count, base)
     args = list(copy.args)

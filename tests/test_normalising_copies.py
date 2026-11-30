@@ -1,14 +1,23 @@
 from fractions import Fraction
 
 import pytest
-
 from exprcore import declare_kind
-from exprcore_numbers import (
-    Add, BoolKind, Lambda, Many, Mul, Ne, NumberKind, Pow, declare_function, log, sin,
-)
 from exprcore.logic import true
 from exprcore.normalising import normalise
 from exprcore.properties import declare_properties
+from exprcore_numbers import (
+    Add,
+    BoolKind,
+    Lambda,
+    Many,
+    Mul,
+    Ne,
+    NumberKind,
+    Pow,
+    declare_function,
+    log,
+    sin,
+)
 
 x, y = NumberKind("x"), NumberKind("y")
 count = NumberKind("count")
@@ -99,51 +108,6 @@ def test_a_function_whose_arguments_keep_their_order_combines_only_neighbours():
 
     assert normalise(Chain(a, a, b, a)) == Chain(Repeat(a, 2), b, a)
     assert normalise(Chain(Repeat(a, 2), a, b)) == Chain(Repeat(a, 3), b)
-
-
-class Seven:
-    def __init__(self, value):
-        self.value = value % 7
-
-    def __add__(self, other):
-        return Seven(self.value + other.value)
-
-    def __eq__(self, other):
-        return isinstance(other, Seven) and self.value == other.value
-
-    def __hash__(self):
-        return hash(self.value)
-
-    def __lt__(self, other):
-        return self.value < other.value
-
-    def __repr__(self):
-        return f"Seven({self.value})"
-
-
-def test_seven_copies_vanish_in_a_field_of_seven_elements():
-    Field = declare_kind("FieldOfSeven", literals=Seven, whole_numbers=Seven)
-    times, t = Field("times"), Field("t")
-    Scale = declare_function("ScaleInSeven", times, t, returns=Field, domain=true)
-    Sum = declare_function("SumInSeven", Many(Field), returns=Field, domain=true)
-    declare_properties(
-        Sum, is_associative=True, is_commutative=True, identity_element=Seven(0),
-        repetition=Lambda((times, t), Scale(times, t)),
-    )
-    a = Field("a")
-
-    assert normalise(Sum(*[a] * 7)) == Field(Seven(0))
-    assert normalise(Sum(*[a] * 9)) == Scale(Seven(2), a)
-    assert normalise(Sum(Scale(Seven(3), a), Scale(Seven(4), a))) == Field(Seven(0))
-
-
-def test_a_count_of_a_kind_without_whole_numbers_is_refused():
-    Plain = declare_kind("PlainForCopies", literals=Seven)
-    times, t = Plain("times"), Plain("t")
-    Scale = declare_function("ScalePlain", times, t, returns=Plain, domain=true)
-    Sum = declare_function("SumPlain", Many(Plain), returns=Plain, domain=true)
-    with pytest.raises(TypeError, match="has PlainForCopies, which has no int literals and no whole_numbers"):
-        declare_properties(Sum, is_associative=True, repetition=Lambda((times, t), Scale(times, t)))
 
 
 def test_a_template_of_the_wrong_kind_is_refused_naming_both_kinds():

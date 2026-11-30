@@ -8,7 +8,7 @@ use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
 use pyo3::sync::{MutexExt, PyOnceLock};
-use pyo3::types::{PyString, PyTuple, PyType};
+use pyo3::types::{PyInt, PyString, PyTuple, PyType};
 
 struct KindData {
     id: usize,
@@ -20,7 +20,7 @@ struct KindData {
     signature: Option<Signature>,
     literals: Box<[Py<PyType>]>,
     literal_sort_key: PyOnceLock<Py<PyAny>>,
-    whole_numbers: PyOnceLock<Py<PyAny>>,
+    convert_int: PyOnceLock<Py<PyAny>>,
     exprs_for_values: Mutex<Vec<(Py<PyAny>, Py<Expr>)>>,
 }
 
@@ -73,7 +73,7 @@ fn new_kind_data(
         signature,
         literals,
         literal_sort_key: PyOnceLock::new(),
-        whole_numbers: PyOnceLock::new(),
+        convert_int: PyOnceLock::new(),
         exprs_for_values: Mutex::new(Vec::new()),
     }))
 }
@@ -109,6 +109,29 @@ fn integer_if_denominator_is_one<'py>(
 fn literal<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResult<Bound<'py, Expr>> {
     let value = integer_if_denominator_is_one(kind, value)?;
     new_expr(value.py(), kind, Form::Literal { value: value.unbind() })
+}
+
+fn literal_if_accepted<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResult<Option<Bound<'py, Expr>>> {
+    if kind.accepts(value) {
+        return literal(kind, value).map(Some);
+    }
+    let py = value.py();
+    let Some(convert_int) = kind.convert_int.get(py) else { return Ok(None) };
+    if !value.is_exact_instance_of::<PyInt>() {
+        return Ok(None);
+    }
+    let converted = convert_int.bind(py).call1((value,))?;
+    if !kind.accepts(&converted) {
+        let types = literal_type_names(py, &kind.literals)?;
+        return Err(PyTypeError::new_err(format!(
+            "{}: convert_int turned {} into {}, which is not a literal of type {}",
+            kind.name,
+            describe(value),
+            describe(&converted),
+            types.join(" or ")
+        )));
+    }
+    literal(kind, &converted).map(Some)
 }
 
 fn kind_object(py: Python<'_>, data: KindRef) -> PyResult<Py<Kind>> {
@@ -149,8 +172,8 @@ impl Kind {
         if let Ok(name) = head.cast::<PyString>() {
             return new_expr(py, self.data, Form::Symbol { name: name.clone().unbind() });
         }
-        if self.data.accepts(head) {
-            return literal(self.data, head);
+        if let Some(node) = literal_if_accepted(self.data, head)? {
+            return Ok(node);
         }
         let exprs_for_values = self.data.exprs_for_values(py);
         if let Some((_, expr)) = exprs_for_values.iter().find(|(value, _)| value.is(head)) {
@@ -160,6 +183,9 @@ impl Kind {
         let mut accepted = vec!["a name (a str)".to_string()];
         if !types.is_empty() {
             accepted.push(format!("a literal of type {}", types.join(" or ")));
+        }
+        if self.data.convert_int.get(py).is_some() {
+            accepted.push("an int".to_string());
         }
         accepted.extend(exprs_for_values.iter().map(|(value, _)| describe(value.bind(py))));
         let note = if accepted.len() == 1 { "; it accepts no literals" } else { "" };
@@ -206,11 +232,6 @@ impl Kind {
     fn literals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         PyTuple::new(py, self.data.literals.iter().map(|t| t.clone_ref(py)))
     }
-
-    #[getter]
-    fn whole_numbers(&self, py: Python<'_>) -> Option<Py<PyAny>> {
-        self.data.whole_numbers.get(py).map(|function| function.clone_ref(py))
-    }
 }
 
 fn literal_type_names(py: Python<'_>, types: &[Py<PyType>]) -> PyResult<Vec<String>> {
@@ -255,13 +276,13 @@ fn calling_with_returns(kind: &Bound<'_, Kind>, value: Py<PyAny>, expr: &Bound<'
 }
 
 #[pyfunction]
-#[pyo3(signature = (name, literals=None, literal_sort_key=None, whole_numbers=None))]
+#[pyo3(signature = (name, literals=None, literal_sort_key=None, convert_int=None))]
 fn declare_kind(
     py: Python<'_>,
     name: String,
     literals: Option<&Bound<'_, PyAny>>,
     literal_sort_key: Option<&Bound<'_, PyAny>>,
-    whole_numbers: Option<&Bound<'_, PyAny>>,
+    convert_int: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<Py<Kind>> {
     let literals = literal_types(&name, literals)?;
     let data = new_kind_data(name, None, Box::new([]), None, literals);
@@ -275,15 +296,15 @@ fn declare_kind(
         }
         data.literal_sort_key.get_or_init(py, || key.clone().unbind());
     }
-    if let Some(function) = whole_numbers {
+    if let Some(function) = convert_int {
         if !function.is_callable() {
             return Err(PyTypeError::new_err(format!(
-                "{}: whole_numbers must be a function from an int to the value of a literal, got {}",
+                "{}: convert_int must be a function from an int to the value of a literal, got {}",
                 data.name,
                 describe(function)
             )));
         }
-        data.whole_numbers.get_or_init(py, || function.clone().unbind());
+        data.convert_int.get_or_init(py, || function.clone().unbind());
     }
     kind_object(py, data)
 }
@@ -903,14 +924,16 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
                     converted.push(arg.to_owned());
                 }
             }
-            Err(_) if expected.accepts(&arg) => {
-                let node = literal(expected, &arg)?;
+            Ok(_) => return Err(wrong_kind(py, expr, expected, &arg)),
+            Err(_) => {
+                let Some(node) = literal_if_accepted(expected, &arg)? else {
+                    return Err(wrong_kind(py, expr, expected, &arg));
+                };
                 hash = hash.zip(node.get().hash).map(|(h, a)| mix(h, a as usize));
                 converted
                     .get_or_insert_with(|| args.iter().take(position).collect())
                     .push(node.into_any());
             }
-            _ => return Err(wrong_kind(py, expr, expected, &arg)),
         }
     }
     let args = match converted {
@@ -1015,10 +1038,13 @@ fn reflected<'py>(
     operator: Operator,
 ) -> PyResult<Bound<'py, PyAny>> {
     let kind = right.get().kind;
-    if left.cast_exact::<Expr>().is_err() && kind.accepts(left) {
-        binary(&literal(kind, left)?, right.as_any(), operator)
-    } else {
-        Ok(right.py().NotImplemented().into_bound(right.py()))
+    let node = match left.cast_exact::<Expr>() {
+        Ok(_) => None,
+        Err(_) => literal_if_accepted(kind, left)?,
+    };
+    match node {
+        Some(node) => binary(&node, right.as_any(), operator),
+        None => Ok(right.py().NotImplemented().into_bound(right.py())),
     }
 }
 
