@@ -1,11 +1,74 @@
+import importlib.util
 import random
+import re
+from pathlib import Path
 
 import pytest
+
+from exprcore._core import Expr
+from exprcore.normalising import normalise
+from exprcore_numbers import NumberKind
+from exprcore_numbers.lean import to_lean_claim
+
+
+def _load_generate_test_claims():
+    path = Path(__file__).resolve().parents[1] / "lean" / "generate_test_claims.py"
+    spec = importlib.util.spec_from_file_location("generate_test_claims", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+lean_claims = _load_generate_test_claims()
+
+
+def require_proof(statement, test):
+    name = lean_claims.name_of(statement)
+    found = lean_claims.declarations(lean_claims.PATH.read_text(encoding="utf-8")).get(name)
+    fix = "run python lean/generate_test_claims.py, then lake build in lean/"
+    if found is None:
+        pytest.fail(
+            f"no Lean proof for {test}: {fix}, or add to {lean_claims.PATH.name}\n\n"
+            f"{statement} :={lean_claims.GENERAL_TACTIC}\n",
+            pytrace=False,
+        )
+    if found[0] != statement:
+        pytest.fail(
+            f"the Lean proof for {test} is for another claim: {fix}\n\n"
+            f"the test claims\n\n{statement}\n\n{lean_claims.PATH.name} proves\n\n{found[0]}\n",
+            pytrace=False,
+        )
+
+
+@pytest.fixture
+def check_normalises(request):
+    """Assert that normalise(original) is expected and, in a test marked proved_in_lean, that Lean proves them equal.
+
+    >>> @pytest.mark.proved_in_lean
+    ... def test_zero_absorbs_a_logarithm_of_a_nonzero_number(check_normalises):
+    ...     check_normalises(log(x) * 0, 0, known=[Ne(x, 0)])
+    """
+    is_marked = request.node.get_closest_marker("proved_in_lean") is not None
+    statements = []
+
+    def check(original, expected, known=()):
+        expected = expected if isinstance(expected, Expr) else NumberKind(expected)
+        if is_marked:
+            test = re.sub(r"\W+", "_", request.node.name).strip("_")
+            name = f"{request.node.module.__name__}.{test}_{len(statements) + 1}"
+            statements.append(to_lean_claim(name, original, expected, known))
+            request.node.user_properties.append(("lean_claim", statements[-1]))
+        assert normalise(original, lambda condition: condition in known) == expected
+        if is_marked and not request.config.option.no_lean_proof_required:
+            require_proof(statements[-1], request.node.nodeid)
+
+    return check
 
 
 def pytest_addoption(parser):
     parser.addoption("--fuzz-seed", type=int, default=None)
     parser.addoption("--fuzz-examples", type=int, default=100)
+    parser.addoption("--no-lean-proof-required", action="store_true")
 
 
 def pytest_configure(config):

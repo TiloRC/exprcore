@@ -35,10 +35,10 @@ def same(e, expected, known=None):
     return normalise(e, known) == normalise(expected)
 
 
+@pytest.mark.proved_in_lean
 @pytest.mark.parametrize("e, expected", [
     (x + (y + x) + 0, nr.Add(x, x, y)),
     (z * (y * 1) * x, nr.Mul(x, y, z)),
-    (nr.Add(3, 2), nr.Add(2, 3)),
     (nr.Add(), 0),
     (nr.Mul(x), x),
     (nr.Mul(1, 1), 1),
@@ -48,6 +48,13 @@ def same(e, expected, known=None):
     (Or(p, true, q), true),
     (And(p, false), false),
     (Or(p, Or(q, p)), Or(p, q)),
+])
+def test_the_declared_laws_of_numbers_and_booleans(e, expected, check_normalises):
+    check_normalises(e, expected)
+
+
+@pytest.mark.parametrize("e, expected", [
+    (nr.Add(3, 2), nr.Add(2, 3)),
     (Max(x, y, x, Max(y, 3)), Max(3, x, y)),
     (Max(x, x), x),
     (Max(), Max()),
@@ -108,6 +115,7 @@ def test_the_order_of_the_keywords_does_not_change_the_result(order):
         assert same(e, expected)
 
 
+@pytest.mark.proved_in_lean
 @pytest.mark.parametrize("e, expected", [
     (sin(x) * 0, 0),
     (exp(sin(x)) * 0, 0),
@@ -115,15 +123,20 @@ def test_the_order_of_the_keywords_does_not_change_the_result(order):
     (tan(x) * y * 0, nr.Mul(0, y, tan(x))),
     (x / x, nr.Mul(x, x ** -1)),
 ])
-def test_nothing_without_a_value_is_erased(e, expected):
-    assert same(e, expected)
+def test_nothing_without_a_value_is_erased(e, expected, check_normalises):
+    check_normalises(e, expected)
 
 
-def test_known_conditions_allow_more():
-    assert same(log(x) * 0, 0, known=lambda c: c == Ne(x, 0))
+@pytest.mark.proved_in_lean
+def test_known_conditions_allow_more(check_normalises):
+    check_normalises(log(x) * 0, 0, known=[Ne(x, 0)])
+
+
+def test_a_condition_is_known_only_where_known_returns_true_itself():
     assert same(log(x) * 0, nr.Mul(0, log(x)), known=lambda c: 1)
 
 
+@pytest.mark.proved_in_lean
 @pytest.mark.parametrize("e, expected", [
     (Pow(x, 1), Pow(x, 1)),
     (Pow(x * 1, 0 + nr.Mul(1)), Pow(x, 1)),
@@ -132,8 +145,8 @@ def test_known_conditions_allow_more():
     (Not(And(q, p, true)), Not(And(p, q))),
     (exp(log(y + 0)), exp(log(y))),
 ])
-def test_other_heads_only_get_normal_arguments(e, expected):
-    assert normalise(e) == expected
+def test_other_heads_only_get_normal_arguments(e, expected, check_normalises):
+    check_normalises(e, expected)
 
 
 def test_a_normal_form_is_its_own_normal_form():
@@ -169,18 +182,21 @@ def test_a_lambda_applied_to_arguments_is_a_head_without_properties():
     assert normalise(times(y, 1)) == times(y, 1)
 
 
-def test_an_absorbing_element_beside_an_argument_without_a_value_erases_nothing():
+@pytest.mark.proved_in_lean
+def test_an_absorbing_element_beside_an_argument_without_a_value_erases_nothing(check_normalises):
     expected = nr.Mul(0, y, log(x))
-    assert normalise(nr.Mul(nr.Mul(log(x), 0), y)) == expected
-    assert normalise(nr.Mul(log(x), 0, y)) == expected
+    check_normalises(nr.Mul(nr.Mul(log(x), 0), y), expected)
+    check_normalises(nr.Mul(log(x), 0, y), expected)
 
 
-def test_an_absorbing_element_erases_the_arguments_inside_its_own_brackets():
-    assert normalise(nr.Mul(log(x), nr.Mul(0, y))) == nr.Mul(0, log(x))
+@pytest.mark.proved_in_lean
+def test_an_absorbing_element_erases_the_arguments_inside_its_own_brackets(check_normalises):
+    check_normalises(nr.Mul(log(x), nr.Mul(0, y)), nr.Mul(0, log(x)))
 
 
-def test_an_argument_that_becomes_the_same_head_once_normal_is_spliced():
-    assert normalise(nr.Add(x, nr.Mul(1, nr.Add(y, z)))) == nr.Add(x, y, z)
+@pytest.mark.proved_in_lean
+def test_an_argument_that_becomes_the_same_head_once_normal_is_spliced(check_normalises):
+    check_normalises(nr.Add(x, nr.Mul(1, nr.Add(y, z))), nr.Add(x, y, z))
 
 
 @pytest.mark.xfail(
