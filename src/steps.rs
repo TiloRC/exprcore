@@ -1,0 +1,387 @@
+use std::collections::HashMap;
+
+use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::prelude::*;
+use pyo3::types::{PyInt, PyList, PySet, PyTuple};
+
+use crate::normalise::{has_a_value, properties_of, Action, Normaliser, ResolvedStep};
+use crate::{apply, sorted_expressions, structural_eq, Expr};
+
+const LARGEST_NATIVE_REPEAT: isize = 1 << 16;
+
+struct Node<'a, 'py> {
+    normaliser: &'a Bound<'py, Normaliser>,
+    head: &'a Bound<'py, Expr>,
+    is_associative: bool,
+    is_commutative: bool,
+    steps: &'a [ResolvedStep],
+}
+
+enum Keep<'py> {
+    Count(isize),
+    Object(Bound<'py, PyAny>),
+}
+
+fn keep_of(kept: Bound<'_, PyAny>) -> Keep<'_> {
+    if kept.is_exact_instance_of::<PyInt>() {
+        if let Ok(count) = kept.extract::<isize>() {
+            if count <= LARGEST_NATIVE_REPEAT {
+                return Keep::Count(count);
+            }
+        }
+    }
+    Keep::Object(kept)
+}
+
+fn equal<'py>(a: &Bound<'py, PyAny>, b: &Bound<'py, PyAny>) -> PyResult<bool> {
+    match (a.cast_exact::<Expr>(), b.cast_exact::<Expr>()) {
+        (Ok(a), Ok(b)) => structural_eq(a, b),
+        _ => a.eq(b),
+    }
+}
+
+fn equal_or_same<'py>(a: &Bound<'py, PyAny>, b: &Bound<'py, PyAny>) -> PyResult<bool> {
+    Ok(a.is(b) || equal(a, b)?)
+}
+
+fn same_items<'py>(a: &[Bound<'py, PyAny>], b: &[Bound<'py, PyAny>]) -> PyResult<bool> {
+    if a.len() != b.len() {
+        return Ok(false);
+    }
+    for (x, y) in a.iter().zip(b) {
+        if !equal_or_same(x, y)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn hash_of(arg: &Bound<'_, PyAny>) -> Option<isize> {
+    arg.cast_exact::<Expr>().ok().and_then(|arg| arg.get().hash)
+}
+
+fn same_hashes(a: &[Bound<'_, PyAny>], b: &[Bound<'_, PyAny>]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| hash_of(x) == hash_of(y))
+}
+
+fn sets_compare_or_hash_in_python(args: &[Bound<'_, PyAny>]) -> bool {
+    let mut first_with_hash = HashMap::with_capacity(args.len());
+    for arg in args {
+        let Some(hash) = hash_of(arg) else { return true };
+        let first = first_with_hash.entry(hash).or_insert_with(|| arg.as_ptr());
+        if *first != arg.as_ptr() {
+            return true;
+        }
+    }
+    false
+}
+
+fn set_of<'py>(items: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    items.py().get_type::<PySet>().call1((items,))
+}
+
+fn tuple_of<'py>(items: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    items.py().get_type::<PyTuple>().call1((items,))
+}
+
+fn sorted_items<'py>(items: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    let py = items.py();
+    let items: Vec<Bound<'py, PyAny>> = py.get_type::<PyList>().call1((items,))?.try_iter()?.collect::<PyResult<_>>()?;
+    Ok(PyList::new(py, sorted_expressions(&items)?)?.into_any())
+}
+
+struct GroupBy<'py, I> {
+    items: I,
+    target: Option<Bound<'py, PyAny>>,
+    current: Option<Bound<'py, PyAny>>,
+}
+
+impl<'py, I: Iterator<Item = PyResult<Bound<'py, PyAny>>>> GroupBy<'py, I> {
+    fn new(items: I) -> Self {
+        GroupBy { items, target: None, current: None }
+    }
+
+    fn advance(&mut self) -> PyResult<bool> {
+        match self.items.next() {
+            Some(item) => {
+                self.current = Some(item?);
+                Ok(true)
+            }
+            None => Ok(false),
+        }
+    }
+
+    fn next_group(&mut self) -> PyResult<Option<(Bound<'py, PyAny>, isize)>> {
+        loop {
+            if let Some(current) = &self.current {
+                let Some(target) = &self.target else { break };
+                if !equal_or_same(target, current)? {
+                    break;
+                }
+            }
+            if !self.advance()? {
+                return Ok(None);
+            }
+        }
+        let target = self.current.clone().expect("a group starts at an item");
+        self.target = Some(target.clone());
+        let mut copies = 0;
+        loop {
+            if self.current.is_none() && !self.advance()? {
+                break;
+            }
+            if !equal_or_same(&target, self.current.as_ref().expect("an item was read"))? {
+                break;
+            }
+            self.current = None;
+            copies += 1;
+        }
+        Ok(Some((target, copies)))
+    }
+}
+
+pub fn apply_property_steps<'py>(
+    normaliser: &Bound<'py, Normaliser>,
+    head: &Bound<'py, Expr>,
+    args: Vec<Bound<'py, PyAny>>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py = head.py();
+    let properties = properties_of(head)?;
+    let steps = properties.map(|properties| properties.steps(py));
+    let node = Node {
+        normaliser,
+        head,
+        is_associative: properties.is_some_and(|properties| properties.is_associative),
+        is_commutative: properties.is_some_and(|properties| properties.is_commutative),
+        steps: steps.as_deref().unwrap_or(&[]),
+    };
+    let identity = properties.and_then(|properties| properties.identity_element.as_ref()).map(|identity| identity.bind(py));
+    if !node.is_associative && args.len() != 2 {
+        return node.applied(args);
+    }
+    if node.steps.iter().any(|step| step.action == Action::PythonWhole) {
+        let args = node.objects_until_unchanged(PyList::new(py, &args)?.into_any())?;
+        if args.len()? == 1 {
+            return args.get_item(0);
+        }
+        if let (false, Some(identity)) = (args.is_truthy()?, identity) {
+            return Ok(identity.clone());
+        }
+        return node.applied(args.try_iter()?.collect::<PyResult<_>>()?);
+    }
+    let mut args = node.items_until_unchanged(args)?;
+    if args.len() == 1 {
+        return Ok(args.pop().expect("one argument"));
+    }
+    if let (true, Some(identity)) = (args.is_empty(), identity) {
+        return Ok(identity.clone());
+    }
+    node.applied(args)
+}
+
+impl<'py> Node<'_, 'py> {
+    fn applied(&self, args: Vec<Bound<'py, PyAny>>) -> PyResult<Bound<'py, PyAny>> {
+        let args = if self.is_commutative { sorted_expressions(&args)? } else { args };
+        Ok(apply(self.head, &PyTuple::new(self.head.py(), &args)?)?.into_any())
+    }
+
+    fn never_stops(&self, args: &Bound<'py, PyAny>) -> PyResult<PyErr> {
+        Ok(PyRuntimeError::new_err(format!("the steps for {} never stop changing {}", self.head.repr()?, args.repr()?)))
+    }
+
+    fn call(&self, step: &ResolvedStep, first: Bound<'py, PyAny>, second: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        let py = self.head.py();
+        let function = step.function.bind(py);
+        match &step.declared_value {
+            Some(value) => function.call1((first, second, value.bind(py))),
+            None => function.call1((first, second)),
+        }
+    }
+
+    fn items_until_unchanged(&self, mut args: Vec<Bound<'py, PyAny>>) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        let py = self.head.py();
+        let mut seen_before: Vec<Vec<Bound<'py, PyAny>>> = Vec::new();
+        let mut seen_before_in_python: Option<Bound<'py, PySet>> = None;
+        loop {
+            if self.is_commutative {
+                args = sorted_expressions(&args)?;
+            }
+            let all_hashed_in_the_core = args.iter().all(|arg| hash_of(arg).is_some());
+            let repeated = match &seen_before_in_python {
+                None if all_hashed_in_the_core => {
+                    let mut repeated = false;
+                    for earlier in &seen_before {
+                        if same_hashes(earlier, &args) && same_items(earlier, &args)? {
+                            repeated = true;
+                            break;
+                        }
+                    }
+                    if !repeated {
+                        seen_before.push(args.clone());
+                    }
+                    repeated
+                }
+                _ => {
+                    let seen = match &seen_before_in_python {
+                        Some(seen) => seen.clone(),
+                        None => {
+                            let seen = PySet::empty(py)?;
+                            for earlier in seen_before.drain(..) {
+                                seen.add(PyTuple::new(py, earlier)?)?;
+                            }
+                            seen_before_in_python = Some(seen.clone());
+                            seen
+                        }
+                    };
+                    let repeated = seen.contains(PyTuple::new(py, &args)?)?;
+                    if !repeated {
+                        seen.add(PyTuple::new(py, &args)?)?;
+                    }
+                    repeated
+                }
+            };
+            if repeated {
+                return Err(self.never_stops(&PyList::new(py, &args)?.into_any())?);
+            }
+            let mut after_steps = args.clone();
+            for step in self.steps {
+                after_steps = self.items_after_step(step, after_steps)?;
+            }
+            if same_items(&after_steps, &args)? {
+                return Ok(args);
+            }
+            args = after_steps;
+        }
+    }
+
+    fn items_after_step(&self, step: &ResolvedStep, args: Vec<Bound<'py, PyAny>>) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        let py = self.head.py();
+        let value = step.declared_value.as_ref().map(|value| value.bind(py));
+        match step.action {
+            Action::OnlyTheAbsorbingElement => {
+                self.only_the_absorbing_element(step, args, value.expect("absorbing_element has a value"))
+            }
+            Action::PythonWhole => unreachable!("heads with whole steps keep their arguments in Python lists"),
+            _ => self.per_argument(step, args.into_iter().map(Ok)),
+        }
+    }
+
+    fn per_argument(
+        &self,
+        step: &ResolvedStep,
+        args: impl Iterator<Item = PyResult<Bound<'py, PyAny>>>,
+    ) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        let py = self.head.py();
+        let value = step.declared_value.as_ref().map(|value| value.bind(py));
+        let mut groups = GroupBy::new(args);
+        let mut kept = Vec::new();
+        while let Some((arg, copies)) = groups.next_group()? {
+            let keep = match step.action {
+                Action::NoCopiesOfTheIdentity => {
+                    Keep::Count(if equal(&arg, value.expect("identity_element has a value"))? { 0 } else { copies })
+                }
+                Action::OneCopyOfEach => Keep::Count(copies.min(1)),
+                _ => keep_of(self.call(step, arg.clone(), copies.into_pyobject(py)?.into_any())?),
+            };
+            let none_kept = match &keep {
+                Keep::Count(count) => *count == 0,
+                Keep::Object(kept) => kept.eq(0)?,
+            };
+            let keep = if none_kept && !has_a_value(self.normaliser, &arg)? { Keep::Count(copies) } else { keep };
+            match keep {
+                Keep::Count(count) => kept.extend(std::iter::repeat_n(arg, count.max(0) as usize)),
+                Keep::Object(count) => {
+                    let repeated = PyList::new(py, [&arg])?.as_any().mul(count)?;
+                    for item in repeated.try_iter()? {
+                        kept.push(item?);
+                    }
+                }
+            }
+        }
+        Ok(kept)
+    }
+
+    fn only_the_absorbing_element(
+        &self,
+        step: &ResolvedStep,
+        args: Vec<Bound<'py, PyAny>>,
+        absorbing: &Bound<'py, PyAny>,
+    ) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        let py = self.head.py();
+        let mut found = false;
+        for arg in &args {
+            if equal_or_same(arg, absorbing)? {
+                found = true;
+                break;
+            }
+        }
+        if !found && !sets_compare_or_hash_in_python(&args) {
+            return Ok(args);
+        }
+        let args = PyList::new(py, args)?.into_any();
+        let new_args = if found { PyList::new(py, [absorbing])?.into_any() } else { args.clone() };
+        self.keeping_arguments_without_a_value(step, args, new_args)?.try_iter()?.collect()
+    }
+
+    fn keeping_arguments_without_a_value(
+        &self,
+        step: &ResolvedStep,
+        args: Bound<'py, PyAny>,
+        new_args: Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        if self.is_associative {
+            let added = set_of(&new_args)?.sub(set_of(&args)?)?;
+            for added in added.try_iter()? {
+                let added = added?;
+                if !added.getattr("is_atom")?.is_truthy()? && added.getattr("head")?.eq(self.head)? {
+                    let (name, head) = (step.function.bind(self.head.py()).getattr("__name__")?, self.head.repr()?);
+                    return Err(PyValueError::new_err(format!(
+                        "the step {} put {} among the arguments of {head}: {head} is associative, so the step \
+                         has to put the arguments of {} there instead",
+                        name.str()?,
+                        added.repr()?,
+                        added.repr()?
+                    )));
+                }
+            }
+        }
+        let removed = set_of(&args)?.sub(set_of(&new_args)?)?;
+        for arg in removed.try_iter()? {
+            if !has_a_value(self.normaliser, &arg?)? {
+                return Ok(args);
+            }
+        }
+        Ok(new_args)
+    }
+
+    fn objects_until_unchanged(&self, mut args: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        let seen_before = PySet::empty(self.head.py())?;
+        loop {
+            if self.is_commutative {
+                args = sorted_items(&args)?;
+            }
+            if seen_before.contains(tuple_of(&args)?)? {
+                return Err(self.never_stops(&args)?);
+            }
+            seen_before.add(tuple_of(&args)?)?;
+            let mut after_steps = args.clone();
+            for step in self.steps {
+                after_steps = self.object_after_step(step, after_steps)?;
+            }
+            if after_steps.eq(&args)? {
+                return Ok(args);
+            }
+            args = after_steps;
+        }
+    }
+
+    fn object_after_step(&self, step: &ResolvedStep, args: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        match step.action {
+            Action::PythonWhole | Action::OnlyTheAbsorbingElement => {
+                let new_args = self.call(step, self.head.clone().into_any(), args.clone())?;
+                self.keeping_arguments_without_a_value(step, args, new_args)
+            }
+            _ => Ok(PyList::new(self.head.py(), self.per_argument(step, args.try_iter()?)?)?.into_any()),
+        }
+    }
+}

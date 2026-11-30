@@ -28,6 +28,12 @@ declare_property("is_differential_sorted_pairs")
 declare_property("is_differential_doubling")
 declare_property("is_differential_swinging")
 declare_property("is_differential_nesting")
+declare_property("is_differential_reversing")
+declare_property("is_differential_shrinking")
+declare_property("is_differential_tupled")
+declare_property("is_differential_generating")
+declare_property("is_differential_unwrapping")
+declare_property("is_differential_odd_counting")
 
 
 @step("differential_period", per_argument=True)
@@ -72,6 +78,69 @@ def _nest_the_first_two(head, args):
     return args
 
 
+@step("is_differential_reversing")
+def _reverse_in_place(head, args):
+    if len(args) > 2 and args[0].is_literal:
+        args.reverse()
+    return args
+
+
+@step("is_differential_shrinking")
+def _shrink_in_place_and_return_a_copy(head, args):
+    copy = list(args)
+    if len(args) > 3 and n(9) in args:
+        args.pop()
+    return copy
+
+
+@step("is_differential_tupled")
+def _as_a_tuple(head, args):
+    return tuple(args) if len(args) % 2 else args
+
+
+@step("is_differential_generating")
+def _as_a_generator(head, args):
+    return (arg for arg in args) if n(2) in args else args
+
+
+@step("is_differential_unwrapping")
+def _two_as_a_python_int(head, args):
+    return [2 if arg == n(2) else arg for arg in args]
+
+
+class AddsAFive:
+    def __rmul__(self, other):
+        return other + [n(5)]
+
+
+@step("is_differential_odd_counting", per_argument=True)
+def _odd_counts(arg, copies):
+    counts = [True, False, 0.0, 1.0, -1, 10**30, AddsAFive(), copies, 0, 2]
+    return counts[len(repr(arg)) % len(counts)]
+
+
+comparisons = []
+
+
+class Logged:
+    def __init__(self, value):
+        self.value = value
+
+    def __eq__(self, other):
+        comparisons.append(("==", self.value, getattr(other, "value", other)))
+        return isinstance(other, Logged) and self.value == other.value
+
+    def __lt__(self, other):
+        comparisons.append(("<", self.value, other.value))
+        return self.value < other.value
+
+    def __hash__(self):
+        return hash(self.value // 2)
+
+    def __repr__(self):
+        return f"Logged({self.value})"
+
+
 undo = declare_function("DiffUndo", NumberKind, returns=NumberKind, domain=true)
 Bag = head("DiffBag")
 declare_properties(
@@ -107,6 +176,32 @@ declare_properties(Spin, is_associative=True, is_commutative=True, identity_elem
 Listed = declare_kind("DiffListed", literals=list)
 Join = declare_function("DiffJoin", Many(Listed), returns=Listed, domain=true)
 declare_properties(Join, is_associative=True)
+Rev = head("DiffRev")
+declare_properties(Rev, is_associative=True, is_differential_reversing=True, identity_element=0)
+Shrink = head("DiffShrink")
+declare_properties(Shrink, is_associative=True, is_differential_shrinking=True)
+Tupled = head("DiffTupled")
+declare_properties(Tupled, is_associative=True, is_commutative=True, is_differential_tupled=True, absorbing_element=9)
+Generating = head("DiffGenerating")
+declare_properties(Generating, is_associative=True, is_differential_generating=True, identity_element=0)
+Unwrap = head("DiffUnwrap")
+declare_properties(Unwrap, is_associative=True, is_differential_unwrapping=True)
+Counting = head("DiffCounting")
+declare_properties(Counting, is_associative=True, is_commutative=True, is_differential_odd_counting=True)
+LoggedKind = declare_kind("DiffLogged", literals=Logged)
+logged_heads = []
+for name, ordered, extra in [
+    ("DiffGather", True, {"differential_period": 2}),
+    ("DiffGatherSeq", False, {"differential_period": 2}),
+    ("DiffGatherWhole", True, {"is_differential_sorted_pairs": True}),
+    ("DiffGatherTupled", False, {"is_differential_tupled": True}),
+]:
+    logged_head = declare_function(name, Many(LoggedKind), returns=LoggedKind, domain=true)
+    declare_properties(
+        logged_head, is_associative=True, is_commutative=ordered, identity_element=LoggedKind(Logged(0)),
+        absorbing_element=LoggedKind(Logged(9)), is_idempotent=True, **extra,
+    )
+    logged_heads.append(logged_head)
 t = NumberKind("t")
 reciprocal = declare_function("DiffReciprocal", t, returns=NumberKind, domain=Ne(t, 0))
 square = Lambda(t, t * t)
@@ -114,7 +209,7 @@ partial = Lambda(t, log(t))
 
 number_heads = [
     Add, Mul, Bag, Seq, Cat, Pair, Plain, Tally, Climb, Twice, Odd, Swing, Nest,
-    sin, log, undo, reciprocal, Pow,
+    sin, log, undo, reciprocal, Pow, Rev, Shrink, Tupled, Generating, Unwrap, Counting,
 ]
 boolean_heads = [And, Or, Xor, Not]
 
@@ -157,8 +252,18 @@ def listed_leaf(rng):
     return rng.choice([Listed([1]), Listed("a"), Listed("b")])
 
 
+shared_logged = [LoggedKind(Logged(value)) for value in range(10)]
+
+
+def logged_leaf(rng):
+    value = rng.choice([0, 1, 2, 3, 4, 9, 9])
+    return rng.choice([shared_logged[value], LoggedKind(Logged(value))])
+
+
 def odd_kinds(rng):
     roll = rng.random()
+    if roll < 0.4:
+        return tree(rng, 3, logged_leaf, logged_heads)
     if roll < 0.5:
         return tree(rng, 3, complex_leaf, [Spin])
     if roll < 0.8:
@@ -170,7 +275,7 @@ def anything(rng):
     roll = rng.random()
     if roll < 0.2:
         return tree(rng, 3, boolean_leaf, boolean_heads)
-    if roll < 0.25:
+    if roll < 0.35:
         return odd_kinds(rng)
     return number_tree(rng, rng.choice([2, 3, 4, 5]))
 
@@ -196,18 +301,23 @@ def known_functions():
             raise LookupError(f"nothing known about {condition!r}")
         return True
 
-    return [None, nothing, everything, x_is_not_zero, by_text, truthy_but_not_true, raising_for_y]
+    def logging(condition):
+        comparisons.append(("known", repr(condition)))
+        return len(repr(condition)) % 2 == 0
+
+    return [None, nothing, everything, x_is_not_zero, by_text, truthy_but_not_true, raising_for_y, logging]
 
 
 KNOWN = known_functions()
 
 
 def outcome(normaliser, e, known):
+    comparisons.clear()
     try:
         result = normaliser(e, known)
     except Exception as error:
-        return f"raises {type(error).__name__}: {error}"
-    return f"{result!r} of kind {result.kind!r}"
+        return f"raises {type(error).__name__}: {error}", list(comparisons)
+    return f"{result!r} of kind {getattr(result, 'kind', type(result))!r}", list(comparisons)
 
 
 def the_same(e, rng):

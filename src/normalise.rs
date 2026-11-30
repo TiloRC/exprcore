@@ -5,9 +5,10 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use pyo3::exceptions::{PyAttributeError, PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
-use pyo3::types::{PyBool, PyList, PySet, PyTuple};
+use pyo3::types::{PyBool, PyList, PyTuple};
 
-use crate::{apply, sorted_expressions, structural_eq, Expr, Form, PROPERTIES};
+use crate::steps::apply_property_steps;
+use crate::{structural_eq, Expr, Form, PROPERTIES};
 
 pub struct Behaviour {
     properties: PyOnceLock<HeadProperties>,
@@ -20,16 +21,16 @@ impl Behaviour {
     }
 }
 
-struct HeadProperties {
-    is_associative: bool,
-    is_commutative: bool,
-    identity_element: Option<Py<PyAny>>,
+pub struct HeadProperties {
+    pub is_associative: bool,
+    pub is_commutative: bool,
+    pub identity_element: Option<Py<PyAny>>,
     declared: Vec<(String, Py<PyAny>)>,
     resolved: Mutex<Option<(usize, Arc<[ResolvedStep]>)>>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Action {
+pub enum Action {
     NoCopiesOfTheIdentity,
     OneCopyOfEach,
     OnlyTheAbsorbingElement,
@@ -37,9 +38,10 @@ enum Action {
     PythonWhole,
 }
 
-struct ResolvedStep {
-    action: Action,
-    declared_value: Option<Py<PyAny>>,
+pub struct ResolvedStep {
+    pub action: Action,
+    pub function: Py<PyAny>,
+    pub declared_value: Option<Py<PyAny>>,
 }
 
 struct RegisteredStep {
@@ -79,7 +81,7 @@ fn built_in_action(py: Python<'_>, step: &RegisteredStep, has_value: bool) -> Ac
 }
 
 impl HeadProperties {
-    fn steps(&self, py: Python<'_>) -> Arc<[ResolvedStep]> {
+    pub fn steps(&self, py: Python<'_>) -> Arc<[ResolvedStep]> {
         let version = STEPS_VERSION.load(Ordering::Acquire);
         let mut resolved = self.resolved.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((resolved_version, steps)) = resolved.as_ref() {
@@ -97,6 +99,7 @@ impl HeadProperties {
             let has_value = !name.starts_with("is_");
             steps.push(ResolvedStep {
                 action: built_in_action(py, step, has_value),
+                function: step.function.clone_ref(py),
                 declared_value: has_value.then(|| value.clone_ref(py)),
             });
         }
@@ -106,7 +109,7 @@ impl HeadProperties {
     }
 }
 
-fn properties_of<'a>(head: &'a Bound<'_, Expr>) -> PyResult<Option<&'a HeadProperties>> {
+pub fn properties_of<'a>(head: &'a Bound<'_, Expr>) -> PyResult<Option<&'a HeadProperties>> {
     let py = head.py();
     let expr = head.get();
     if expr.kind.signature.is_none() || PROPERTIES.get(py).is_none() {
@@ -129,22 +132,6 @@ fn error_of(result: PyResult<()>) -> PyErr {
 
 fn same_expr<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyResult<bool> {
     Ok(a.is(b) || structural_eq(a, b)?)
-}
-
-fn same_list<'py>(a: &[Bound<'py, Expr>], b: &[Bound<'py, Expr>]) -> PyResult<bool> {
-    if a.len() != b.len() {
-        return Ok(false);
-    }
-    for (x, y) in a.iter().zip(b) {
-        if !same_expr(x, y)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
-fn as_any<'py>(args: &[Bound<'py, Expr>]) -> Vec<Bound<'py, PyAny>> {
-    args.iter().map(|arg| arg.clone().into_any()).collect()
 }
 
 fn should_evaluate(args: &[Bound<'_, PyAny>]) -> bool {
@@ -317,7 +304,7 @@ fn holds<'py>(normaliser: &Bound<'py, Normaliser>, condition: &Bound<'py, PyAny>
     }
 }
 
-fn has_a_value<'py>(normaliser: &Bound<'py, Normaliser>, e: &Bound<'py, PyAny>) -> PyResult<bool> {
+pub fn has_a_value<'py>(normaliser: &Bound<'py, Normaliser>, e: &Bound<'py, PyAny>) -> PyResult<bool> {
     match e.cast_exact::<Expr>() {
         Ok(e) => expr_has_a_value(normaliser, e),
         Err(_) => {
@@ -365,7 +352,10 @@ fn at_node<'py>(
             return Ok(literal);
         }
     }
-    apply_property_steps(normaliser, head, args)
+    match head.cast_exact::<Expr>() {
+        Ok(head) => apply_property_steps(normaliser, head, args),
+        Err(_) => apply_property_steps_in_python(normaliser, head, &args),
+    }
 }
 
 fn apply_property_steps_in_python<'py>(
@@ -376,190 +366,6 @@ fn apply_property_steps_in_python<'py>(
     let py = head.py();
     let has_a_value = normaliser.getattr("has_a_value")?;
     hooks(py)?.apply_property_steps.bind(py).call1((head, PyList::new(py, args)?, has_a_value))
-}
-
-fn apply_property_steps<'py>(
-    normaliser: &Bound<'py, Normaliser>,
-    head: &Bound<'py, PyAny>,
-    args: Vec<Bound<'py, PyAny>>,
-) -> PyResult<Bound<'py, PyAny>> {
-    let py = head.py();
-    let Ok(head) = head.cast_exact::<Expr>() else {
-        return apply_property_steps_in_python(normaliser, head, &args);
-    };
-    let properties = properties_of(head)?;
-    let steps = properties.map(|properties| properties.steps(py));
-    let steps: &[ResolvedStep] = steps.as_deref().unwrap_or(&[]);
-    let all_native = steps.iter().all(|step| !matches!(step.action, Action::PythonPerArgument | Action::PythonWhole));
-    let exprs: Option<Vec<Bound<'py, Expr>>> = args.iter().map(|arg| arg.cast_exact::<Expr>().ok().cloned()).collect();
-    let (true, Some(mut args)) = (all_native, exprs) else {
-        return apply_property_steps_in_python(normaliser, head.as_any(), &args);
-    };
-    let is_associative = properties.is_some_and(|properties| properties.is_associative);
-    let is_commutative = properties.is_some_and(|properties| properties.is_commutative);
-    if is_associative || args.len() == 2 {
-        args = apply_steps_until_unchanged(normaliser, head, args, is_commutative, steps)?;
-        if args.len() == 1 {
-            return Ok(args.pop().expect("one argument").into_any());
-        }
-        if let (true, Some(identity)) = (args.is_empty(), properties.and_then(|p| p.identity_element.as_ref())) {
-            return Ok(identity.bind(py).clone());
-        }
-    }
-    if is_commutative {
-        args = sorted_exprs(&args)?;
-    }
-    Ok(apply(head, &PyTuple::new(py, &args)?)?.into_any())
-}
-
-fn sorted_exprs<'py>(args: &[Bound<'py, Expr>]) -> PyResult<Vec<Bound<'py, Expr>>> {
-    let sorted = sorted_expressions(&as_any(args))?;
-    Ok(sorted.into_iter().map(|arg| arg.cast_into().expect("sorting keeps expressions")).collect())
-}
-
-fn apply_steps_until_unchanged<'py>(
-    normaliser: &Bound<'py, Normaliser>,
-    head: &Bound<'py, Expr>,
-    mut args: Vec<Bound<'py, Expr>>,
-    is_commutative: bool,
-    steps: &[ResolvedStep],
-) -> PyResult<Vec<Bound<'py, Expr>>> {
-    let py = head.py();
-    let mut seen_before: Vec<Vec<Bound<'py, Expr>>> = Vec::new();
-    loop {
-        if is_commutative {
-            args = sorted_exprs(&args)?;
-        }
-        if args.iter().any(|arg| arg.get().hash.is_none()) {
-            let tuple = PyTuple::new(py, &args)?;
-            return Err(error_of(PySet::empty(py)?.contains(tuple).map(drop)));
-        }
-        for earlier in &seen_before {
-            if same_hashes(earlier, &args) && same_list(earlier, &args)? {
-                return Err(PyRuntimeError::new_err(format!(
-                    "the steps for {} never stop changing {}",
-                    head.repr()?,
-                    PyList::new(py, &args)?.repr()?
-                )));
-            }
-        }
-        seen_before.push(args.clone());
-        let mut after_steps = args.clone();
-        for step in steps {
-            after_steps = apply_native_step(normaliser, step, after_steps)?;
-        }
-        if same_list(&after_steps, &args)? {
-            return Ok(args);
-        }
-        args = after_steps;
-    }
-}
-
-fn same_hashes(a: &[Bound<'_, Expr>], b: &[Bound<'_, Expr>]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.get().hash == y.get().hash)
-}
-
-fn apply_native_step<'py>(
-    normaliser: &Bound<'py, Normaliser>,
-    step: &ResolvedStep,
-    args: Vec<Bound<'py, Expr>>,
-) -> PyResult<Vec<Bound<'py, Expr>>> {
-    let py = normaliser.py();
-    let value = step.declared_value.as_ref().map(|value| value.bind(py));
-    match step.action {
-        Action::NoCopiesOfTheIdentity => {
-            let identity = value.expect("identity_element has a value").cast_exact::<Expr>()?;
-            keep_copies(normaliser, args, |arg, copies| Ok(if same_expr(arg, identity)? { 0 } else { copies }))
-        }
-        Action::OneCopyOfEach => keep_copies(normaliser, args, |_, copies| Ok(copies.min(1))),
-        Action::OnlyTheAbsorbingElement => {
-            let absorbing = value.expect("absorbing_element has a value").cast_exact::<Expr>()?;
-            only_the_absorbing_element(normaliser, args, absorbing)
-        }
-        Action::PythonPerArgument | Action::PythonWhole => unreachable!("Python steps are applied in Python"),
-    }
-}
-
-fn keep_copies<'py>(
-    normaliser: &Bound<'py, Normaliser>,
-    args: Vec<Bound<'py, Expr>>,
-    mut copies_to_keep: impl FnMut(&Bound<'py, Expr>, isize) -> PyResult<isize>,
-) -> PyResult<Vec<Bound<'py, Expr>>> {
-    let mut kept = Vec::with_capacity(args.len());
-    let mut start = 0;
-    while start < args.len() {
-        let arg = &args[start];
-        let mut end = start + 1;
-        while end < args.len() && same_expr(arg, &args[end])? {
-            end += 1;
-        }
-        let copies = (end - start) as isize;
-        let mut keep = copies_to_keep(arg, copies)?;
-        if keep == 0 && !expr_has_a_value(normaliser, arg)? {
-            keep = copies;
-        }
-        for _ in 0..keep.max(0) {
-            kept.push(arg.clone());
-        }
-        start = end;
-    }
-    Ok(kept)
-}
-
-fn only_the_absorbing_element<'py>(
-    normaliser: &Bound<'py, Normaliser>,
-    args: Vec<Bound<'py, Expr>>,
-    absorbing: &Bound<'py, Expr>,
-) -> PyResult<Vec<Bound<'py, Expr>>> {
-    let mut found = false;
-    for arg in &args {
-        if same_expr(arg, absorbing)? {
-            found = true;
-            break;
-        }
-    }
-    if !found {
-        return Ok(args);
-    }
-    if absorbing.get().hash.is_none() {
-        return Err(error_of(PySet::new(absorbing.py(), [absorbing]).map(drop)));
-    }
-    let mut removed_applications: Vec<&Bound<'py, Expr>> = Vec::new();
-    for arg in &args {
-        if matches!(arg.get().form, Form::Apply { .. }) && !same_expr(arg, absorbing)? {
-            removed_applications.push(arg);
-        }
-    }
-    let all_have_values = match removed_applications.as_slice() {
-        [] => true,
-        [first, rest @ ..] if all_equal(first, rest)? => expr_has_a_value(normaliser, first)?,
-        _ => removed_have_values_in_set_order(normaliser, &as_any(&args), &[absorbing.clone().into_any()])?,
-    };
-    Ok(if all_have_values { vec![absorbing.clone()] } else { args })
-}
-
-fn all_equal<'py>(first: &Bound<'py, Expr>, rest: &[&Bound<'py, Expr>]) -> PyResult<bool> {
-    for other in rest {
-        if !same_expr(first, other)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
-fn removed_have_values_in_set_order<'py>(
-    normaliser: &Bound<'py, Normaliser>,
-    args: &[Bound<'py, PyAny>],
-    new_args: &[Bound<'py, PyAny>],
-) -> PyResult<bool> {
-    let py = normaliser.py();
-    let removed = PySet::new(py, args)?.as_any().sub(PySet::new(py, new_args)?)?;
-    for arg in removed.try_iter()? {
-        if !has_a_value(normaliser, &arg?)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
 }
 
 #[pyfunction(name = "_register_step")]
