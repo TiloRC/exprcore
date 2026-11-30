@@ -8,7 +8,13 @@ use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
 use pyo3::sync::{MutexExt, PyOnceLock};
-use pyo3::types::{PyString, PyTuple, PyType};
+use pyo3::types::{PyList, PyString, PyTuple, PyType};
+
+mod integers;
+mod normalise;
+mod sort;
+mod stack;
+mod steps;
 
 struct KindData {
     id: usize,
@@ -500,6 +506,7 @@ enum Form {
         declared_before: usize,
         names: Option<Py<PyTuple>>,
         symbols: Option<Box<[bool]>>,
+        behaviour: normalise::Behaviour,
     },
     Apply { head: Py<Expr>, args: Py<PyTuple> },
 }
@@ -552,6 +559,16 @@ fn is_same_value(x: &Bound<'_, PyAny>, y: &Bound<'_, PyAny>) -> PyResult<bool> {
 
 fn structural_eq<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyResult<bool> {
     let py = a.py();
+    if a.is(b) {
+        return Ok(true);
+    }
+    let (x, y) = (a.get(), b.get());
+    if !same_kind(x.kind, y.kind) || matches!((x.hash, y.hash), (Some(h), Some(k)) if h != k) {
+        return Ok(false);
+    }
+    if let (Form::Symbol { name: x }, Form::Symbol { name: y }) = (&x.form, &y.form) {
+        return x.bind(py).as_any().eq(y.bind(py));
+    }
     let mut pending = vec![(a.clone(), b.clone())];
     while let Some((a, b)) = pending.pop() {
         if a.is(&b) {
@@ -612,7 +629,16 @@ fn different_kinds_are_not_ordered(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> 
 }
 
 fn compare_names(a: &Bound<'_, PyString>, b: &Bound<'_, PyString>) -> PyResult<cmp::Ordering> {
-    Ok(a.to_cow()?.cmp(&b.to_cow()?))
+    Ok(utf8_of(a)?.cmp(utf8_of(b)?))
+}
+
+fn utf8_of<'a>(name: &'a Bound<'_, PyString>) -> PyResult<&'a [u8]> {
+    let mut size: pyo3::ffi::Py_ssize_t = 0;
+    let data = unsafe { pyo3::ffi::PyUnicode_AsUTF8AndSize(name.as_ptr(), &mut size) };
+    if data.is_null() {
+        return Err(PyErr::fetch(name.py()));
+    }
+    Ok(unsafe { std::slice::from_raw_parts(data as *const u8, size as usize) })
 }
 
 fn compare_literals(
@@ -710,6 +736,41 @@ fn compare_expressions_py(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> PyResult<
         return Err(different_kinds_are_not_ordered(a, b));
     }
     Ok(compare_expressions(a, b)? as i8)
+}
+
+static COMPARE_EXPRESSIONS: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+
+fn sorts_before<'py>(a: &Bound<'py, PyAny>, b: &Bound<'py, PyAny>) -> PyResult<bool> {
+    if let (Ok(a), Ok(b)) = (a.cast_exact::<Expr>(), b.cast_exact::<Expr>()) {
+        return Ok(compare_expressions_py(a, b)? < 0);
+    }
+    let py = a.py();
+    let compare = COMPARE_EXPRESSIONS.get(py).expect("the module sets _compare_expressions");
+    compare.bind(py).call1((a, b))?.lt(0)
+}
+
+static PYTHON_SORT: std::sync::OnceLock<sort::PythonSort> = std::sync::OnceLock::new();
+
+fn python_sort(py: Python<'_>) -> sort::PythonSort {
+    *PYTHON_SORT.get_or_init(|| match py.version_info() {
+        version if version >= (3, 13) => sort::PythonSort::Latest,
+        version if version >= (3, 11) => sort::PythonSort::UpTo312,
+        _ => sort::PythonSort::UpTo310,
+    })
+}
+
+fn sorted_expressions<'py>(items: &[Bound<'py, PyAny>]) -> PyResult<Vec<Bound<'py, PyAny>>> {
+    let Some(first) = items.first() else { return Ok(Vec::new()) };
+    let mut order: Vec<usize> = (0..items.len()).collect();
+    sort::sort_as_python_does(python_sort(first.py()), &mut order, |i, j| sorts_before(&items[i], &items[j]))?;
+    Ok(order.into_iter().map(|i| items[i].clone()).collect())
+}
+
+#[pyfunction(name = "_sorted_expressions")]
+fn sorted_expressions_py<'py>(items: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyList>> {
+    let py = items.py();
+    let items: Vec<Bound<'py, PyAny>> = items.try_iter()?.collect::<PyResult<_>>()?;
+    PyList::new(py, sorted_expressions(&items)?)
 }
 
 fn mix(hash: u64, part: usize) -> u64 {
@@ -1273,7 +1334,7 @@ fn declare_function<'py>(
     };
     let kind = function_kind(py, &kinds, returns)?;
     let declared_before = DECLARED_COUNT.fetch_add(1, Ordering::Relaxed);
-    new_expr(py, kind, Form::Declared { name, declared_before, names, symbols })
+    new_expr(py, kind, Form::Declared { name, declared_before, names, symbols, behaviour: normalise::Behaviour::new() })
 }
 
 #[pyfunction]
@@ -1284,7 +1345,13 @@ fn declare_constant<'py>(
 ) -> PyResult<Bound<'py, Expr>> {
     let kind = expect_kind(kind)?;
     let declared_before = DECLARED_COUNT.fetch_add(1, Ordering::Relaxed);
-    new_expr(py, kind, Form::Declared { name, declared_before, names: None, symbols: None })
+    new_expr(py, kind, Form::Declared {
+        name,
+        declared_before,
+        names: None,
+        symbols: None,
+        behaviour: normalise::Behaviour::new(),
+    })
 }
 
 #[pyfunction]
@@ -1338,7 +1405,12 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
         )
     })?;
     m.add("Many", many.clone_ref(m.py()))?;
-    m.add_function(wrap_pyfunction!(compare_expressions_py, m)?)?;
+    let compare = wrap_pyfunction!(compare_expressions_py, m)?;
+    m.add_function(compare.clone())?;
+    COMPARE_EXPRESSIONS.get_or_init(m.py(), || compare.into_any().unbind());
+    m.add_function(wrap_pyfunction!(sorted_expressions_py, m)?)?;
+    normalise::add_to_module(m)?;
+    integers::add_to_module(m)?;
     m.add_function(wrap_pyfunction!(declare_kind, m)?)?;
     m.add_function(wrap_pyfunction!(declare_kind_family, m)?)?;
     m.add_function(wrap_pyfunction!(function_kind_py, m)?)?;

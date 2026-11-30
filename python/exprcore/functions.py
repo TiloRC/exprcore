@@ -18,7 +18,7 @@ The arguments of a lambda are its variables and then its body.
     ((x,), Mul(x, x), True)
 """
 
-from ._core import Expr, FunctionKind, Symbol
+from ._core import Expr, FunctionKind, Symbol, _mark_lambda
 from .domains import declare_function
 from .logic import true
 
@@ -37,6 +37,7 @@ def _lambda_function(variable_kinds, body_kind):
             returns=FunctionKind(variable_kinds, body_kind),
             domain=true,
         )
+        _mark_lambda(_lambda_functions[key])
     return _lambda_functions[key]
 
 

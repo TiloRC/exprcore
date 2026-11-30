@@ -18,10 +18,12 @@ from __future__ import annotations
 
 from typing import Callable
 
-from exprcore_numbers._numbers import evaluate
+from exprcore_numbers._numbers import MAX_BITS, Add, Mul, NumberKind, evaluate
 
 from . import logic_rules  # noqa: F401
-from ._core import Expr
+from ._core import Expr, _Normaliser, _set_integer_arithmetic, _set_normalise_hooks
+from . import domains, functions
+from .domains import domain_of
 from .property_steps import apply_property_steps
 from .logic import true
 from .rewriting import _has_a_value
@@ -47,6 +49,18 @@ def normalise(e: Expr, known: Callable[[Expr], object] | None = None) -> Expr:
     Add(x, y, y)
     >>> normalise(log(x) * 0), normalise(log(x) * 0, lambda condition: condition == Ne(x, 0))
     (Mul(0, log(x)), 0)
+    """
+    if not isinstance(e, Expr):
+        raise TypeError(f"normalise expects an expression, got {e!r}")
+    return _Normaliser(known or None).normalise(e)
+
+
+def _normalise_in_python(e: Expr, known: Callable[[Expr], object] | None = None) -> Expr:
+    """
+    >>> from exprcore_numbers import NumberKind, log
+    >>> x = NumberKind("x")
+    >>> _normalise_in_python(x * 1 + log(x) * 0) == normalise(x * 1 + log(x) * 0)
+    True
     """
     return _normalise_with(bottom_up_every_node, e, known)
 
@@ -81,3 +95,7 @@ def _normalise_with(
         return _has_a_value(e, holds)
 
     return walk(e)
+
+
+_set_normalise_hooks(evaluate, vars(domains), vars(functions), true, _has_a_value, apply_property_steps)
+_set_integer_arithmetic(NumberKind, Add, Mul, MAX_BITS)

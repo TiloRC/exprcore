@@ -140,6 +140,7 @@ def declare_properties(F, **given):
         unordered(F)
     has = {name: v for name, v in bound.items() if v is not None and v is not False}
     _properties_of_function[F] = Properties(has)
+    _core._declare_properties_in_core(F, tuple(has.items()))
 
 
 def _properties_of(F):
