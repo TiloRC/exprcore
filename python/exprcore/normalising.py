@@ -22,7 +22,7 @@ from exprcore_numbers._numbers import evaluate
 
 from . import logic_rules  # noqa: F401
 from ._core import Expr, _Normaliser, _set_normalise_hooks
-from .domains import domain_of
+from .domains import _domains, domain_of
 from .property_steps import apply_property_steps
 from .logic import true
 from .rewriting import _has_a_value
@@ -96,4 +96,4 @@ def _normalise_with(
     return walk(e)
 
 
-_set_normalise_hooks(evaluate, domain_of, true, _has_a_value, apply_property_steps)
+_set_normalise_hooks(evaluate, _domains, true, _has_a_value, apply_property_steps)

@@ -5,10 +5,10 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use pyo3::exceptions::{PyAttributeError, PyRecursionError, PyRuntimeError, PyStopIteration, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
-use pyo3::types::{PyBool, PyList, PyTuple};
+use pyo3::types::{PyBool, PyDict, PyList, PyTuple};
 
 use crate::steps::apply_property_steps;
-use crate::{as_expr, structural_eq, Expr, Form, PROPERTIES};
+use crate::{apply, as_expr, same_kind, structural_eq, Expr, Form, KindRef, PROPERTIES};
 
 pub struct Behaviour {
     properties: PyOnceLock<HeadProperties>,
@@ -57,7 +57,7 @@ static BUILT_IN_STEPS: Mutex<Option<Arc<[Py<PyAny>; 3]>>> = Mutex::new(None);
 
 struct Hooks {
     evaluate: Py<PyAny>,
-    domain_of: Py<PyAny>,
+    domains: Py<PyDict>,
     true_: Py<Expr>,
     has_a_value: Py<PyAny>,
     apply_property_steps: Py<PyAny>,
@@ -342,11 +342,51 @@ fn start_deciding<'py>(e: &Bound<'py, Expr>) -> PyResult<Start<'py>> {
     if !matches!(head.get().form, Form::Declared { .. }) {
         return Ok(Start::Known(false));
     }
-    let condition = hooks()?.domain_of.bind(py).call1((e,))?;
+    let args = args.bind(py);
+    let head = head.bind(py);
+    let Some(condition) = hooks()?.domains.bind(py).get_item(head)? else { return Ok(Start::Known(false)) };
     if condition.is_none() {
         return Ok(Start::Known(false));
     }
-    Ok(Start::Pending(condition, args.bind(py).clone(), 0))
+    let names = match &head.get().form {
+        Form::Declared { names: Some(names), .. } => names.bind(py).clone(),
+        _ => PyTuple::empty(py),
+    };
+    let inputs = head.get().kind.signature.as_ref().map_or(&[][..], |signature| &signature.inputs[..]);
+    let parameters: Vec<(KindRef, Bound<'py, PyAny>)> =
+        inputs.iter().zip(names.iter()).take(args.len()).map(|(kind, name)| (*kind, name)).collect();
+    let condition = with_arguments(as_expr(&condition)?, &parameters, args)?;
+    Ok(Start::Pending(condition.into_any(), args.clone(), 0))
+}
+
+fn with_arguments<'py>(
+    e: &Bound<'py, Expr>,
+    parameters: &[(KindRef, Bound<'py, PyAny>)],
+    args: &Bound<'py, PyTuple>,
+) -> PyResult<Bound<'py, Expr>> {
+    let py = e.py();
+    match &e.get().form {
+        Form::Symbol { name } => {
+            for (position, (kind, parameter)) in parameters.iter().enumerate() {
+                if same_kind(e.get().kind, *kind) && name.bind(py).as_any().eq(parameter)? {
+                    return Ok(args.get_item(position)?.cast_into()?);
+                }
+            }
+            Ok(e.clone())
+        }
+        Form::Apply { head, args: children } => {
+            if crate::stack::is_nearly_full() {
+                return Err(PyRecursionError::new_err("maximum recursion depth exceeded while finding a domain"));
+            }
+            let head = with_arguments(head.bind(py), parameters, args)?;
+            let mut replaced = Vec::with_capacity(children.bind(py).len());
+            for child in children.bind(py).iter() {
+                replaced.push(with_arguments(as_expr(&child)?, parameters, args)?);
+            }
+            apply(&head, &PyTuple::new(py, replaced)?)
+        }
+        _ => Ok(e.clone()),
+    }
 }
 
 pub fn expr_has_a_value<'py>(normaliser: &Bound<'py, Normaliser>, e: &Bound<'py, Expr>) -> PyResult<bool> {
@@ -476,12 +516,12 @@ fn mark_lambda(function: &Bound<'_, Expr>) -> PyResult<()> {
 #[pyfunction(name = "_set_normalise_hooks")]
 fn set_normalise_hooks(
     evaluate: Py<PyAny>,
-    domain_of: Py<PyAny>,
+    domains: Py<PyDict>,
     true_: Py<Expr>,
     has_a_value: Py<PyAny>,
     apply_property_steps: Py<PyAny>,
 ) {
-    let hooks = Some(Arc::new(Hooks { evaluate, domain_of, true_, has_a_value, apply_property_steps }));
+    let hooks = Some(Arc::new(Hooks { evaluate, domains, true_, has_a_value, apply_property_steps }));
     let replaced = std::mem::replace(&mut *HOOKS.lock().unwrap_or_else(PoisonError::into_inner), hooks);
     drop(replaced);
 }
