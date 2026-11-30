@@ -116,9 +116,20 @@ def _checked_repetition(F, template):
             f"the repetition of {F!r} must write copies as the base or as a function of "
             f"the count and the base, got {written!r}"
         )
-    if written != base and int not in count.kind.literals:
-        raise TypeError(f"the count of the repetition of {F!r} has {count.kind!r}, which has no int literals")
+    if written != base:
+        _check_counts_add(F, count.kind)
     return template
+
+
+def _check_counts_add(F, kind):
+    try:
+        zero, one = kind(0).value, kind(1).value
+        kind(zero + one), kind(one + one)
+    except Exception as error:
+        raise TypeError(
+            f"the count of the repetition of {F!r} has {kind!r}, which cannot write 0, 1 and 1 + 1 "
+            f"as literals: {error}"
+        ) from error
 
 
 def declare_properties(F, **given):
