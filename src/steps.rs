@@ -71,8 +71,33 @@ fn hash_of(arg: &Bound<'_, PyAny>) -> Option<isize> {
     arg.cast_exact::<Expr>().ok().and_then(|arg| arg.get().hash)
 }
 
-fn same_hashes(a: &[Bound<'_, PyAny>], b: &[Bound<'_, PyAny>]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| hash_of(x) == hash_of(y))
+#[derive(Default)]
+struct SeenInTheCore<'py> {
+    lists: Vec<Vec<Bound<'py, PyAny>>>,
+    by_hashes: HashMap<Vec<isize>, Vec<usize>>,
+}
+
+impl<'py> SeenInTheCore<'py> {
+    fn repeats(&mut self, args: &[Bound<'py, PyAny>], hashes: Vec<isize>) -> PyResult<bool> {
+        if let Some(earlier) = self.by_hashes.get(&hashes) {
+            for &index in earlier {
+                if same_items(&self.lists[index], args)? {
+                    return Ok(true);
+                }
+            }
+        }
+        self.by_hashes.entry(hashes).or_default().push(self.lists.len());
+        self.lists.push(args.to_vec());
+        Ok(false)
+    }
+
+    fn into_python(self, py: Python<'py>) -> PyResult<Bound<'py, PySet>> {
+        let seen = PySet::empty(py)?;
+        for earlier in self.lists {
+            seen.add(PyTuple::new(py, earlier)?)?;
+        }
+        Ok(seen)
+    }
 }
 
 fn sets_compare_or_hash_in_python(args: &[Bound<'_, PyAny>]) -> bool {
@@ -234,35 +259,21 @@ impl<'py> Node<'_, 'py> {
 
     fn items_until_unchanged(&self, mut args: Vec<Bound<'py, PyAny>>) -> PyResult<Settled<'py>> {
         let py = self.head.py();
-        let mut seen_before: Vec<Vec<Bound<'py, PyAny>>> = Vec::new();
+        let mut seen_before = SeenInTheCore::default();
         let mut seen_before_in_python: Option<Bound<'py, PySet>> = None;
         loop {
             if self.is_commutative {
                 args = sorted_expressions(&args)?;
             }
-            let all_hashed_in_the_core = args.iter().all(|arg| hash_of(arg).is_some());
-            let repeated = match &seen_before_in_python {
-                None if all_hashed_in_the_core => {
-                    let mut repeated = false;
-                    for earlier in &seen_before {
-                        if same_hashes(earlier, &args) && same_items(earlier, &args)? {
-                            repeated = true;
-                            break;
-                        }
-                    }
-                    if !repeated {
-                        seen_before.push(args.clone());
-                    }
-                    repeated
-                }
-                _ => {
+            let hashes: Option<Vec<isize>> =
+                if seen_before_in_python.is_none() { args.iter().map(hash_of).collect() } else { None };
+            let repeated = match hashes {
+                Some(hashes) => seen_before.repeats(&args, hashes)?,
+                None => {
                     let seen = match &seen_before_in_python {
                         Some(seen) => seen.clone(),
                         None => {
-                            let seen = PySet::empty(py)?;
-                            for earlier in seen_before.drain(..) {
-                                seen.add(PyTuple::new(py, earlier)?)?;
-                            }
+                            let seen = std::mem::take(&mut seen_before).into_python(py)?;
                             seen_before_in_python = Some(seen.clone());
                             seen
                         }
@@ -288,13 +299,7 @@ impl<'py> Node<'_, 'py> {
                         if after_steps_is_args { args.clone() } else { PyList::new(py, &after_steps)?.into_any() };
                     let seen = match seen_before_in_python {
                         Some(seen) => seen,
-                        None => {
-                            let seen = PySet::empty(py)?;
-                            for earlier in seen_before {
-                                seen.add(PyTuple::new(py, earlier)?)?;
-                            }
-                            seen
-                        }
+                        None => seen_before.into_python(py)?,
                     };
                     let resume = Some((after_steps, step.position));
                     return Ok(Settled::Object(self.objects_until_unchanged(args, seen, resume)?));
