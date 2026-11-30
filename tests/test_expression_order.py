@@ -51,8 +51,20 @@ def test_a_constant_comes_before_a_symbol():
     assert in_order([NumberKind("a"), pi]) == [pi, NumberKind("a")]
 
 
-def test_a_symbol_comes_before_an_application():
+def test_a_symbol_comes_before_an_application_that_is_not_ground():
     assert in_order([sin(x), y]) == [y, sin(x)]
+
+
+def test_a_ground_application_comes_before_a_symbol():
+    assert in_order([x, sin(two)]) == [sin(two), x]
+
+
+def test_a_ground_application_comes_after_a_constant():
+    assert in_order([sin(two), pi]) == [pi, sin(two)]
+
+
+def test_a_ground_application_comes_before_one_of_an_earlier_head_that_is_not_ground():
+    assert in_order([cos(x), sin(two)]) == [sin(two), cos(x)]
 
 
 def test_symbols_are_ordered_by_name():
@@ -257,6 +269,10 @@ def test_the_order_is_transitive():
 
 def test_normalise_puts_the_arguments_of_a_commutative_head_in_this_order():
     assert normalise(Bag(sin(x), y, pi, ten, x, two)) == Bag(two, ten, pi, x, y, sin(x))
+
+
+def test_normalise_puts_the_ground_arguments_of_a_commutative_head_first():
+    assert normalise(Bag(x, sin(two), two, pi, y)) == Bag(two, pi, sin(two), x, y)
 
 
 PRINT_IN_ORDER = """

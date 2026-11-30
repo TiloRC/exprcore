@@ -663,6 +663,9 @@ fn compare_without_checking_depth<'py>(
     if a.is(b) {
         return Ok(cmp::Ordering::Equal);
     }
+    if a.get().is_ground != b.get().is_ground {
+        return Ok(b.get().is_ground.cmp(&a.get().is_ground));
+    }
     Ok(match (&a.get().form, &b.get().form) {
         (Form::Literal { value: x }, Form::Literal { value: y }) => {
             compare_literals(a.get().kind, x.bind(py), y.bind(py))?
