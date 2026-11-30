@@ -628,7 +628,16 @@ fn different_kinds_are_not_ordered(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> 
 }
 
 fn compare_names(a: &Bound<'_, PyString>, b: &Bound<'_, PyString>) -> PyResult<cmp::Ordering> {
-    Ok(a.to_cow()?.cmp(&b.to_cow()?))
+    Ok(utf8_of(a)?.cmp(utf8_of(b)?))
+}
+
+fn utf8_of<'a>(name: &'a Bound<'_, PyString>) -> PyResult<&'a [u8]> {
+    let mut size: pyo3::ffi::Py_ssize_t = 0;
+    let data = unsafe { pyo3::ffi::PyUnicode_AsUTF8AndSize(name.as_ptr(), &mut size) };
+    if data.is_null() {
+        return Err(PyErr::fetch(name.py()));
+    }
+    Ok(unsafe { std::slice::from_raw_parts(data as *const u8, size as usize) })
 }
 
 fn compare_literals(
