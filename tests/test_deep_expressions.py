@@ -25,6 +25,7 @@ PRELUDE = f"""
 import ctypes, sys
 if sys.platform == "linux":
     ctypes.CDLL(None).prctl({PR_SET_DUMPABLE}, 0, 0, 0, 0)
+from exprcore._core import _compare_expressions as compare_expressions
 from exprcore_numbers import Add, Lambda, NumberKind, cos, sin
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.lean import to_lean
@@ -93,6 +94,7 @@ OPERATIONS = {
         "print(chain[shape](n) == chain[shape](n, outer=other_outer[shape]))",
         "False",
     ),
+    "order": ("print(compare_expressions(chain[shape](n), chain[shape](n, inner=y)))", "-1"),
     "repr": ("e = chain[shape](n)\nprint(len(repr(e)) > n)", "True"),
     "str": ("e = chain[shape](n)\nprint(len(str(e)) > n)", "True"),
     "rewrite": ("e = chain[shape](n)\nprint(rewrite(e, rules).kind)", "NumberKind"),
@@ -103,7 +105,9 @@ OPERATIONS = {
 
 REWRITE = "rewrite recurses in Python: RecursionError from depth ~1e3"
 TO_LEAN = "to_lean recurses in Python: RecursionError from depth ~1e3"
+ORDER = "_compare_expressions recurses in the core: RecursionError from depth ~1e4"
 FAILS_TODAY = {
+    "order": ORDER,
     "rewrite": REWRITE,
     "to_lean": TO_LEAN,
 }
@@ -128,7 +132,7 @@ def cases(operations, failing):
 
 WORKS = list(cases(OPERATIONS, FAILS_TODAY))
 DOES_NOT_CRASH = list(cases(
-    ["hash", "equal chains", "differ innermost", "repr", "str", "rewrite", "to_lean"],
+    ["hash", "equal chains", "differ innermost", "order", "repr", "str", "rewrite", "to_lean"],
     CRASHES_TODAY,
 ))
 

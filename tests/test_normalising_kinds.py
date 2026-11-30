@@ -174,7 +174,6 @@ def test_two_constants_with_one_name_are_different_elements():
     assert normalise(Tags(t, other_unit)) == Tags(t, other_unit)
 
 
-@pytest.mark.xfail(strict=True, reason="arguments are sorted by repr, which ties for same-named constants")
 def test_the_order_of_same_named_constants_does_not_change_the_result():
     Badge = declare_kind("Badge")
     first, second = declare_constant("twin", Badge), declare_constant("twin", Badge)

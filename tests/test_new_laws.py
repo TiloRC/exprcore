@@ -131,7 +131,7 @@ def test_a_turn_and_its_undoing_cancel():
 
 
 def test_literal_flag_sets_are_combined_by_union():
-    FlagSet = declare_kind("FlagSet", literals=frozenset)
+    FlagSet = declare_kind("FlagSet", literals=frozenset, literal_sort_key=sorted)
     declare_property("fold")
 
     @step("fold", commutative_only=True)

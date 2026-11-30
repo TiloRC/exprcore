@@ -112,7 +112,7 @@ def test_an_absorbing_element_erases_the_arguments_inside_its_own_brackets():
 
 
 def test_an_absorbing_element_erases_nothing_once_flattening_has_put_an_argument_without_a_value_beside_it():
-    assert normalise_flattening_first(Mul(Mul(x, 0), log(y))) == Mul(0, log(y), x)
+    assert normalise_flattening_first(Mul(Mul(x, 0), log(y))) == Mul(0, x, log(y))
 
 
 @pytest.mark.xfail(strict=True, reason=(
@@ -129,7 +129,7 @@ def test_an_argument_that_becomes_the_same_head_once_normal_is_merged():
 
 
 def test_an_argument_that_becomes_the_same_head_once_normal_is_not_merged_by_flattening_first():
-    assert normalise_flattening_first(Add(x, Mul(1, Add(y, z)))) == Add(Add(y, z), x)
+    assert normalise_flattening_first(Add(x, Mul(1, Add(y, z)))) == Add(x, Add(y, z))
 
 
 @pytest.mark.xfail(strict=True, reason=(

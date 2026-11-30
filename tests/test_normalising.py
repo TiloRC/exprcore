@@ -170,7 +170,7 @@ def test_a_lambda_applied_to_arguments_is_a_head_without_properties():
 
 
 def test_an_absorbing_element_beside_an_argument_without_a_value_erases_nothing():
-    expected = nr.Mul(0, log(x), y)
+    expected = nr.Mul(0, y, log(x))
     assert normalise(nr.Mul(nr.Mul(log(x), 0), y)) == expected
     assert normalise(nr.Mul(log(x), 0, y)) == expected
 
