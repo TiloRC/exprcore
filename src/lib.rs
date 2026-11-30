@@ -729,9 +729,20 @@ fn sorts_before<'py>(a: &Bound<'py, PyAny>, b: &Bound<'py, PyAny>) -> PyResult<b
     compare.bind(py).call1((a, b))?.lt(0)
 }
 
+static PYTHON_SORT: std::sync::OnceLock<sort::PythonSort> = std::sync::OnceLock::new();
+
+fn python_sort(py: Python<'_>) -> sort::PythonSort {
+    *PYTHON_SORT.get_or_init(|| match py.version_info() {
+        version if version >= (3, 13) => sort::PythonSort::Latest,
+        version if version >= (3, 11) => sort::PythonSort::UpTo312,
+        _ => sort::PythonSort::UpTo310,
+    })
+}
+
 fn sorted_expressions<'py>(items: &[Bound<'py, PyAny>]) -> PyResult<Vec<Bound<'py, PyAny>>> {
+    let Some(first) = items.first() else { return Ok(Vec::new()) };
     let mut order: Vec<usize> = (0..items.len()).collect();
-    sort::sort_as_python_does(&mut order, |i, j| sorts_before(&items[i], &items[j]))?;
+    sort::sort_as_python_does(python_sort(first.py()), &mut order, |i, j| sorts_before(&items[i], &items[j]))?;
     Ok(order.into_iter().map(|i| items[i].clone()).collect())
 }
 

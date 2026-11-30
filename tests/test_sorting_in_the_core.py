@@ -68,3 +68,30 @@ x, y, p = NumberKind("x"), NumberKind("y"), BoolKind("p")
 ])
 def test_an_error_is_the_one_python_raises(items):
     assert error(_sorted_expressions, items) == error(sorted_by_python, items)
+
+
+class Ranked:
+    def __init__(self, rank):
+        self.rank = rank
+
+    def __lt__(self, other):
+        comparisons.append((self.rank, other.rank))
+        return self.rank < other.rank
+
+
+Rank = declare_kind("Rank", literals=Ranked)
+
+
+def runs_of_mixed_lengths(seed):
+    rng = random.Random(seed)
+    ranks = []
+    while len(ranks) < 3000:
+        run = sorted(rng.random() for _ in range(rng.choice([1, 2, 5, 40, 100, 400])))
+        ranks += run if rng.random() < 0.5 else run[::-1]
+    return [Rank(Ranked(rank)) for rank in ranks]
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_runs_of_mixed_lengths_are_merged_in_the_order_python_merges_them(seed):
+    items = runs_of_mixed_lengths(seed)
+    assert comparisons_and_result(_sorted_expressions, items) == comparisons_and_result(sorted_by_python, items)

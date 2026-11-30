@@ -1,6 +1,13 @@
 const MIN_GALLOP: usize = 7;
 const MAX_MINRUN: usize = 64;
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum PythonSort {
+    UpTo310,
+    UpTo312,
+    Latest,
+}
+
 #[derive(Clone, Copy)]
 struct Run {
     base: usize,
@@ -11,12 +18,14 @@ struct Run {
 struct MergeState<'a, T, E, F: FnMut(T, T) -> Result<bool, E>> {
     items: &'a mut [T],
     less: F,
+    version: PythonSort,
     min_gallop: usize,
     pending: Vec<Run>,
     temp: Vec<T>,
 }
 
 pub fn sort_as_python_does<T: Copy, E>(
+    version: PythonSort,
     items: &mut [T],
     less: impl FnMut(T, T) -> Result<bool, E>,
 ) -> Result<(), E> {
@@ -24,7 +33,7 @@ pub fn sort_as_python_does<T: Copy, E>(
     if length < 2 {
         return Ok(());
     }
-    let mut state = MergeState { items, less, min_gallop: MIN_GALLOP, pending: Vec::new(), temp: Vec::new() };
+    let mut state = MergeState { items, less, version, min_gallop: MIN_GALLOP, pending: Vec::new(), temp: Vec::new() };
     let minrun = compute_minrun(length);
     let mut low = 0;
     let mut remaining = length;
@@ -35,8 +44,13 @@ pub fn sort_as_python_does<T: Copy, E>(
             state.binary_sort(low, forced, run)?;
             run = forced;
         }
-        state.found_new_run(run, length)?;
-        state.pending.push(Run { base: low, len: run, power: 0 });
+        if version == PythonSort::UpTo310 {
+            state.pending.push(Run { base: low, len: run, power: 0 });
+            state.merge_collapse()?;
+        } else {
+            state.found_new_run(run, length)?;
+            state.pending.push(Run { base: low, len: run, power: 0 });
+        }
         low += run;
         remaining -= run;
     }
@@ -98,6 +112,9 @@ impl<T: Copy, E, F: FnMut(T, T) -> Result<bool, E>> MergeState<'_, T, E, F> {
     }
 
     fn count_run(&mut self, low: usize, remaining: usize) -> Result<usize, E> {
+        if self.version != PythonSort::Latest {
+            return self.count_strict_run(low, remaining);
+        }
         let mut n = 1;
         while n < remaining && !self.next_is_smaller(low, n)? {
             n += 1;
@@ -131,6 +148,21 @@ impl<T: Copy, E, F: FnMut(T, T) -> Result<bool, E>> MergeState<'_, T, E, F> {
         Ok(n)
     }
 
+    fn count_strict_run(&mut self, low: usize, remaining: usize) -> Result<usize, E> {
+        if remaining == 1 {
+            return Ok(1);
+        }
+        let descending = self.next_is_smaller(low, 1)?;
+        let mut n = 2;
+        while n < remaining && self.next_is_smaller(low, n)? == descending {
+            n += 1;
+        }
+        if descending {
+            self.items[low..low + n].reverse();
+        }
+        Ok(n)
+    }
+
     fn reverse_equal_run(&mut self, low: usize, n: usize, equal: &mut usize) {
         if *equal > 0 {
             let count = *equal + 1;
@@ -147,6 +179,22 @@ impl<T: Copy, E, F: FnMut(T, T) -> Result<bool, E>> MergeState<'_, T, E, F> {
         }
         let last = self.pending.len() - 1;
         self.pending[last].power = power;
+        Ok(())
+    }
+
+    fn merge_collapse(&mut self) -> Result<(), E> {
+        while self.pending.len() > 1 {
+            let p = &self.pending;
+            let mut n = p.len() - 2;
+            if (n > 0 && p[n - 1].len <= p[n].len + p[n + 1].len) || (n > 1 && p[n - 2].len <= p[n - 1].len + p[n].len) {
+                if p[n - 1].len < p[n + 1].len {
+                    n -= 1;
+                }
+            } else if p[n].len > p[n + 1].len {
+                break;
+            }
+            self.merge_at(n)?;
+        }
         Ok(())
     }
 
