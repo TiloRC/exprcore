@@ -157,7 +157,6 @@ fn should_evaluate(args: &[Bound<'_, PyAny>]) -> bool {
 #[pyclass(frozen, module = "exprcore", name = "_Normaliser")]
 pub struct Normaliser {
     known: Option<Py<PyAny>>,
-    python_walk: PyOnceLock<Py<PyAny>>,
 }
 
 #[pymethods]
@@ -165,21 +164,11 @@ impl Normaliser {
     #[new]
     #[pyo3(signature = (known=None))]
     fn new(known: Option<Py<PyAny>>) -> Self {
-        Normaliser { known, python_walk: PyOnceLock::new() }
+        Normaliser { known }
     }
 
-    fn _use_walk(&self, walk: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.python_walk
-            .set(walk.py(), walk.clone().unbind())
-            .map_err(|_| PyValueError::new_err("the walk is already set"))
-    }
-
-    fn at_node<'py>(
-        slf: &Bound<'py, Self>,
-        head: &Bound<'py, PyAny>,
-        args: Vec<Bound<'py, PyAny>>,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        at_node(slf, head, args)
+    fn normalise<'py>(slf: &Bound<'py, Self>, e: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        walk(slf, e)
     }
 
     fn has_a_value(slf: &Bound<'_, Self>, e: &Bound<'_, PyAny>) -> PyResult<bool> {
@@ -191,17 +180,125 @@ impl Normaliser {
     }
 }
 
-fn walk<'py>(normaliser: &Bound<'py, Normaliser>, e: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-    let py = e.py();
-    match normaliser.get().python_walk.get(py) {
-        Some(python_walk) => python_walk.bind(py).call1((e,)),
-        None => Err(PyRuntimeError::new_err("the normaliser has no walk")),
+fn is_lambda(e: &Expr) -> bool {
+    let Form::Apply { head, .. } = &e.form else { return false };
+    matches!(&head.get().form, Form::Declared { behaviour, .. } if behaviour.is_lambda.load(Ordering::Relaxed))
+}
+
+fn is_left_alone(e: &Expr) -> bool {
+    !matches!(e.form, Form::Apply { .. }) || is_lambda(e)
+}
+
+struct Visit<'py> {
+    head: Bound<'py, PyAny>,
+    args: Bound<'py, PyTuple>,
+    next: usize,
+    done: Vec<Bound<'py, PyAny>>,
+}
+
+impl<'py> Visit<'py> {
+    fn of(e: &Bound<'py, Expr>) -> Self {
+        let py = e.py();
+        let Form::Apply { head, args } = &e.get().form else { unreachable!("only applications are visited") };
+        let args = args.bind(py).clone();
+        Visit { head: head.bind(py).clone().into_any(), done: Vec::with_capacity(args.len() + 1), args, next: 0 }
     }
+
+    fn next_child(&mut self) -> Option<Bound<'py, PyAny>> {
+        let child = match self.next {
+            0 => Some(self.head.clone()),
+            i => self.args.get_item(i - 1).ok(),
+        };
+        self.next += 1;
+        child
+    }
+}
+
+fn walk<'py>(normaliser: &Bound<'py, Normaliser>, root: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    let root = match root.cast_exact::<Expr>() {
+        Ok(root) if !is_left_alone(root.get()) => root,
+        Ok(_) => return Ok(root.clone()),
+        Err(_) => return Err(PyAttributeError::new_err(format!(
+            "'{}' object has no attribute 'is_atom'",
+            root.get_type().name()?
+        ))),
+    };
+    let mut stack = vec![Visit::of(root)];
+    loop {
+        let visit = stack.last_mut().expect("the stack holds the root until the end");
+        match visit.next_child() {
+            Some(child) => {
+                let child_expr = child.cast_exact::<Expr>()?;
+                if is_left_alone(child_expr.get()) {
+                    visit.done.push(child);
+                } else {
+                    let next = Visit::of(child_expr);
+                    stack.push(next);
+                }
+            }
+            None => {
+                let done = stack.pop().expect("a visit is on the stack").done;
+                let value = finish_node(normaliser, done)?;
+                match stack.last_mut() {
+                    Some(parent) => parent.done.push(value),
+                    None => return Ok(value),
+                }
+            }
+        }
+    }
+}
+
+fn finish_node<'py>(normaliser: &Bound<'py, Normaliser>, done: Vec<Bound<'py, PyAny>>) -> PyResult<Bound<'py, PyAny>> {
+    let mut done = done.into_iter();
+    let head = done.next().expect("a visit has a head");
+    let args: Vec<Bound<'py, PyAny>> = done.collect();
+    let is_associative = match head.cast_exact::<Expr>() {
+        Ok(head) => properties_of(head)?.is_some_and(|properties| properties.is_associative),
+        Err(_) => head.getattr("properties")?.getattr("is_associative")?.is_truthy()?,
+    };
+    let args = if is_associative { flattened(&head, args)? } else { args };
+    at_node(normaliser, &head, args)
+}
+
+fn flattened<'py>(head: &Bound<'py, PyAny>, args: Vec<Bound<'py, PyAny>>) -> PyResult<Vec<Bound<'py, PyAny>>> {
+    let py = head.py();
+    let mut flat = Vec::with_capacity(args.len());
+    for arg in args {
+        let Ok(expr) = arg.cast_exact::<Expr>() else {
+            if arg.getattr("is_atom")?.is_truthy()? || arg.getattr("head")?.ne(head)? {
+                flat.push(arg);
+            } else {
+                flat.extend(arg.getattr("args")?.try_iter()?.collect::<PyResult<Vec<_>>>()?);
+            }
+            continue;
+        };
+        let inner_args = match &expr.get().form {
+            Form::Apply { head: inner_head, args: inner_args } => {
+                let inner_head = inner_head.bind(py);
+                let same_head = match head.cast_exact::<Expr>() {
+                    Ok(head) => same_expr(inner_head, head)?,
+                    Err(_) => !inner_head.as_any().ne(head)?,
+                };
+                same_head.then(|| inner_args.bind(py).clone())
+            }
+            _ => None,
+        };
+        match inner_args {
+            Some(inner_args) => flat.extend(inner_args.iter()),
+            None => flat.push(arg),
+        }
+    }
+    Ok(flat)
 }
 
 fn holds<'py>(normaliser: &Bound<'py, Normaliser>, condition: &Bound<'py, PyAny>) -> PyResult<bool> {
     let py = condition.py();
-    let condition = walk(normaliser, condition)?;
+    if unsafe { pyo3::ffi::Py_EnterRecursiveCall(c" while normalising a condition".as_ptr()) } != 0 {
+        return Err(PyErr::fetch(py));
+    }
+    let condition = walk(normaliser, condition);
+    unsafe { pyo3::ffi::Py_LeaveRecursiveCall() };
+    let condition = condition?;
     let true_ = hooks(py)?.true_.bind(py);
     let is_true = match condition.cast_exact::<Expr>() {
         Ok(condition) => same_expr(condition, true_)?,

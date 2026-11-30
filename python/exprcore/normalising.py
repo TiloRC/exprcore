@@ -51,10 +51,7 @@ def normalise(e: Expr, known: Callable[[Expr], object] | None = None) -> Expr:
     """
     if not isinstance(e, Expr):
         raise TypeError(f"normalise expects an expression, got {e!r}")
-    normaliser = _Normaliser(known or None)
-    walk = bottom_up_every_node(normaliser.at_node)
-    normaliser._use_walk(walk)
-    return walk(e)
+    return _Normaliser(known or None).normalise(e)
 
 
 def _normalise_in_python(e: Expr, known: Callable[[Expr], object] | None = None) -> Expr:

@@ -183,16 +183,22 @@ def test_an_argument_that_becomes_the_same_head_once_normal_is_spliced():
     assert normalise(nr.Add(x, nr.Mul(1, nr.Add(y, z)))) == nr.Add(x, y, z)
 
 
-@pytest.mark.xfail(
-    strict=True, raises=RecursionError,
-    reason="normalise walks with bottom_up_every_node, which calls itself once per level",
-)
 def test_a_sum_built_term_by_term_in_a_loop():
     terms = [NumberKind(f"t{i}") for i in range(3000)]
     total = terms[0]
     for term in terms[1:]:
         total = total + term
     assert normalise(total) == normalise(nr.Add(*terms))
+
+
+def test_an_expression_nested_deeper_than_the_recursion_limit():
+    e = x
+    for _ in range(50_000):
+        e = nr.sin(e + 0)
+    expected = x
+    for _ in range(50_000):
+        expected = nr.sin(expected)
+    assert normalise(e) == expected
 
 
 def test_only_expressions_are_normalised():
