@@ -10,6 +10,7 @@ use pyo3::pyclass::CompareOp;
 use pyo3::sync::{MutexExt, PyOnceLock};
 use pyo3::types::{PyList, PyString, PyTuple, PyType};
 
+mod normalise;
 mod sort;
 
 struct KindData {
@@ -502,6 +503,7 @@ enum Form {
         declared_before: usize,
         names: Option<Py<PyTuple>>,
         symbols: Option<Box<[bool]>>,
+        behaviour: normalise::Behaviour,
     },
     Apply { head: Py<Expr>, args: Py<PyTuple> },
 }
@@ -1299,7 +1301,7 @@ fn declare_function<'py>(
     };
     let kind = function_kind(py, &kinds, returns)?;
     let declared_before = DECLARED_COUNT.fetch_add(1, Ordering::Relaxed);
-    new_expr(py, kind, Form::Declared { name, declared_before, names, symbols })
+    new_expr(py, kind, Form::Declared { name, declared_before, names, symbols, behaviour: normalise::Behaviour::new() })
 }
 
 #[pyfunction]
@@ -1310,7 +1312,13 @@ fn declare_constant<'py>(
 ) -> PyResult<Bound<'py, Expr>> {
     let kind = expect_kind(kind)?;
     let declared_before = DECLARED_COUNT.fetch_add(1, Ordering::Relaxed);
-    new_expr(py, kind, Form::Declared { name, declared_before, names: None, symbols: None })
+    new_expr(py, kind, Form::Declared {
+        name,
+        declared_before,
+        names: None,
+        symbols: None,
+        behaviour: normalise::Behaviour::new(),
+    })
 }
 
 #[pyfunction]
@@ -1368,6 +1376,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(compare.clone())?;
     COMPARE_EXPRESSIONS.get_or_init(m.py(), || compare.into_any().unbind());
     m.add_function(wrap_pyfunction!(sorted_expressions_py, m)?)?;
+    normalise::add_to_module(m)?;
     m.add_function(wrap_pyfunction!(declare_kind, m)?)?;
     m.add_function(wrap_pyfunction!(declare_kind_family, m)?)?;
     m.add_function(wrap_pyfunction!(function_kind_py, m)?)?;

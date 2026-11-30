@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+from functools import cmp_to_key
 from itertools import groupby
 from typing import Callable, NamedTuple
 
-from ._core import Expr, _sorted_expressions
+from . import _core
+from ._core import Expr, _compare_expressions
 from .properties import is_property
 
 __all__ = ["apply_property_steps", "step"]
+
+_sort_key = cmp_to_key(_compare_expressions)
 
 class _Step(NamedTuple):
     function: Callable
@@ -80,6 +84,7 @@ def step(name: str, commutative_only: bool = False, per_argument: bool = False) 
 
     def register(function: Callable) -> Callable:
         _step_of_property[name] = _Step(function, commutative_only, per_argument)
+        _core._register_step(name, function, commutative_only, per_argument)
         return function
 
     return register
@@ -122,7 +127,7 @@ def apply_property_steps(head: Expr, args: list[Expr], has_a_value: Callable) ->
         if not args and properties.identity_element is not None:
             return properties.identity_element
     if commutative:
-        args = _sorted_expressions(args)
+        args = sorted(args, key=_sort_key)
     return head(*args)
 
 
@@ -133,7 +138,7 @@ def _apply_steps_until_unchanged(
     seen_before = set()
     while True:
         if commutative:
-            args = _sorted_expressions(args)
+            args = sorted(args, key=_sort_key)
         if tuple(args) in seen_before:
             raise RuntimeError(f"the steps for {head!r} never stop changing {args!r}")
         seen_before.add(tuple(args))
@@ -195,3 +200,6 @@ def _one_copy_of_each(arg: Expr, copies: int) -> int:
 @step("absorbing_element")
 def _only_the_absorbing_element(head: Expr, args: list[Expr], absorbing: Expr) -> list[Expr]:
     return [absorbing] if absorbing in args else args
+
+
+_core._use_built_in_steps(_no_copies_of_the_identity, _one_copy_of_each, _only_the_absorbing_element)
