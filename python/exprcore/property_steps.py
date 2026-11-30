@@ -1,16 +1,12 @@
 from __future__ import annotations
 
-from functools import cmp_to_key
 from itertools import groupby
 from typing import Callable, NamedTuple
 
-from ._core import Expr, _compare_expressions
+from ._core import Expr, _sorted_expressions
 from .properties import is_property
 
 __all__ = ["apply_property_steps", "step"]
-
-_sort_key = cmp_to_key(_compare_expressions)
-
 
 class _Step(NamedTuple):
     function: Callable
@@ -126,7 +122,7 @@ def apply_property_steps(head: Expr, args: list[Expr], has_a_value: Callable) ->
         if not args and properties.identity_element is not None:
             return properties.identity_element
     if commutative:
-        args = sorted(args, key=_sort_key)
+        args = _sorted_expressions(args)
     return head(*args)
 
 
@@ -137,7 +133,7 @@ def _apply_steps_until_unchanged(
     seen_before = set()
     while True:
         if commutative:
-            args = sorted(args, key=_sort_key)
+            args = _sorted_expressions(args)
         if tuple(args) in seen_before:
             raise RuntimeError(f"the steps for {head!r} never stop changing {args!r}")
         seen_before.add(tuple(args))

@@ -8,7 +8,9 @@ use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
 use pyo3::sync::{MutexExt, PyOnceLock};
-use pyo3::types::{PyString, PyTuple, PyType};
+use pyo3::types::{PyList, PyString, PyTuple, PyType};
+
+mod sort;
 
 struct KindData {
     id: usize,
@@ -712,6 +714,30 @@ fn compare_expressions_py(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> PyResult<
     Ok(compare_expressions(a, b)? as i8)
 }
 
+static COMPARE_EXPRESSIONS: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+
+fn sorts_before<'py>(a: &Bound<'py, PyAny>, b: &Bound<'py, PyAny>) -> PyResult<bool> {
+    if let (Ok(a), Ok(b)) = (a.cast_exact::<Expr>(), b.cast_exact::<Expr>()) {
+        return Ok(compare_expressions_py(a, b)? < 0);
+    }
+    let py = a.py();
+    let compare = COMPARE_EXPRESSIONS.get(py).expect("the module sets _compare_expressions");
+    compare.bind(py).call1((a, b))?.lt(0)
+}
+
+fn sorted_expressions<'py>(items: &[Bound<'py, PyAny>]) -> PyResult<Vec<Bound<'py, PyAny>>> {
+    let mut order: Vec<usize> = (0..items.len()).collect();
+    sort::sort_as_python_does(&mut order, |i, j| sorts_before(&items[i], &items[j]))?;
+    Ok(order.into_iter().map(|i| items[i].clone()).collect())
+}
+
+#[pyfunction(name = "_sorted_expressions")]
+fn sorted_expressions_py<'py>(items: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyList>> {
+    let py = items.py();
+    let items: Vec<Bound<'py, PyAny>> = items.try_iter()?.collect::<PyResult<_>>()?;
+    PyList::new(py, sorted_expressions(&items)?)
+}
+
 fn mix(hash: u64, part: usize) -> u64 {
     const MULTIPLIER: u64 = 0x9E37_79B9_7F4A_7C15;
     let hash = (hash ^ part as u64).wrapping_mul(MULTIPLIER);
@@ -1338,7 +1364,10 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
         )
     })?;
     m.add("Many", many.clone_ref(m.py()))?;
-    m.add_function(wrap_pyfunction!(compare_expressions_py, m)?)?;
+    let compare = wrap_pyfunction!(compare_expressions_py, m)?;
+    m.add_function(compare.clone())?;
+    COMPARE_EXPRESSIONS.get_or_init(m.py(), || compare.into_any().unbind());
+    m.add_function(wrap_pyfunction!(sorted_expressions_py, m)?)?;
     m.add_function(wrap_pyfunction!(declare_kind, m)?)?;
     m.add_function(wrap_pyfunction!(declare_kind_family, m)?)?;
     m.add_function(wrap_pyfunction!(function_kind_py, m)?)?;
