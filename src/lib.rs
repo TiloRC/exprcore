@@ -20,6 +20,7 @@ struct KindData {
     signature: Option<Signature>,
     literals: Box<[Py<PyType>]>,
     literal_sort_key: PyOnceLock<Py<PyAny>>,
+    whole_numbers: PyOnceLock<Py<PyAny>>,
     exprs_for_values: Mutex<Vec<(Py<PyAny>, Py<Expr>)>>,
 }
 
@@ -72,6 +73,7 @@ fn new_kind_data(
         signature,
         literals,
         literal_sort_key: PyOnceLock::new(),
+        whole_numbers: PyOnceLock::new(),
         exprs_for_values: Mutex::new(Vec::new()),
     }))
 }
@@ -204,6 +206,11 @@ impl Kind {
     fn literals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         PyTuple::new(py, self.data.literals.iter().map(|t| t.clone_ref(py)))
     }
+
+    #[getter]
+    fn whole_numbers(&self, py: Python<'_>) -> Option<Py<PyAny>> {
+        self.data.whole_numbers.get(py).map(|function| function.clone_ref(py))
+    }
 }
 
 fn literal_type_names(py: Python<'_>, types: &[Py<PyType>]) -> PyResult<Vec<String>> {
@@ -248,12 +255,13 @@ fn calling_with_returns(kind: &Bound<'_, Kind>, value: Py<PyAny>, expr: &Bound<'
 }
 
 #[pyfunction]
-#[pyo3(signature = (name, literals=None, literal_sort_key=None))]
+#[pyo3(signature = (name, literals=None, literal_sort_key=None, whole_numbers=None))]
 fn declare_kind(
     py: Python<'_>,
     name: String,
     literals: Option<&Bound<'_, PyAny>>,
     literal_sort_key: Option<&Bound<'_, PyAny>>,
+    whole_numbers: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<Py<Kind>> {
     let literals = literal_types(&name, literals)?;
     let data = new_kind_data(name, None, Box::new([]), None, literals);
@@ -266,6 +274,16 @@ fn declare_kind(
             )));
         }
         data.literal_sort_key.get_or_init(py, || key.clone().unbind());
+    }
+    if let Some(function) = whole_numbers {
+        if !function.is_callable() {
+            return Err(PyTypeError::new_err(format!(
+                "{}: whole_numbers must be a function from an int to the value of a literal, got {}",
+                data.name,
+                describe(function)
+            )));
+        }
+        data.whole_numbers.get_or_init(py, || function.clone().unbind());
     }
     kind_object(py, data)
 }

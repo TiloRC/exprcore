@@ -10,6 +10,7 @@
 
 from exprcore._core import set_operator
 from exprcore.domains import declare_function
+from exprcore.functions import Lambda
 from exprcore.kinds import Many
 from exprcore.logic import Or, true
 from exprcore.properties import declare_properties
@@ -21,16 +22,21 @@ __all__ = ["Add", "Mul", "Pow", "NegativeOne"]
 
 base, exponent = NumberKind("base"), NumberKind("exp")
 terms, factors = Many(NumberKind)("terms"), Many(NumberKind)("factors")
+count, term, factor = NumberKind("count"), NumberKind("term"), NumberKind("factor")
 
 Add = declare_function("Add", terms, returns=NumberKind, domain=true)
-declare_properties(Add, is_associative=True, is_commutative=True, identity_element=0)
 Mul = declare_function("Mul", factors, returns=NumberKind, domain=true)
-declare_properties(
-    Mul, is_associative=True, is_commutative=True, identity_element=1, absorbing_element=0
-)
 Pow = declare_function(
     "Pow", base, exponent, returns=NumberKind,
     domain=Or(Ne(base, 0), Gt(re(exponent), 0)),
+)
+declare_properties(
+    Add, is_associative=True, is_commutative=True, identity_element=0,
+    repetition=Lambda((count, term), Mul(count, term)),
+)
+declare_properties(
+    Mul, is_associative=True, is_commutative=True, identity_element=1, absorbing_element=0,
+    repetition=Lambda((count, factor), Pow(factor, count)),
 )
 
 NegativeOne = NumberKind(-1)

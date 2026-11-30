@@ -1,6 +1,6 @@
 import pytest
 
-from exprcore_numbers import Mul, NumberKind, Pow
+from exprcore_numbers import Lambda, Mul, NumberKind, Pow
 
 
 def test_a_declared_flag_is_read_from_properties():
@@ -20,11 +20,13 @@ def test_an_element_nobody_declared_is_none():
 
 
 def test_iterating_lists_what_was_declared_in_the_order_declared():
+    count, factor = NumberKind("count"), NumberKind("factor")
     assert list(Mul.properties) == [
         ("is_associative", True),
         ("is_commutative", True),
         ("identity_element", NumberKind(1)),
         ("absorbing_element", NumberKind(0)),
+        ("repetition", Lambda((count, factor), Pow(factor, count))),
     ]
 
 
@@ -65,7 +67,7 @@ def test_properties_cannot_be_replaced():
 def test_repr_shows_the_declared_properties():
     assert repr(Mul.properties) == (
         "Properties(is_associative=True, is_commutative=True, "
-        "identity_element=1, absorbing_element=0)"
+        "identity_element=1, absorbing_element=0, repetition=Lambda(count, factor, Pow(factor, count)))"
     )
 
 

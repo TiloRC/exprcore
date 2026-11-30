@@ -3,13 +3,13 @@
     >>> from exprcore_numbers.calculus import NumberFunction
     >>> from exprcore.functions import Lambda
     >>> Mul.properties
-    Properties(is_associative=True, is_commutative=True, identity_element=1, absorbing_element=0)
+    Properties(is_associative=True, is_commutative=True, identity_element=1, absorbing_element=0, repetition=Lambda(count, factor, Pow(factor, count)))
     >>> Mul.properties.is_commutative, Mul.properties.identity_element
     (True, 1)
     >>> Pow.properties.is_commutative, Pow.properties.identity_element
     (False, None)
     >>> list(Add.properties)
-    [('is_associative', True), ('is_commutative', True), ('identity_element', 0)]
+    [('is_associative', True), ('is_commutative', True), ('identity_element', 0), ('repetition', Lambda(count, term, Mul(count, term)))]
     >>> x = NumberKind("x")
     >>> f, square = NumberFunction("f"), Lambda(x, x * x)
     >>> Pow.properties, list(f.properties), square.properties.is_associative
@@ -116,8 +116,11 @@ def _checked_repetition(F, template):
             f"the repetition of {F!r} must write copies as the base or as a function of "
             f"the count and the base, got {written!r}"
         )
-    if written != base and int not in count.kind.literals:
-        raise TypeError(f"the count of the repetition of {F!r} has {count.kind!r}, which has no int literals")
+    if written != base and int not in count.kind.literals and count.kind.whole_numbers is None:
+        raise TypeError(
+            f"the count of the repetition of {F!r} has {count.kind!r}, which has no int literals "
+            f"and no whole_numbers"
+        )
     return template
 
 

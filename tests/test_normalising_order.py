@@ -103,9 +103,9 @@ def test_bracketings_of_four_arguments():
 
 
 @pytest.mark.parametrize("f, args, expected", [
-    (Add, [x, y, x, n(0)], Add(x, x, y)),
+    (Add, [x, y, x, n(0)], Add(y, Mul(2, x))),
     (Mul, [sin(x), n(0), y, n(1)], n(0)),
-    (Mul, [Add(y, x), x, Add(x, y)], Mul(x, Add(x, y), Add(x, y))),
+    (Mul, [Add(y, x), x, Add(x, y)], Mul(x, Pow(Add(x, y), 2))),
     (And, [p, q, true, Or(q, p)], And(p, q, Or(p, q))),
     (And, [p, q, p, false], false),
     (Or, [p, And(q, r), And(r, q), false], Or(p, And(q, r))),
@@ -133,9 +133,9 @@ def test_arguments_equal_after_their_own_normalising_combine(e, expected):
     assert normalises_to(e, expected)
 
 
-def test_arguments_equal_after_normalising_still_count_without_idempotence():
+def test_arguments_equal_after_normalising_are_counted_as_copies():
     assert normalise(Mul(Add(x, y), Add(y, x))) == normalise(Mul(Add(x, y), Add(x, y)))
-    assert normalises_to(Mul(Add(x, y), Add(y, x)), Mul(Add(x, y), Add(x, y)))
+    assert normalises_to(Mul(Add(x, y), Add(y, x)), Pow(Add(x, y), 2))
 
 
 @pytest.mark.parametrize("i", range(3))
