@@ -24,8 +24,8 @@ def _write_as_rational(value):
 
 
 NumberKind = declare_kind(
-    "NumberKind", literals=(int, Fraction), literal_repr=_write_as_rational,
-    convert={Fraction: _turn_whole_fraction_into_int},
+    "NumberKind", literals=(int, Fraction), convert={Fraction: _turn_whole_fraction_into_int},
+    print_literal=_write_as_rational,
 )
 
 

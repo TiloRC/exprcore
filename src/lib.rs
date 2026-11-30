@@ -20,7 +20,7 @@ struct KindData {
     signature: Option<Signature>,
     literals: Box<[Py<PyType>]>,
     literal_sort_key: PyOnceLock<Py<PyAny>>,
-    literal_repr: PyOnceLock<Py<PyAny>>,
+    print_literal: PyOnceLock<Py<PyAny>>,
     convert: PyOnceLock<Box<[(Py<PyType>, Py<PyAny>)]>>,
     exprs_for_values: Mutex<Vec<(Py<PyAny>, Py<Expr>)>>,
 }
@@ -74,7 +74,7 @@ fn new_kind_data(
         signature,
         literals,
         literal_sort_key: PyOnceLock::new(),
-        literal_repr: PyOnceLock::new(),
+        print_literal: PyOnceLock::new(),
         convert: PyOnceLock::new(),
         exprs_for_values: Mutex::new(Vec::new()),
     }))
@@ -266,14 +266,14 @@ fn calling_with_returns(kind: &Bound<'_, Kind>, value: Py<PyAny>, expr: &Bound<'
 }
 
 #[pyfunction]
-#[pyo3(signature = (name, literals=None, literal_sort_key=None, literal_repr=None, convert=None))]
+#[pyo3(signature = (name, literals=None, literal_sort_key=None, convert=None, print_literal=None))]
 fn declare_kind(
     py: Python<'_>,
     name: String,
     literals: Option<&Bound<'_, PyAny>>,
     literal_sort_key: Option<&Bound<'_, PyAny>>,
-    literal_repr: Option<&Bound<'_, PyAny>>,
     convert: Option<&Bound<'_, PyAny>>,
+    print_literal: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<Py<Kind>> {
     let literals = literal_types(&name, literals)?;
     let data = new_kind_data(name, None, Box::new([]), None, literals);
@@ -287,15 +287,15 @@ fn declare_kind(
         }
         data.literal_sort_key.get_or_init(py, || key.clone().unbind());
     }
-    if let Some(function) = literal_repr {
+    if let Some(function) = print_literal {
         if !function.is_callable() {
             return Err(PyTypeError::new_err(format!(
-                "{}: literal_repr must be a function from the value of a literal to a str, got {}",
+                "{}: print_literal must be a function from the value of a literal to a str, got {}",
                 data.name,
                 describe(function)
             )));
         }
-        data.literal_repr.get_or_init(py, || function.clone().unbind());
+        data.print_literal.get_or_init(py, || function.clone().unbind());
     }
     if let Some(conversions) = convert {
         let conversions = conversion_pairs(&data.name, conversions)?;
@@ -797,14 +797,14 @@ enum Piece<'py> {
 
 fn literal_repr(kind: KindRef, value: &Bound<'_, PyAny>) -> PyResult<String> {
     let py = value.py();
-    let Some(function) = kind.literal_repr.get(py) else {
+    let Some(function) = kind.print_literal.get(py) else {
         return Ok(value.repr()?.to_cow()?.into_owned());
     };
     let text = function.bind(py).call1((value,))?;
     match text.cast_exact::<PyString>() {
         Ok(text) => Ok(text.to_cow()?.into_owned()),
         Err(_) => Err(PyTypeError::new_err(format!(
-            "{}: literal_repr turned {} into {}, which is not a str",
+            "{}: print_literal turned {} into {}, which is not a str",
             kind.name,
             describe(value),
             describe(&text)
