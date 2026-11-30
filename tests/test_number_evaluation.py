@@ -3,7 +3,8 @@ import pytest
 from exprcore_numbers import (
     Add, E, Eq, Expr, Ge, Gt, Le, Lt, Mul, Ne, NumberKind, Pow, Rational, declare_kind, log, re, sin,
 )
-from exprcore_numbers._numbers import MAX_BITS, evaluate
+from exprcore_numbers._numbers import MAX_BITS
+from exprcore.domains import evaluate
 from exprcore.logic import false, true
 from exprcore.normalising import normalise
 
@@ -179,25 +180,29 @@ def test_an_argument_that_is_not_yet_a_literal_gives_none():
     assert evaluate(Add, [NumberKind(1), Mul(2, 3)]) is None
 
 
-def test_a_literal_of_another_kind_gives_none():
+def test_a_literal_of_another_kind_is_refused_before_add_could_evaluate_it():
     Float = declare_kind("FloatForEvaluation", literals=float)
-    assert evaluate(Add, [Float(0.5), Float(0.5)]) is None
+    with pytest.raises(TypeError, match=r"^Add expects NumberKind, got FloatForEvaluation: 0.5$"):
+        Add(Float(0.5), Float(0.5))
 
 
 def test_a_head_that_is_not_evaluated_gives_none():
     assert evaluate(sin, numbers(0)) is None
 
 
-def test_a_power_of_three_arguments_gives_none():
-    assert evaluate(Pow, numbers(2, 3, 4)) is None
+def test_a_power_of_three_arguments_is_refused_before_it_could_be_evaluated():
+    with pytest.raises(TypeError, match=r"^Pow takes 2 arguments, got 3$"):
+        Pow(2, 3, 4)
 
 
-def test_a_real_part_of_two_arguments_gives_none():
-    assert evaluate(re, numbers(1, 2)) is None
+def test_a_real_part_of_two_arguments_is_refused_before_it_could_be_evaluated():
+    with pytest.raises(TypeError, match=r"^re takes 1 arguments, got 2$"):
+        re(1, 2)
 
 
-def test_a_comparison_of_three_arguments_gives_none():
-    assert evaluate(Eq, numbers(1, 1, 1)) is None
+def test_a_comparison_of_three_arguments_is_refused_before_it_could_be_evaluated():
+    with pytest.raises(TypeError, match=r"^Eq takes 2 arguments, got 3$"):
+        Eq(1, 1, 1)
 
 
 def test_the_largest_power_of_two_that_is_computed():

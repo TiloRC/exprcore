@@ -5,7 +5,6 @@ from pathlib import Path
 
 PYTHON = Path(__file__).resolve().parent.parent / "python"
 MODULE_COUNTS = {"exprcore": 12, "exprcore_numbers": 10, "exprcore_matrices": 1}
-THE_MACHINERY_STILL_IMPORTS = {"normalising.py": {"exprcore_numbers._numbers"}}
 MAY_IMPORT_CALCULUS = {"lean.py"}
 
 
@@ -45,17 +44,28 @@ def test_every_module_is_looked_at():
         assert len(list((PYTHON / package).glob("*.py"))) == count, package
 
 
-def test_only_the_listed_modules_of_exprcore_import_the_numbers_and_none_the_matrices():
-    assert imports_inside("exprcore_numbers", "exprcore") == THE_MACHINERY_STILL_IMPORTS
+def test_no_module_of_exprcore_imports_the_numbers_or_the_matrices():
+    assert imports_inside("exprcore_numbers", "exprcore") == {}
     assert imports_inside("exprcore_matrices", "exprcore") == {}
     code = (
         "import importlib, pkgutil, sys, exprcore\n"
-        f"listed = {sorted(THE_MACHINERY_STILL_IMPORTS)}\n"
         "for info in pkgutil.iter_modules(exprcore.__path__):\n"
-        "    if info.name + '.py' not in listed:\n"
-        "        importlib.import_module(f'exprcore.{info.name}')"
+        "    importlib.import_module(f'exprcore.{info.name}')"
     )
     assert loaded_after(code) == ["exprcore"]
+
+
+def test_exprcore_normalises_with_the_numbers_and_the_matrices_made_unimportable():
+    code = (
+        "import sys\n"
+        "sys.modules['exprcore_numbers'] = sys.modules['exprcore_matrices'] = None\n"
+        "from exprcore.logic import And, BoolKind, true\n"
+        "from exprcore.normalising import normalise\n"
+        "p = BoolKind('p')\n"
+        "print(normalise(And(p, true, p)))"
+    )
+    run = subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True)
+    assert run.stdout == "p\n"
 
 
 def test_no_module_of_exprcore_numbers_imports_the_matrices():

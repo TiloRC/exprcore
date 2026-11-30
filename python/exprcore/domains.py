@@ -24,20 +24,28 @@ A domain must be a BoolKind expression whose symbols are all parameters.
     Traceback (most recent call last):
         ...
     ValueError: the domain of f mentions y, which is not one of its parameters
+
+A function declared with evaluate is evaluated where every argument is a literal.
+
+    >>> from exprcore_numbers import Add, Lt, Rational
+    >>> half, x = Rational(1, 2), NumberKind("x")
+    >>> evaluate(Add, [half, half]), evaluate(Lt, [half, NumberKind(0)]), evaluate(Add, [half, x])
+    (1, false, None)
 """
 
 from . import _core
 from ._core import Expr
 from .kinds import BoolKind
 
-__all__ = ["declare_function", "domain", "domain_of", "names_awaiting_a_domain"]
+__all__ = ["declare_function", "domain", "domain_of", "evaluate", "names_awaiting_a_domain"]
 
 _domains = {}
+_evaluations = {}
 
 names_awaiting_a_domain = set()
 
 
-def declare_function(name, *parameters, returns, domain):
+def declare_function(name, *parameters, returns, domain, evaluate=None):
     symbols = [p for p in parameters if isinstance(p, Expr) and p.is_symbol]
     if symbols and len(symbols) != len(parameters):
         raise TypeError(
@@ -59,6 +67,9 @@ def declare_function(name, *parameters, returns, domain):
                     f"the domain of {name} mentions {e!r}, which is not one of its parameters"
                 )
 
+    if evaluate is not None and not callable(evaluate):
+        raise TypeError(f"evaluate of {name} must be a function of its literal arguments, got {evaluate!r}")
+
     if symbols:
         parameters = [symbol.kind for symbol in symbols]
     function = _core.declare_function(
@@ -66,6 +77,8 @@ def declare_function(name, *parameters, returns, domain):
     )
     if domain is not None:
         _domains[function] = domain
+    if evaluate is not None:
+        _evaluations[function] = evaluate
     return function
 
 
@@ -103,3 +116,38 @@ def _replace(e, replacements):
     if e.is_atom:
         return e
     return _replace(e.head, replacements)(*(_replace(arg, replacements) for arg in e.args))
+
+
+def evaluate(head, args):
+    """The expression that head(*args) is equal to, or None to leave head(*args) as written.
+
+    Args:
+        head: A function.
+        args: Arguments that head accepts. Unless each is a literal, the result is None.
+
+    Returns:
+        What the evaluate given to declare_function for head returns when called as
+        evaluate(*args). None if head was declared without evaluate.
+
+    >>> from exprcore import Many, declare_kind
+    >>> from exprcore.logic import true
+    >>> Count = declare_kind("Count", literals=int)
+    >>> count_terms, count_terms_as_int = lambda *terms: Count(len(terms)), lambda *terms: len(terms)
+    >>> Size = declare_function("Size", Many(Count), returns=Count, domain=true, evaluate=count_terms)
+    >>> evaluate(Size, [Count(5), Count(7)]), evaluate(Size, [Count(5), Count("n")])
+    (2, None)
+    >>> Length = declare_function("Length", Many(Count), returns=Count, domain=true, evaluate=count_terms_as_int)
+    >>> evaluate(Length, [Count(5), Count(7)])
+    Traceback (most recent call last):
+        ...
+    TypeError: evaluate of Length returned 2, which is not a Count expression
+    """
+    evaluate_literals = _evaluations.get(head)
+    if evaluate_literals is None or not all(arg.is_literal for arg in args):
+        return None
+    result = evaluate_literals(*args)
+    if result is not None and not (isinstance(result, Expr) and result.kind == head.kind.output):
+        raise TypeError(
+            f"evaluate of {head!r} returned {result!r}, which is not a {head.kind.output!r} expression"
+        )
+    return result

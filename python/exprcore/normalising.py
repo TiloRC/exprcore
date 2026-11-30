@@ -18,11 +18,10 @@ from __future__ import annotations
 
 from typing import Callable
 
-from exprcore_numbers._numbers import evaluate
-
 from . import logic_rules  # noqa: F401
 from ._core import Expr
 from .combining import combine_arguments
+from .domains import evaluate
 from .logic import true
 from .traversal import bottom_up_every_node
 
