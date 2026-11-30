@@ -34,9 +34,9 @@ Sym = declare_function("Sym", Many(NumberKind), returns=NumberKind, domain=true)
 declare_properties(Sym, is_commutative=True, identity_element=0, repetition=one_copy)
 
 
-def same(e, expected, known=None):
+def same(e, expected, ask=None):
     expected = expected if isinstance(expected, nr.Expr) else NumberKind(expected)
-    return normalise(e, known) == normalise(expected)
+    return normalise(e, ask) == normalise(expected)
 
 
 @pytest.mark.parametrize("e, expected", [
@@ -123,9 +123,9 @@ def test_nothing_without_a_value_is_erased(e, expected):
     assert same(e, expected)
 
 
-def test_known_conditions_allow_more():
-    assert same(log(x) * 0, 0, known=lambda c: c == Ne(x, 0))
-    assert same(log(x) * 0, nr.Mul(0, log(x)), known=lambda c: 1)
+def test_conditions_for_which_ask_returns_true_allow_more():
+    assert same(log(x) * 0, 0, ask=lambda c: c == Ne(x, 0))
+    assert same(log(x) * 0, nr.Mul(0, log(x)), ask=lambda c: 1)
 
 
 @pytest.mark.parametrize("e, expected", [
@@ -246,7 +246,7 @@ print(len(asked), asked)
 """
 
 
-def test_the_calls_to_known_do_not_depend_on_what_the_process_did_before():
+def test_the_calls_to_ask_do_not_depend_on_what_the_process_did_before():
     answers = {
         subprocess.run(
             [sys.executable, "-c", ASK_ABOUT_EIGHT_LOGARITHMS_BESIDE_ZERO, str(allocated)],

@@ -45,7 +45,7 @@ def test_a_term_that_may_have_no_value_and_its_negation_cancel_where_it_has_one(
     assert normalise(Add(log(x), Mul(-1, log(x))), x_is_not_zero) == NumberKind(0)
 
 
-def test_multiples_of_a_term_that_may_have_no_value_combine_without_known():
+def test_multiples_of_a_term_that_may_have_no_value_combine_without_ask():
     assert normalise(Add(Mul(2, log(x)), Mul(3, log(x)))) == Mul(5, log(x))
 
 
@@ -141,5 +141,5 @@ def test_a_multiple_of_a_product_with_two_literal_factors_reads_back_as_it_was_w
     assert normalise(normalise(e)) == normalise(e)
 
 
-def test_sine_squared_needs_nothing_known():
+def test_sine_squared_needs_no_ask():
     assert normalise(sin(x) * sin(x)) == Pow(sin(x), 2)

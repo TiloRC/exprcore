@@ -20,7 +20,7 @@ def test_inside_a_larger_expression():
 
 def test_condition():
     assert rewrite(x / x, rules) == x / x
-    assert rewrite(x / x, rules, known=lambda condition: condition == Ne(x, 0)) == NumberKind(1)
+    assert rewrite(x / x, rules, ask=lambda condition: condition == Ne(x, 0)) == NumberKind(1)
 
 
 def test_erased_variable():
@@ -32,8 +32,8 @@ def test_erased_variable_with_a_domain():
     assert rewrite(sin(x) * 0, rules) == NumberKind(0)
     assert rewrite(sin(cos(x)) * 0, rules) == NumberKind(0)
     assert rewrite(sin(log(x)) * 0, rules) == sin(log(x)) * 0
-    assert rewrite(log(x) * 0, rules, known=lambda condition: condition == Ne(x, 0)) == NumberKind(0)
-    assert rewrite(tan(x) * 0, rules, known=lambda condition: condition == Ne(cos(x), 0)) == NumberKind(0)
+    assert rewrite(log(x) * 0, rules, ask=lambda condition: condition == Ne(x, 0)) == NumberKind(0)
+    assert rewrite(tan(x) * 0, rules, ask=lambda condition: condition == Ne(cos(x), 0)) == NumberKind(0)
     assert rewrite(Lambda(y, y)(x) * 0, rules) == Lambda(y, y)(x) * 0
 
 
@@ -61,13 +61,13 @@ def test_nested_flat_arguments_are_merged_only_when_a_rule_applies():
     assert rewrite(Add(Add(x, y), z), rules) == Add(Add(x, y), z)
 
 
-def test_known_must_return_true_itself():
-    assert rewrite(x / x, rules, known=lambda condition: 1) == x / x
+def test_ask_must_return_true_itself():
+    assert rewrite(x / x, rules, ask=lambda condition: 1) == x / x
 
 
 def test_zero_to_the_zero_has_no_value():
     assert rewrite(x ** 0, rules) == x ** 0
-    assert rewrite(x ** 0, rules, known=lambda condition: condition == Ne(x, 0)) == NumberKind(1)
+    assert rewrite(x ** 0, rules, ask=lambda condition: condition == Ne(x, 0)) == NumberKind(1)
 
 
 def test_erased_function_without_a_domain():
@@ -84,19 +84,19 @@ def test_erased_function_variable():
 
 def test_a_conditional_rule_is_not_applied_inside_a_lambda():
     inside = Lambda(x, x / x)
-    assert rewrite(inside, rules, known=lambda condition: condition == Ne(x, 0)) == inside
+    assert rewrite(inside, rules, ask=lambda condition: condition == Ne(x, 0)) == inside
 
 
-def test_known_is_asked_about_the_variable_of_a_lambda():
+def test_ask_is_asked_about_the_variable_of_a_lambda():
     asked = []
-    rewrite(Lambda(y, log(y))(0), [rule(f(0), 0)], known=asked.append)
+    rewrite(Lambda(y, log(y))(0), [rule(f(0), 0)], ask=asked.append)
     assert asked == [Ne(y, 0)]
 
 
 def test_a_nested_pattern_is_not_flattened():
     assert rewrite(Add(Add(x, y), x), [rule(a + b + a, a)]) == Add(Add(x, y), x)
     cancel = rule(a * b / b, a, when=Ne(b, 0))
-    assert rewrite(x * y / y, [cancel], known=lambda condition: True) == x * y / y
+    assert rewrite(x * y / y, [cancel], ask=lambda condition: True) == x * y / y
 
 
 def test_a_condition_is_not_evaluated():
@@ -110,7 +110,7 @@ def test_the_next_way_of_matching_is_tried():
 def test_an_erased_variable_is_checked_when_the_condition_holds():
     cancel = rule(Mul(a, b, Pow(b, -1)), a, when=Ne(b, 0))
     e = Mul(x, log(y), Pow(log(y), -1))
-    assert rewrite(e, [cancel], known=lambda condition: condition == Ne(log(y), 0)) == e
+    assert rewrite(e, [cancel], ask=lambda condition: condition == Ne(log(y), 0)) == e
 
 
 def test_part_of_the_arguments_is_matched_only_at_the_top_of_a_pattern():

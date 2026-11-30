@@ -216,11 +216,11 @@ class _Printer:
                 f"only symbols of NumberKind, BoolKind and {NumberFunction!r} "
                 f"are printed"
             )
-        known = self.free.setdefault(e.name, e)
-        if known.kind is not e.kind:
+        first_seen = self.free.setdefault(e.name, e)
+        if first_seen.kind is not e.kind:
             raise ValueError(
                 f"two free symbols are named {e.name}, of kinds "
-                f"{known.kind!r} and {e.kind!r}"
+                f"{first_seen.kind!r} and {e.kind!r}"
             )
         return _identifier(e.name)
 

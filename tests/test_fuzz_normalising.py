@@ -295,8 +295,8 @@ def test_normalising_keeps_the_value_of_a_pair_and_a_maximum(fuzz):
 _sort_key = cmp_to_key(_compare_expressions)
 
 
-def normalise_with_the_step_loop_of_main(e, known=None):
-    known = known or (lambda condition: False)
+def normalise_with_the_step_loop_of_main(e, ask=None):
+    ask = ask or (lambda condition: False)
 
     def literal_or_steps(head, args):
         literal = evaluate(head, args)
@@ -306,7 +306,7 @@ def normalise_with_the_step_loop_of_main(e, known=None):
 
     def holds(condition):
         condition = walk(condition)
-        return condition == true or known(condition) is True
+        return condition == true or ask(condition) is True
 
     def has_a_value(e):
         return _has_a_value(e, holds)
@@ -371,8 +371,8 @@ def anything_but_add_and_mul(rng):
 
 def test_normalise_gives_what_the_step_loop_of_main_gives_without_add_and_mul(fuzz):
     def holds(e, rng):
-        known = rng.choice([None, lambda condition: condition == Ne(x, 0), lambda condition: True])
-        expected, got = normalise_with_the_step_loop_of_main(e, known), normalise(e, known)
+        ask = rng.choice([None, lambda condition: condition == Ne(x, 0), lambda condition: True])
+        expected, got = normalise_with_the_step_loop_of_main(e, ask), normalise(e, ask)
         return got == expected or f"normalises to {got!r}, the step loop of main gives {expected!r}"
 
     fuzz.check(anything_but_add_and_mul, holds)

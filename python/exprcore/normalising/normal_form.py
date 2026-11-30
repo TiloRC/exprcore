@@ -48,12 +48,13 @@ from ._traversal import bottom_up_every_node
 __all__ = ["normalise"]
 
 
-def normalise(e: Expr, known: Callable[[Expr], object] | None = None) -> Expr:
+def normalise(e: Expr, ask: Callable[[Expr], bool | None] | None = None) -> Expr:
     """Rewrite e using the properties of the functions in it, such as Add.properties.
 
     Args:
         e: The expression to rewrite.
-        known: Called as known(condition). Where it returns True, an argument that has a
+        ask: Called as ask(condition). Returns True if condition holds, False if it does
+            not, and None if it cannot tell. Where it returns True, an argument that has a
             value only if condition holds may be removed.
 
     Returns:
@@ -66,11 +67,11 @@ def normalise(e: Expr, known: Callable[[Expr], object] | None = None) -> Expr:
     >>> normalise(log(x) * 0), normalise(log(x) * 0, lambda condition: condition == Ne(x, 0))
     (Mul(0, log(x)), 0)
     """
-    return _normalise_with(bottom_up_every_node, e, known)
+    return _normalise_with(bottom_up_every_node, e, ask)
 
 
 def _normalise_with(
-    traversal: Callable, e: Expr, known: Callable[[Expr], object] | None = None,
+    traversal: Callable, e: Expr, ask: Callable[[Expr], bool | None] | None = None,
 ) -> Expr:
     """
     >>> from exprcore.normalising import bottom_up
@@ -83,7 +84,7 @@ def _normalise_with(
     """
     if not isinstance(e, Expr):
         raise TypeError(f"normalise expects an expression, got {e!r}")
-    known = known or (lambda condition: False)
+    ask = ask or (lambda condition: False)
 
     def literal_or_combined(head: Expr, args: list[Expr]) -> Expr:
         literal = evaluate(head, args)
@@ -92,6 +93,6 @@ def _normalise_with(
     walk = traversal(literal_or_combined)
 
     def holds(condition: Expr) -> bool:
-        return _holds(walk(condition), known)
+        return _holds(walk(condition), ask)
 
     return walk(e)

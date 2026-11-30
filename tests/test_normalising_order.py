@@ -73,8 +73,8 @@ def every_writing(f, args):
             yield from bracketings(f, list(order))
 
 
-def normal_forms(es, known=None):
-    return {normalise(e, known) for e in es}
+def normal_forms(es, ask=None):
+    return {normalise(e, ask) for e in es}
 
 
 def shape(e):
@@ -88,8 +88,8 @@ def shape(e):
     return f"{shape(e.head)}({', '.join(args)})"
 
 
-def normalises_to(e, expected, known=None):
-    return shape(normalise(e, known)) == shape(expected)
+def normalises_to(e, expected, ask=None):
+    return shape(normalise(e, ask)) == shape(expected)
 
 
 def test_shape_ignores_only_the_order_of_commutative_arguments():
@@ -236,7 +236,7 @@ def test_a_head_that_is_not_a_declared_function():
     assert normalise(swap(Add(y, x, 0), z)) != normalise(swap(z, Add(x, y)))
 
 
-def test_known_conditions_in_any_order():
+def test_conditions_for_which_ask_returns_true_in_any_order():
     both = lambda c: c in (Ne(x, 0), Ne(y, 0))
     only_x = lambda c: c == Ne(x, 0)
     orders = [Mul(*order) for order in permutations([log(x), n(0), log(y), z])]
@@ -245,7 +245,7 @@ def test_known_conditions_in_any_order():
     assert normal_forms(every_writing(Mul, [log(x), n(0), log(y)]), both) == {n(0)}
 
 
-def test_known_sees_conditions_whose_commutative_arguments_are_normalised():
+def test_ask_sees_conditions_whose_commutative_arguments_are_normalised():
     nonzero_sum = lambda c: c == normalise(Ne(x + y, 0))
     for e in [Mul(log(Add(y, x)), 0), Mul(0, log(Add(x, y, 0)))]:
         assert normalise(e, nonzero_sum) == n(0)
@@ -262,8 +262,8 @@ def test_known_sees_conditions_whose_commutative_arguments_are_normalised():
     "and all or none of the arguments once the brackets are gone"
 ))
 def test_an_absorbing_element_beside_an_argument_without_a_value_ignores_brackets(bracketed, flat):
-    known = lambda c: c == Ne(z, 0)
-    assert normalise(bracketed, known) == normalise(flat, known)
+    ask = lambda c: c == Ne(z, 0)
+    assert normalise(bracketed, ask) == normalise(flat, ask)
 
 
 def test_two_constants_with_one_name_in_either_order():

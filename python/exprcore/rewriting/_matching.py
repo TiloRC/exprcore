@@ -17,9 +17,9 @@ It does not apply when the erased part may have no value.
     >>> rewrite(log(x) * 0, rules)               # log(0) * 0 has no value
     Mul(log(x), 0)
 
-A condition holds when known returns True for it.
+A condition holds when ask returns True for it.
 
-    >>> rewrite(x / x, rules), rewrite(x / x, rules, known=lambda c: True)
+    >>> rewrite(x / x, rules), rewrite(x / x, rules, ask=lambda condition: True)
     (Mul(x, Pow(x, -1)), 1)
 """
 
@@ -31,33 +31,45 @@ from ._rules import is_flat, is_unordered
 __all__ = ["rewrite"]
 
 
-def rewrite(e, rules, known=None):
+def rewrite(e, rules, ask=None):
+    """Apply the rules to e until none applies.
+
+    Args:
+        e: The expression to rewrite.
+        rules: The rules to try, in order.
+        ask: Called as ask(condition). Returns True if condition holds, False if it does
+            not, and None if it cannot tell. A rule that needs condition applies only where
+            ask returns True.
+
+    Returns:
+        The rewritten expression.
+    """
     if not isinstance(e, Expr):
         raise TypeError(f"rewrite expects an expression, got {e!r}")
-    return _rewrite(e, tuple(rules), known or (lambda condition: False))
+    return _rewrite(e, tuple(rules), ask or (lambda condition: False))
 
 
-def _rewrite(e, rules, known):
+def _rewrite(e, rules, ask):
     if e.is_atom or is_lambda(e):
         return e
-    head = _rewrite(e.head, rules, known)
-    args = tuple(_rewrite(arg, rules, known) for arg in e.args)
+    head = _rewrite(e.head, rules, ask)
+    args = tuple(_rewrite(arg, rules, ask) for arg in e.args)
     if head != e.head or args != e.args:
         e = head(*args)
     flat_e = _flatten(e)
     for rule in rules:
-        result = _apply(rule, flat_e, known)
+        result = _apply(rule, flat_e, ask)
         if result is not None and result != flat_e:
-            return _rewrite(result, rules, known)
+            return _rewrite(result, rules, ask)
     return e
 
 
-def _apply(rule, e, known):
+def _apply(rule, e, ask):
     for bindings, used in _match_top(rule.pattern, e):
         condition = rule.condition
-        if condition is not None and not _holds(_substitute(condition, bindings), known):
+        if condition is not None and not _holds(_substitute(condition, bindings), ask):
             continue
-        if not all(_has_a_value(bindings[v], known) for v in rule.erased):
+        if not all(_has_a_value(bindings[v], ask) for v in rule.erased):
             continue
         replacement = _substitute(rule.replacement, bindings)
         if used is None:

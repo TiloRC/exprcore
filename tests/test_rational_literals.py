@@ -363,7 +363,7 @@ def test_rewrite_does_not_treat_a_rational_exponent_as_the_exponent_one():
 def test_rewrite_does_not_cancel_against_a_power_with_a_rational_exponent():
     x = NumberKind("x")
     e = Mul(x, Pow(x, Fraction(-1, 2)))
-    assert rewrite(e, rules, known=lambda condition: True) == e
+    assert rewrite(e, rules, ask=lambda condition: True) == e
 
 
 def test_normalise_puts_a_rational_literal_before_a_constant_as_it_does_an_integer():

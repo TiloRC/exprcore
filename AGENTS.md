@@ -19,8 +19,8 @@ def domain_of(e):
     """
 
 
-def _has_a_value(e, known):
-    """Whether e is known to have a value, given the conditions that known says hold.
+def _has_a_value(e, ask):
+    """Whether e is known to have a value, given the conditions for which ask returns True.
 
     >>> _has_a_value(log(x), lambda condition: condition == Ne(x, 0))
     True
@@ -45,26 +45,27 @@ returns, in Google style, between the first line and the examples.
 - `Returns:` has one entry.
 - No types: the signature has them.
 - No other section and no other paragraph.
-- Use what a reader can type and check, such as `e.head` or `known(condition)`,
+- Use what a reader can type and check, such as `e.head` or `ask(condition)`,
   not a term that needs a definition.
 - Leave out what an example shows and what reading the code answers.
 
 Good:
 
 ```python
-def rewrite(e, rules, known=None):
+def rewrite(e, rules, ask=None):
     """Apply the rules to e until none applies.
 
     Args:
         e: The expression to rewrite.
         rules: The rules to try, in order.
-        known: Called as known(condition). A rule with a condition applies
-            only where this returns True.
+        ask: Called as ask(condition). Returns True if condition holds, False
+            if it does not, and None if it cannot tell. A rule that needs
+            condition applies only where ask returns True.
 
     Returns:
         The rewritten expression.
 
-    >>> rewrite(x / x, rules, known=lambda condition: True)
+    >>> rewrite(x / x, rules, ask=lambda condition: True)
     1
     """
 ```
@@ -72,7 +73,7 @@ def rewrite(e, rules, known=None):
 Bad:
 
 ```python
-def rewrite(e, rules, known=None):
+def rewrite(e, rules, ask=None):
     """Apply the rules to e until none applies.
 
     The engine walks the expression bottom-up and restarts after each
