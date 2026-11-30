@@ -2,9 +2,9 @@ import random
 
 import pytest
 
-from exprcore.builtins import false, true
-from exprcore.simplifying import bottom_up
-from exprcore.simplifying.normalising import _normalise_with, normalise
+from exprcore.assumptions import false, true
+from exprcore.normalising import bottom_up
+from exprcore.normalising.normal_form import _normalise_with, normalise
 from exprcore_logic import And, Not, Or
 from exprcore_numbers import Add, BoolKind, Lt, Mul, NumberKind, Pow, log, sin
 

@@ -6,8 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from exprcore.builtins import true
-from exprcore.simplifying import rewrite, rule
+from exprcore.assumptions import true
+from exprcore.rewriting import rewrite, rule
 from exprcore_numbers import Add, Lambda, NumberKind, declare_function, declare_kind, sin
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.lean import to_lean
@@ -25,7 +25,7 @@ import ctypes, sys
 if sys.platform == "linux":
     ctypes.CDLL(None).prctl({PR_SET_DUMPABLE}, 0, 0, 0, 0)
 from exprcore.core import _compare_expressions as compare_expressions
-from exprcore.simplifying import rewrite, rule
+from exprcore.rewriting import rewrite, rule
 from exprcore_numbers import Add, Lambda, NumberKind, cos, sin
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.lean import to_lean

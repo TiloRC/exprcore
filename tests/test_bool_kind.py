@@ -4,7 +4,7 @@ import pickle
 import exprcore_numbers as nr
 import pytest
 from exprcore import core
-from exprcore.builtins import false, true
+from exprcore.assumptions import false, true
 from exprcore_logic import And, Not, Or
 from exprcore_numbers import BoolKind, NumberKind, declare_constant, declare_kind
 from exprcore_numbers.lean import to_lean

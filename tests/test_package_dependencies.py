@@ -6,16 +6,20 @@ from pathlib import Path
 from exprcore import core
 
 PYTHON = Path(__file__).resolve().parent.parent / "python"
-MODULE_COUNTS = {"exprcore": 12, "exprcore_logic": 1, "exprcore_numbers": 10, "exprcore_matrices": 1}
-LAYERS = ["exprcore.core", "exprcore.builtins", "exprcore.simplifying"]
+MODULE_COUNTS = {"exprcore": 15, "exprcore_logic": 1, "exprcore_numbers": 10, "exprcore_matrices": 1}
+LAYERS = ["exprcore.core", "exprcore.assumptions", "exprcore.rewriting", "exprcore.normalising"]
 PACKAGES_ABOVE_EXPRCORE = ["exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
-THE_SIMPLIFYING_LAYER_STILL_IMPORTS = {"exprcore.simplifying.normalising": {"exprcore_numbers._numbers"}}
+THE_NORMALISING_LAYER_STILL_IMPORTS = {"exprcore.normalising.normal_form": {"exprcore_numbers._numbers"}}
 HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE = {
-    "exprcore.builtins.booleans": {"_calling_with_returns"},
-    "exprcore.simplifying.properties": {"_set_properties"},
+    "exprcore.assumptions._booleans": {"_calling_with_returns"},
+    "exprcore.normalising._properties": {"_set_properties"},
     "exprcore_numbers.kinds": {"_print_fractions_as_rational"},
 }
-PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {"exprcore.simplifying.combining": {"_compare_expressions"}}
+PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {"exprcore.normalising._combining": {"_compare_expressions"}}
+PRIVATE_NAMES_A_LAYER_GIVES_THE_LAYERS_ABOVE = {
+    "exprcore.assumptions": {"_has_a_value", "_holds"},
+    "exprcore.rewriting": {"_check_declared_function"},
+}
 MAY_IMPORT_CALCULUS = {"exprcore_numbers.lean"}
 
 
@@ -67,7 +71,7 @@ def layer_of(module):
 
 
 def private_names_of_the_core_used(path):
-    private = {name for name in dir(core) if name.startswith("_") and not name.startswith("__")}
+    private = {name for name in dir(core._compiled) if name.startswith("_") and not name.startswith("__")}
     tree = ast.parse(path.read_text(encoding="utf-8"))
     used = set()
     for node in ast.walk(tree):
@@ -94,8 +98,9 @@ def test_every_module_is_looked_at():
 def test_every_module_of_exprcore_is_in_a_layer_except_the_empty_package():
     modules = set(modules_of("exprcore"))
     assert {module for module in modules if layer_of(module) is None} == {"exprcore"}
+    assert set(LAYERS) <= modules
     assert (PYTHON / "exprcore" / "__init__.py").read_text(encoding="utf-8") == ""
-    assert core.__name__ == "exprcore.core" and not hasattr(core, "__path__")
+    assert core._compiled.__name__ == "exprcore.core._compiled" and not core._compiled.__file__.endswith(".py")
 
 
 def test_each_layer_imports_only_from_the_layers_before_it():
@@ -113,10 +118,10 @@ def test_exprcore_imports_no_package_above_it_except_the_number_evaluator():
     for package in PACKAGES_ABOVE_EXPRCORE:
         for module, imported in imports_inside(package, "exprcore").items():
             found.setdefault(module, set()).update(imported)
-    assert found == THE_SIMPLIFYING_LAYER_STILL_IMPORTS
+    assert found == THE_NORMALISING_LAYER_STILL_IMPORTS
     code = (
         "import importlib, pkgutil, sys, exprcore\n"
-        f"listed = {sorted(THE_SIMPLIFYING_LAYER_STILL_IMPORTS)}\n"
+        f"listed = {sorted(THE_NORMALISING_LAYER_STILL_IMPORTS)}\n"
         "for info in pkgutil.walk_packages(exprcore.__path__, 'exprcore.'):\n"
         "    if info.name not in listed:\n"
         "        importlib.import_module(info.name)"
@@ -130,7 +135,18 @@ def test_importing_the_core_loads_no_other_module_of_exprcore_and_no_other_packa
         "print(*sorted(name for name in sys.modules if name.startswith('exprcore')))"
     )
     run = subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True)
-    assert run.stdout.split() == ["exprcore", "exprcore.core"]
+    assert run.stdout.split() == ["exprcore", "exprcore.core", "exprcore.core._compiled", "exprcore.core._lambdas"]
+
+
+def test_a_module_inside_a_layer_is_imported_only_from_inside_that_layer():
+    found = set()
+    for package in ["exprcore", *PACKAGES_ABOVE_EXPRCORE]:
+        for module, path in modules_of(package).items():
+            for imported in imported_modules(path):
+                layer = layer_of(imported)
+                if layer is not None and imported != layer and not is_inside(module, layer):
+                    found.add(imported)
+    assert found == set()
 
 
 def test_only_the_listed_hooks_fill_in_the_core_from_above():
@@ -138,9 +154,21 @@ def test_only_the_listed_hooks_fill_in_the_core_from_above():
     for package in ["exprcore", *PACKAGES_ABOVE_EXPRCORE]:
         for module, path in modules_of(package).items():
             names = private_names_of_the_core_used(path)
-            if names:
+            if names and not is_inside(module, "exprcore.core"):
                 used[module] = names
     assert used == HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE | PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE
+
+
+def test_only_the_listed_private_names_pass_from_one_layer_to_the_layers_above():
+    given = {}
+    for package in ["exprcore", *PACKAGES_ABOVE_EXPRCORE]:
+        for module, path in modules_of(package).items():
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.module in LAYERS[1:] and not is_inside(module, node.module):
+                    private = {alias.name for alias in node.names if alias.name.startswith("_")}
+                    given.setdefault(node.module, set()).update(private)
+    assert {layer: names for layer, names in given.items() if names} == PRIVATE_NAMES_A_LAYER_GIVES_THE_LAYERS_ABOVE
 
 
 def test_exprcore_logic_imports_only_exprcore():

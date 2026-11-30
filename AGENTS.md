@@ -111,6 +111,6 @@ of 0.
 
 ## Layers
 
-`exprcore.core` (the compiled module), then `exprcore.builtins`, then `exprcore.simplifying`: each imports only from the ones before it.
+`exprcore.core`, then `exprcore.assumptions`, then `exprcore.rewriting`, then `exprcore.normalising`: each imports only from the ones before it.
 `exprcore_logic`, `exprcore_numbers` and `exprcore_matrices` import from exprcore, and exprcore imports none of them.
 `tests/test_package_dependencies.py` checks this and lists each exception.

@@ -2,7 +2,7 @@ from fractions import Fraction
 
 import pytest
 
-from exprcore.simplifying import rewrite
+from exprcore.rewriting import rewrite
 from exprcore_numbers import Add, Mul, NumberKind, Pow, log, sin
 from exprcore_numbers.arithmetic_rules import rules
 

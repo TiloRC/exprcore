@@ -8,9 +8,9 @@
     (x, y, 1)
 """
 
-from exprcore.builtins import Lambda, true
-from exprcore.core import Many, set_operator
-from exprcore.simplifying import declare_function, declare_properties
+from exprcore.assumptions import declare_function, true
+from exprcore.core import Lambda, Many, set_operator
+from exprcore.normalising import declare_properties
 from exprcore_logic import Or
 
 from .kinds import NumberKind

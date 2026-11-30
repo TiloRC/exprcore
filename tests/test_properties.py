@@ -3,8 +3,9 @@ import sys
 
 import pytest
 
-from exprcore.builtins import true
-from exprcore.simplifying import declare_properties, is_flat, is_unordered, property_rules, rule
+from exprcore.assumptions import true
+from exprcore.normalising import declare_properties, property_rules
+from exprcore.rewriting import is_flat, is_unordered, rule
 from exprcore_numbers import Add, Lambda, Many, Mul, NumberKind, Pow, declare_function, exp, log, pi
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.calculus import Derivative, NumberFunction
@@ -77,7 +78,7 @@ def test_every_function_has_the_defaults():
 def test_import_exprcore_numbers_alone_declares_add_and_mul():
     code = (
         "import sys, exprcore_numbers\n"
-        "from exprcore.simplifying import is_flat, is_unordered\n"
+        "from exprcore.rewriting import is_flat, is_unordered\n"
         "assert 'exprcore_numbers.arithmetic_rules' not in sys.modules\n"
         "assert exprcore_numbers.Mul.properties.is_associative is True\n"
         "zero = exprcore_numbers.Add.properties.identity_element\n"

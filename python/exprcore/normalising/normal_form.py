@@ -1,7 +1,7 @@
 """normalise applies the properties of each head to its arguments, from the leaves up.
 
-    >>> from exprcore.builtins import false, true
-    >>> from exprcore.simplifying.normalising import normalise
+    >>> from exprcore.assumptions import false, true
+    >>> from exprcore.normalising.normal_form import normalise
     >>> from exprcore_logic import And, Not, Or
     >>> from exprcore_numbers import BoolKind, NumberKind, Pow, log, sin
     >>> x, y, p, q = NumberKind("x"), NumberKind("y"), BoolKind("p"), BoolKind("q")
@@ -23,9 +23,9 @@ A kind declared with convert_int calls it on an int wherever the kind is given a
 
 normalise adds counts with their own +, assumed to commute and associate, and writes 0 and 1 with convert_int.
 
-    >>> from exprcore.builtins import Lambda
-    >>> from exprcore.core import Many
-    >>> from exprcore.simplifying import declare_function, declare_properties
+    >>> from exprcore.assumptions import declare_function
+    >>> from exprcore.core import Lambda, Many
+    >>> from exprcore.normalising import declare_properties
     >>> z, count = Gaussian("z"), Gaussian("count")
     >>> Turn = declare_function("Turn", count, z, returns=Gaussian, domain=true)
     >>> Sum = declare_function("Sum", Many(Gaussian), returns=Gaussian, domain=true)
@@ -38,12 +38,12 @@ from __future__ import annotations
 
 from typing import Callable
 
-from exprcore.builtins import true
+from exprcore.assumptions import _holds
 from exprcore.core import Expr
 from exprcore_numbers._numbers import evaluate
 
-from .combining import combine_arguments
-from .traversal import bottom_up_every_node
+from ._combining import combine_arguments
+from ._traversal import bottom_up_every_node
 
 __all__ = ["normalise"]
 
@@ -73,7 +73,7 @@ def _normalise_with(
     traversal: Callable, e: Expr, known: Callable[[Expr], object] | None = None,
 ) -> Expr:
     """
-    >>> from exprcore.simplifying import bottom_up
+    >>> from exprcore.normalising import bottom_up
     >>> from exprcore_numbers import NumberKind
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> is_associative = lambda head: head.properties.is_associative
@@ -92,7 +92,6 @@ def _normalise_with(
     walk = traversal(literal_or_combined)
 
     def holds(condition: Expr) -> bool:
-        condition = walk(condition)
-        return condition == true or known(condition) is True
+        return _holds(walk(condition), known)
 
     return walk(e)

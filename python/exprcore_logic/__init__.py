@@ -1,7 +1,7 @@
 """And, Not and Or build BoolKind expressions.
 
     >>> import exprcore_numbers as nr
-    >>> from exprcore.builtins import true
+    >>> from exprcore.assumptions import true
     >>> from exprcore_logic import And, Not, Or
     >>> x, y = nr.NumberKind("x"), nr.NumberKind("y")
     >>> And(x < y, Not(nr.Eq(x, y)), true)
@@ -20,9 +20,9 @@ Calling BoolKind with a Python bool gives true or false.
     (true, false, Or(Lt(x, y), true))
 """
 
-from exprcore.builtins import BoolKind, Lambda, false, true
-from exprcore.core import Many
-from exprcore.simplifying import declare_function, declare_properties
+from exprcore.assumptions import BoolKind, declare_function, false, true
+from exprcore.core import Lambda, Many
+from exprcore.normalising import declare_properties
 
 __all__ = ["And", "Not", "Or"]
 

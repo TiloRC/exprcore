@@ -2,7 +2,7 @@ from fractions import Fraction
 
 import exprcore_numbers as nr
 import pytest
-from exprcore.builtins import true
+from exprcore.assumptions import true
 from exprcore_logic import And
 from exprcore_numbers import BoolKind, NumberKind, Symbol, declare_function, declare_kind
 

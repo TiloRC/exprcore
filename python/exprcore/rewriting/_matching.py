@@ -1,6 +1,6 @@
 """rewrite applies the rules until none applies.
 
-    >>> from exprcore.simplifying import rewrite
+    >>> from exprcore.rewriting import rewrite
     >>> from exprcore_numbers import NumberKind, log, sin
     >>> from exprcore_numbers.arithmetic_rules import rules
     >>> x, y = NumberKind("x"), NumberKind("y")
@@ -23,11 +23,10 @@ A condition holds when known returns True for it.
     (Mul(x, Pow(x, -1)), 1)
 """
 
-from exprcore.builtins import is_lambda, true
-from exprcore.core import Expr
+from exprcore.assumptions import _has_a_value, _holds
+from exprcore.core import Expr, is_lambda
 
-from .domains import domain_of
-from .rules import is_flat, is_unordered
+from ._rules import is_flat, is_unordered
 
 __all__ = ["rewrite"]
 
@@ -68,49 +67,6 @@ def _apply(rule, e, known):
                 for i, arg in enumerate(e.args) if i == first or i not in used]
         return _flatten(e.head(*args))
     return None
-
-
-def _holds(condition, known):
-    return condition == true or known(condition) is True
-
-
-def _has_a_value(e, known):
-    """Whether e is known to have a value, given the conditions that known says hold.
-
-    >>> from exprcore_numbers import Lambda, Ne, NumberKind, log, pi, sin
-    >>> from exprcore_numbers.calculus import Integral
-    >>> x, y = NumberKind("x"), NumberKind("y")
-    >>> nothing = lambda condition: False
-    >>> _has_a_value(x, nothing), _has_a_value(NumberKind(2), nothing), _has_a_value(pi, nothing)
-    (True, True, True)
-
-    An application has a value when its arguments do and its domain holds.
-
-    >>> _has_a_value(sin(x), nothing), _has_a_value(log(x), nothing), _has_a_value(sin(log(x)), nothing)
-    (True, False, False)
-    >>> _has_a_value(log(x), lambda condition: condition == Ne(x, 0))
-    True
-
-    It is not known to have one when its head is not declared or has no domain.
-
-    >>> _has_a_value(Lambda(y, y)(x), nothing), _has_a_value(Integral(sin, 0, x), nothing)
-    (False, False)
-
-    A lambda has a value when its body does.
-
-    >>> _has_a_value(Lambda(y, sin(y)), nothing), _has_a_value(Lambda(y, log(y)), nothing)
-    (True, False)
-    """
-    if e.is_symbol or e.is_literal or e.is_constant:
-        return True
-    if is_lambda(e):
-        return _has_a_value(e.args[-1], known)
-    if not _is_declared(e.head):
-        return False
-    condition = domain_of(e)
-    if condition is None:
-        return False
-    return all(_has_a_value(arg, known) for arg in e.args) and _holds(condition, known)
 
 
 def _flatten(e):

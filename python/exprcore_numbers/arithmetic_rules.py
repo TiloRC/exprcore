@@ -1,6 +1,6 @@
 """Add is recorded as unordered and flat, and Pow is not unordered.
 
-    >>> from exprcore.simplifying import is_flat, is_unordered
+    >>> from exprcore.rewriting import is_flat, is_unordered
     >>> from exprcore_numbers import Add, NumberKind, Pow
     >>> from exprcore_numbers.arithmetic_rules import rules
     >>> is_unordered(Add), is_flat(Add), is_unordered(Pow)
@@ -14,7 +14,8 @@ The rule a * 0 -> 0 erases a.
 
 """
 
-from exprcore.simplifying import property_rules, rule
+from exprcore.normalising import property_rules
+from exprcore.rewriting import rule
 
 from .arithmetic import Add, Mul, Pow
 from .elementary import exp, log

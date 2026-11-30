@@ -1,6 +1,6 @@
 import exprcore_numbers as nr
 import pytest
-from exprcore.builtins import false, true
+from exprcore.assumptions import false, true
 from exprcore_logic import And, Not, Or
 from exprcore_numbers import BoolKind, NumberKind
 

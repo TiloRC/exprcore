@@ -1,17 +1,18 @@
-from exprcore.builtins import BoolKind, Lambda, is_lambda
+from exprcore.assumptions import BoolKind, declare_function
 from exprcore.core import (
     Expr,
     FunctionKind,
     Kind,
     KindFamily,
+    Lambda,
     Many,
     Symbol,
     declare_constant,
     declare_kind,
     declare_kind_family,
+    is_lambda,
     set_operator,
 )
-from exprcore.simplifying import declare_function
 
 from . import arithmetic, constants, elementary, kinds, relational
 from .arithmetic import *  # noqa: F403

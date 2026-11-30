@@ -6,9 +6,9 @@ from itertools import permutations
 import pytest
 
 import exprcore_numbers as nr
-from exprcore.builtins import false, true
-from exprcore.simplifying import declare_properties
-from exprcore.simplifying.normalising import normalise
+from exprcore.assumptions import false, true
+from exprcore.normalising import declare_properties
+from exprcore.normalising.normal_form import normalise
 from exprcore_logic import And, Not, Or
 from exprcore_numbers import Lambda, Many, Ne, NumberKind, Pow, declare_function, exp, log, sin, tan
 from exprcore_numbers.calculus import NumberFunction
@@ -238,7 +238,7 @@ def test_properties_declared_false_or_none_do_nothing():
 ASK_ABOUT_EIGHT_LOGARITHMS_BESIDE_ZERO = """
 import sys
 allocated_first = [object() for _ in range(int(sys.argv[1]))]
-from exprcore.simplifying.normalising import normalise
+from exprcore.normalising.normal_form import normalise
 from exprcore_numbers import Mul, NumberKind, log
 asked = []
 normalise(Mul(0, *(log(NumberKind(name)) for name in "abcdefgh")), lambda c: asked.append(c) or repr(c) < "Ne(e")

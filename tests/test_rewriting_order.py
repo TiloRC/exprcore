@@ -1,6 +1,6 @@
 import pytest
 
-from exprcore.simplifying import rewrite
+from exprcore.rewriting import rewrite
 from exprcore_numbers import Add, Mul, NumberKind
 from exprcore_numbers.arithmetic_rules import rules
 

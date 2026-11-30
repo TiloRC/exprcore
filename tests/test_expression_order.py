@@ -10,10 +10,10 @@ from exprcore_numbers import (
     Add, E, FunctionKind, Lt, Many, Mul, NumberKind, Rational, cos, declare_constant,
     declare_function, declare_kind, pi, sin,
 )
-from exprcore.builtins import true
+from exprcore.assumptions import true
 from exprcore.core import _compare_expressions as compare_expressions
-from exprcore.simplifying import declare_properties
-from exprcore.simplifying.normalising import normalise
+from exprcore.normalising import declare_properties
+from exprcore.normalising.normal_form import normalise
 
 x, y = NumberKind("x"), NumberKind("y")
 two, ten = NumberKind(2), NumberKind(10)

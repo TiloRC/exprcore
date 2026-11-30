@@ -5,10 +5,8 @@ import sys
 from pathlib import Path
 
 import pytest
-from exprcore.simplifying import traversal
-from exprcore.builtins import is_lambda
-from exprcore.core import Many
-from exprcore.simplifying import bottom_up, bottom_up_every_node
+from exprcore.core import Many, is_lambda
+from exprcore.normalising import _traversal, bottom_up, bottom_up_every_node
 from exprcore_numbers import Add, FunctionKind, Lambda, Mul, NumberKind, sin
 
 x, y, z, u, v = (NumberKind(name) for name in "xyzuv")
@@ -357,7 +355,7 @@ def test_every_node_walk_deeper_than_the_recursion_limit():
 
 DEEP = (
     "from exprcore_numbers import Add, NumberKind\n"
-    "from exprcore.simplifying import bottom_up\n"
+    "from exprcore.normalising import bottom_up\n"
     "def chain():\n"
     "    e = NumberKind('x')\n"
     "    for i in range(100000):\n"
@@ -380,17 +378,16 @@ def test_a_chain_100000_deep(check):
 
 
 def test_the_walker_imports_only_is_lambda():
-    tree = ast.parse(Path(traversal.__file__).read_text(encoding="utf-8"))
+    tree = ast.parse(Path(_traversal.__file__).read_text(encoding="utf-8"))
     imports = [node for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom))]
     assert [(node.module, [alias.name for alias in node.names]) for node in imports] == [
         ("__future__", ["annotations"]),
         ("collections.abc", ["Callable", "Iterator"]),
-        ("exprcore.builtins", ["is_lambda"]),
-        ("exprcore.core", ["Expr"]),
+        ("exprcore.core", ["Expr", "is_lambda"]),
     ]
-    names = {name for name in vars(traversal) if not name.startswith("__")}
+    names = {name for name in vars(_traversal) if not name.startswith("__")}
     assert names == {
         "bottom_up", "bottom_up_every_node", "_args_if_headed_by", "is_lambda", "_never", "annotations", "Callable", "Iterator", "Expr"
     }
-    assert traversal.is_lambda is is_lambda
+    assert _traversal.is_lambda is is_lambda
 

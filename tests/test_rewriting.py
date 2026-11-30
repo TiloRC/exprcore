@@ -1,4 +1,4 @@
-from exprcore.simplifying import rewrite, rule
+from exprcore.rewriting import rewrite, rule
 from exprcore_numbers import Add, Lambda, Mul, Ne, NumberKind, Pow, cos, log, sin, tan
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.calculus import Integral, NumberFunction

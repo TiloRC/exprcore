@@ -1,6 +1,6 @@
 """rule checks a rule and returns it.
 
-    >>> from exprcore.simplifying import rule
+    >>> from exprcore.rewriting import rule
     >>> from exprcore_logic import Not
     >>> from exprcore_numbers import BoolKind, Ne, NumberKind
     >>> a, p = NumberKind("a"), BoolKind("p")
@@ -32,8 +32,8 @@ Every symbol of the replacement must be in the pattern.
 
 """
 
-from exprcore.builtins import BoolKind, is_lambda
-from exprcore.core import Expr, Kind, Many
+from exprcore.assumptions import BoolKind
+from exprcore.core import Expr, Kind, Many, is_lambda
 
 __all__ = ["Rule", "flat", "is_flat", "is_unordered", "rule", "unordered"]
 

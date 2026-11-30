@@ -1,5 +1,4 @@
-from exprcore.builtins import true
-from exprcore.simplifying import declare_function
+from exprcore.assumptions import declare_function, true
 
 from .kinds import NumberKind
 from .relational import Ne

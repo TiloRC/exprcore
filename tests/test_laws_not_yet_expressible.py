@@ -1,8 +1,8 @@
 import pytest
 
-from exprcore.builtins import true
-from exprcore.simplifying import declare_properties
-from exprcore.simplifying.normalising import normalise
+from exprcore.assumptions import true
+from exprcore.normalising import declare_properties
+from exprcore.normalising.normal_form import normalise
 from exprcore_numbers import Lambda, Many, NumberKind, declare_function, declare_kind
 
 x, y, z = (NumberKind(name) for name in "xyz")

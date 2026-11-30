@@ -7,10 +7,10 @@ from typing import Callable
 
 import pytest
 
-from exprcore.builtins import BoolKind, Lambda, true
-from exprcore.core import Many, declare_kind
-from exprcore.simplifying import declare_function, declare_properties
-from exprcore.simplifying.normalising import normalise
+from exprcore.assumptions import BoolKind, declare_function, true
+from exprcore.core import Lambda, Many, declare_kind
+from exprcore.normalising import declare_properties
+from exprcore.normalising.normal_form import normalise
 
 
 class Residue:

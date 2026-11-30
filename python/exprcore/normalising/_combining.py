@@ -1,8 +1,8 @@
 """combine_arguments applies the properties of a function to arguments that are already normal.
 
-    >>> from exprcore.builtins import true
-    >>> from exprcore.simplifying import declare_properties
-    >>> from exprcore.simplifying.normalising import normalise
+    >>> from exprcore.assumptions import true
+    >>> from exprcore.normalising import declare_properties
+    >>> from exprcore.normalising.normal_form import normalise
     >>> from exprcore_numbers import BoolKind, Lambda, Many, NumberKind, Pow, declare_function, log
     >>> x, y, count, term = NumberKind("x"), NumberKind("y"), NumberKind("count"), NumberKind("term")
     >>> Total = declare_function("Total", Many(NumberKind), returns=NumberKind, domain=true)
@@ -36,10 +36,8 @@ from itertools import groupby
 from operator import add
 from typing import Callable, NamedTuple
 
+from exprcore.assumptions import _has_a_value, _holds, domain_of
 from exprcore.core import Expr, _compare_expressions
-
-from .domains import domain_of
-from .rewriting import _has_a_value, _holds
 
 __all__ = ["combine_arguments"]
 
@@ -69,7 +67,7 @@ def combine_arguments(
         head applied to the arguments that are left. If one is left, that argument.
         If none is left, head.properties.identity_element unless that is None.
 
-    >>> from exprcore.builtins import BoolKind
+    >>> from exprcore.assumptions import BoolKind
     >>> from exprcore_logic import And
     >>> from exprcore_numbers import Add, Mul, NumberKind, log, sin
     >>> x, y, p = NumberKind("x"), NumberKind("y"), BoolKind("p")

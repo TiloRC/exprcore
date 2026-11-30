@@ -6,9 +6,9 @@ from exprcore_numbers import (
     Add, BoolKind, Lambda, Many, Mul, Ne, NumberKind, Pow, declare_constant, declare_function,
     log, sin,
 )
-from exprcore.builtins import false, true
-from exprcore.simplifying import declare_properties
-from exprcore.simplifying.normalising import normalise
+from exprcore.assumptions import false, true
+from exprcore.normalising import declare_properties
+from exprcore.normalising.normal_form import normalise
 from exprcore_logic import And, Or
 from exprcore_numbers.calculus import NumberFunction
 

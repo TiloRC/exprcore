@@ -1,6 +1,5 @@
 import pytest
-from exprcore.builtins import true
-from exprcore.simplifying import domain, domain_of
+from exprcore.assumptions import domain, domain_of, true
 from exprcore_numbers import BoolKind, Eq, Lambda, Lt, Ne, NumberKind, Pow, Symbol, declare_function, log, sin, tan
 from exprcore_numbers.calculus import Derivative, Integral
 

@@ -1,5 +1,5 @@
 import pytest
-from exprcore.builtins import false, true
+from exprcore.assumptions import false, true
 from exprcore_logic import And
 from exprcore_numbers import Add, Lambda, NumberKind, Rational, pi, sin
 from exprcore_numbers.calculus import Integral

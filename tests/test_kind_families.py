@@ -6,7 +6,7 @@ from exprcore_numbers import (
     BoolKind, Expr, Kind, KindFamily, NumberKind, declare_function, declare_kind,
     declare_kind_family, set_operator,
 )
-from exprcore.builtins import true
+from exprcore.assumptions import true
 
 TupleKind = declare_kind_family("TupleKind")
 MatrixKind = declare_kind_family("MatrixKind", params=1)

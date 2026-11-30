@@ -4,11 +4,10 @@ from itertools import groupby, product
 
 import pytest
 
-from exprcore.builtins import false, true
+from exprcore.assumptions import _has_a_value, false, true
 from exprcore.core import _compare_expressions
-from exprcore.simplifying import bottom_up_every_node, declare_properties
-from exprcore.simplifying.normalising import normalise
-from exprcore.simplifying.rewriting import _has_a_value
+from exprcore.normalising import bottom_up_every_node, declare_properties
+from exprcore.normalising.normal_form import normalise
 from exprcore_logic import And, Not, Or
 from exprcore_numbers import Add, BoolKind, Lambda, Lt, Many, Mul, Ne, NumberKind, Pow, declare_function, log, sin
 from exprcore_numbers._numbers import evaluate

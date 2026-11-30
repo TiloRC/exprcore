@@ -1,5 +1,5 @@
 """
-    >>> from exprcore.builtins import Lambda
+    >>> from exprcore.core import Lambda
     >>> from exprcore_numbers import Add, Mul, NumberKind, Pow
     >>> from exprcore_numbers.calculus import NumberFunction
     >>> Mul.properties
@@ -29,9 +29,8 @@
 """
 
 from exprcore import core
-from exprcore.builtins import is_lambda
-
-from .rules import _check_declared_function, flat, rule, unordered
+from exprcore.core import is_lambda
+from exprcore.rewriting import _check_declared_function, flat, rule, unordered
 
 __all__ = ["declare_properties", "property_rules"]
 
@@ -81,7 +80,7 @@ def _bind(F, name, value):
 
 def _checked_repetition(F, template):
     """
-    >>> from exprcore.builtins import true
+    >>> from exprcore.assumptions import true
     >>> from exprcore_numbers import BoolKind, Lambda, Mul, NumberKind, declare_function, log
     >>> count, term, p = NumberKind("count"), NumberKind("term"), BoolKind("p")
     >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind, domain=true)
@@ -135,7 +134,7 @@ def _check_counts_add(F, kind):
 
 def declare_properties(F, **given):
     """
-    >>> from exprcore.builtins import true
+    >>> from exprcore.assumptions import true
     >>> from exprcore_numbers import NumberKind, declare_function
     >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind, domain=true)
     >>> declare_properties(G, is_commutative=1)

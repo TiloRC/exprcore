@@ -4,7 +4,7 @@ import operator
 from fractions import Fraction
 from math import prod
 
-from exprcore.builtins import false, true
+from exprcore.assumptions import false, true
 
 from .arithmetic import Add, Mul, Pow
 from .kinds import NumberKind

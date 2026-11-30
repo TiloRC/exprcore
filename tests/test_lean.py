@@ -3,8 +3,8 @@ from pathlib import Path
 
 import exprcore_numbers as nr
 import pytest
-from exprcore.builtins import true
-from exprcore.simplifying import rule
+from exprcore.assumptions import true
+from exprcore.rewriting import rule
 from exprcore_logic import And, Not
 from exprcore_matrices import Matrix, Trace
 from exprcore_numbers.arithmetic_rules import rules

@@ -1,7 +1,7 @@
 import exprcore_numbers.arithmetic_rules
 import pytest
-from exprcore.builtins import true
-from exprcore.simplifying import flat, is_flat, is_unordered, rule, unordered
+from exprcore.assumptions import true
+from exprcore.rewriting import flat, is_flat, is_unordered, rule, unordered
 from exprcore_logic import And
 from exprcore_numbers import Add, BoolKind, Lambda, Mul, Ne, NumberKind, Pow, declare_function
 
