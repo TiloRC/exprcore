@@ -18,9 +18,8 @@ The arguments of a lambda are its variables and then its body.
     ((x,), Mul(x, x), True)
 """
 
+from . import _core
 from ._core import Expr, FunctionKind, Symbol
-from .domains import declare_function
-from .logic import true
 
 __all__ = ["Lambda", "is_lambda"]
 
@@ -30,12 +29,11 @@ _lambda_functions = {}
 def _lambda_function(variable_kinds, body_kind):
     key = (*variable_kinds, body_kind)
     if key not in _lambda_functions:
-        _lambda_functions[key] = declare_function(
+        _lambda_functions[key] = _core.declare_function(
             "Lambda",
             *(Symbol(kind) for kind in variable_kinds),
             body_kind,
             returns=FunctionKind(variable_kinds, body_kind),
-            domain=true,
         )
     return _lambda_functions[key]
 

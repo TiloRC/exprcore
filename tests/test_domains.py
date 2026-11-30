@@ -12,7 +12,7 @@ def test_declared_domains():
     assert repr(domain(log)) == "Ne(x, 0)"
     assert repr(domain(tan)) == "Ne(cos(x), 0)"
     assert repr(domain(Lt)) == "And(Eq(re(lhs), lhs), Eq(re(rhs), rhs))"
-    assert domain(Derivative) == true and domain(Lambda(x, x).head) == true
+    assert domain(Derivative) == true and domain(Lambda(x, x).head) is None
     assert domain(Integral) is None
 
 

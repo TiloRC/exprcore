@@ -103,6 +103,8 @@ def _has_a_value(e, known):
     """
     if e.is_symbol or e.is_literal or e.is_constant:
         return True
+    if is_lambda(e):
+        return _has_a_value(e.args[-1], known)
     if not _is_declared(e.head):
         return False
     condition = domain_of(e)

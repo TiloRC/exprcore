@@ -18,8 +18,12 @@ normalise adds counts with their own +, assumed to commute and associate, and wr
     (Turn((1+1j), z), z)
 """
 
-from ._core import Many, declare_kind
+from ._core import Many, _calling_with_returns, declare_constant, declare_kind
 
 __all__ = ["BoolKind", "Many"]
 
 BoolKind = declare_kind("BoolKind")
+true = declare_constant("true", BoolKind)
+false = declare_constant("false", BoolKind)
+_calling_with_returns(BoolKind, True, true)
+_calling_with_returns(BoolKind, False, false)

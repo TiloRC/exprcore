@@ -19,16 +19,10 @@ Calling BoolKind with a Python bool gives true or false.
     (true, false, Or(Lt(x, y), true))
 """
 
-from ._core import _calling_with_returns, declare_constant
 from .domains import declare_function
-from .kinds import BoolKind, Many
+from .kinds import BoolKind, Many, false, true
 
 __all__ = ["And", "Not", "Or", "false", "true"]
-
-true = declare_constant("true", BoolKind)
-false = declare_constant("false", BoolKind)
-_calling_with_returns(BoolKind, True, true)
-_calling_with_returns(BoolKind, False, false)
 
 And = declare_function("And", Many(BoolKind), returns=BoolKind, domain=true)
 Or = declare_function("Or", Many(BoolKind), returns=BoolKind, domain=true)
