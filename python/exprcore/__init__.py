@@ -1,23 +1,11 @@
-from . import functions, kinds
 from ._core import (
-    Expr,
-    FunctionKind,
-    Kind,
-    KindFamily,
-    Symbol,
-    declare_constant,
-    declare_kind,
-    declare_kind_family,
-    set_operator,
+    BoolKind, Expr, FunctionKind, Kind, KindFamily, Lambda, Many, Symbol, declare_constant,
+    declare_function, declare_kind, declare_kind_family, is_lambda, set_operator,
 )
-from .domains import declare_function
-from .functions import *  # noqa: F403
-from .kinds import *  # noqa: F403
+from . import domains, functions, kinds, logic  # noqa: F401  (as the reference loads them)
 
 __all__ = [
-    "Expr", "FunctionKind", "Kind", "KindFamily", "Symbol",
-    "declare_constant", "declare_function", "declare_kind", "declare_kind_family",
+    "BoolKind", "Expr", "FunctionKind", "Kind", "KindFamily", "Lambda", "Many", "Symbol",
+    "declare_constant", "declare_function", "declare_kind", "declare_kind_family", "is_lambda",
     "set_operator",
-    *kinds.__all__,
-    *functions.__all__,
 ]
