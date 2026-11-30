@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use pyo3::exceptions::{PyAttributeError, PyRecursionError, PyRuntimeError, PyStopIteration, PyTypeError, PyValueError};
+use pyo3::intern;
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
 use pyo3::sync::PyOnceLock;
@@ -58,7 +59,8 @@ static BUILT_IN_STEPS: Mutex<Option<Arc<[Py<PyAny>; 3]>>> = Mutex::new(None);
 
 struct Hooks {
     evaluate: Py<PyAny>,
-    domains: Py<PyDict>,
+    domains_globals: Py<PyDict>,
+    functions_globals: Py<PyDict>,
     true_: Py<Expr>,
     has_a_value: Py<PyAny>,
     apply_property_steps: Py<PyAny>,
@@ -184,13 +186,21 @@ impl Normaliser {
     }
 }
 
-fn is_lambda(e: &Expr) -> bool {
-    let Form::Apply { head, .. } = &e.form else { return false };
-    matches!(&head.get().form, Form::Declared { behaviour, .. } if behaviour.is_lambda.load(Ordering::Relaxed))
+fn is_lambda(py: Python<'_>, e: &Expr) -> PyResult<bool> {
+    let Form::Apply { head, .. } = &e.form else { return Ok(false) };
+    if !matches!(&head.get().form, Form::Declared { behaviour, .. } if behaviour.is_lambda.load(Ordering::Relaxed)) {
+        return Ok(false);
+    }
+    let Some(lambda_functions) = hooks()?.functions_globals.bind(py).get_item(intern!(py, "_lambda_functions"))? else {
+        return Ok(false);
+    };
+    let head = head.bind(py);
+    let inputs = head.getattr(intern!(py, "kind"))?.getattr(intern!(py, "inputs"))?;
+    Ok(lambda_functions.call_method1(intern!(py, "get"), (inputs,))?.is(head))
 }
 
-fn is_left_alone(e: &Expr) -> bool {
-    !matches!(e.form, Form::Apply { .. }) || is_lambda(e)
+fn is_left_alone(py: Python<'_>, e: &Expr) -> PyResult<bool> {
+    Ok(!matches!(e.form, Form::Apply { .. }) || is_lambda(py, e)?)
 }
 
 struct Visit<'py> {
@@ -220,7 +230,7 @@ impl<'py> Visit<'py> {
 
 fn walk<'py>(normaliser: &Bound<'py, Normaliser>, root: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     let root = match root.cast_exact::<Expr>() {
-        Ok(root) if !is_left_alone(root.get()) => root,
+        Ok(root) if !is_left_alone(root.py(), root.get())? => root,
         Ok(_) => return Ok(root.clone()),
         Err(_) => return Err(PyAttributeError::new_err(format!(
             "'{}' object has no attribute 'is_atom'",
@@ -233,7 +243,7 @@ fn walk<'py>(normaliser: &Bound<'py, Normaliser>, root: &Bound<'py, PyAny>) -> P
         match visit.next_child() {
             Some(child) => {
                 let child_expr = child.cast_exact::<Expr>()?;
-                if is_left_alone(child_expr.get()) {
+                if is_left_alone(child_expr.py(), child_expr.get())? {
                     visit.done.push(child);
                 } else {
                     let next = Visit::of(child_expr);
@@ -346,7 +356,10 @@ fn start_deciding<'py>(e: &Bound<'py, Expr>) -> PyResult<Start<'py>> {
     }
     let args = args.bind(py);
     let head = head.bind(py);
-    let Some(condition) = hooks()?.domains.bind(py).get_item(head)? else { return Ok(Start::Known(false)) };
+    let Some(domains) = hooks()?.domains_globals.bind(py).get_item(intern!(py, "_domains"))? else {
+        return Ok(Start::Known(false));
+    };
+    let Some(condition) = domains.cast::<PyDict>()?.get_item(head)? else { return Ok(Start::Known(false)) };
     if condition.is_none() {
         return Ok(Start::Known(false));
     }
@@ -521,12 +534,13 @@ fn mark_lambda(function: &Bound<'_, Expr>) -> PyResult<()> {
 #[pyfunction(name = "_set_normalise_hooks")]
 fn set_normalise_hooks(
     evaluate: Py<PyAny>,
-    domains: Py<PyDict>,
+    domains_globals: Py<PyDict>,
+    functions_globals: Py<PyDict>,
     true_: Py<Expr>,
     has_a_value: Py<PyAny>,
     apply_property_steps: Py<PyAny>,
 ) {
-    let hooks = Some(Arc::new(Hooks { evaluate, domains, true_, has_a_value, apply_property_steps }));
+    let hooks = Some(Arc::new(Hooks { evaluate, domains_globals, functions_globals, true_, has_a_value, apply_property_steps }));
     let replaced = std::mem::replace(&mut *HOOKS.lock().unwrap_or_else(PoisonError::into_inner), hooks);
     drop(replaced);
 }

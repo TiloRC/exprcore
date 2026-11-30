@@ -209,3 +209,31 @@ def test_a_condition_that_normalises_to_a_value_equal_to_true_only_by_truthiness
     F = declare_function("ReviewEqualsOneF", a, returns=NumberKind, domain=C(a, a))
     assert outcome(normalise, Mul(0, F(x))) == "Mul(0, ReviewEqualsOneF(x))"
     assert the_same(Mul(0, F(x)))
+
+
+def test_reloading_the_domains_module_uses_the_new_domain_table():
+    program = (
+        "import importlib, exprcore.domains\n"
+        "from exprcore_numbers import Mul, NumberKind, declare_function\n"
+        "from exprcore.logic import true\n"
+        "from exprcore.normalising import normalise\n"
+        "importlib.reload(exprcore.domains)\n"
+        "F = declare_function('F', NumberKind, returns=NumberKind, domain=true)\n"
+        "print(repr(normalise(Mul(0, F(NumberKind('x'))))))\n"
+    )
+    result = subprocess.run([sys.executable, "-c", program], capture_output=True, text=True)
+    assert (result.returncode, result.stdout) == (0, "0\n"), result.stderr
+
+
+def test_reloading_the_functions_module_forgets_the_lambdas_made_before():
+    program = (
+        "import importlib, exprcore.functions\n"
+        "from exprcore_numbers import Add, NumberKind\n"
+        "from exprcore.normalising import normalise\n"
+        "x, y = NumberKind('x'), NumberKind('y')\n"
+        "f = exprcore.functions.Lambda(y, Add(y, 0))\n"
+        "importlib.reload(exprcore.functions)\n"
+        "print(repr(normalise(f)), repr(normalise(f(x))))\n"
+    )
+    result = subprocess.run([sys.executable, "-c", program], capture_output=True, text=True)
+    assert (result.returncode, result.stdout) == (0, "Lambda(y, y) Lambda(y, y)(x)\n"), result.stderr
