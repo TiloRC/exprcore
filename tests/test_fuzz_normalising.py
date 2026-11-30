@@ -1,55 +1,52 @@
 from fractions import Fraction
+from functools import cmp_to_key
 from itertools import groupby, product
 
 import pytest
 
-from exprcore_numbers import Add, BoolKind, Lt, Many, Mul, NumberKind, Pow, declare_function, log, sin
-from exprcore.property_steps import step
+from exprcore_numbers import Add, BoolKind, Lambda, Lt, Many, Mul, Ne, NumberKind, Pow, declare_function, log, sin
+from exprcore_numbers._numbers import evaluate
+from exprcore._core import _compare_expressions
 from exprcore.logic import And, Not, Or, false, true
 from exprcore.normalising import normalise
-from exprcore.properties import declare_properties, declare_property
+from exprcore.properties import declare_properties
+from exprcore.rewriting import _has_a_value
+from exprcore.traversal import bottom_up_every_node
 
 pytestmark = pytest.mark.fuzz
 
 x, y, z = (NumberKind(name) for name in "xyz")
 p, q, r = (BoolKind(name) for name in "pqr")
 n = NumberKind
+one_copy = Lambda((NumberKind("count"), NumberKind("a")), NumberKind("a"))
 
 
 def head(name, kind=NumberKind):
     return declare_function(name, Many(kind), returns=kind, domain=true)
 
 
-declare_property("fuzz_period")
-
-
-@step("fuzz_period", per_argument=True)
-def _period(arg, copies, k):
-    return copies % k
-
-
 Bag = head("FuzzBag")
 declare_properties(
     Bag, is_associative=True, is_commutative=True, identity_element=0, absorbing_element=9,
-    is_idempotent=True,
+    repetition=one_copy,
 )
 Seq = head("FuzzSeq")
 declare_properties(
-    Seq, is_associative=True, identity_element=0, absorbing_element=9, is_idempotent=True,
+    Seq, is_associative=True, identity_element=0, absorbing_element=9, repetition=one_copy,
 )
 Cat = head("FuzzCat")
 declare_properties(Cat, is_associative=True, identity_element=0)
 Pair = declare_function("FuzzPair", NumberKind, NumberKind, returns=NumberKind, domain=true)
 declare_properties(
-    Pair, is_commutative=True, identity_element=0, absorbing_element=1, is_idempotent=True,
+    Pair, is_commutative=True, identity_element=0, absorbing_element=1, repetition=one_copy,
 )
 Plain = head("FuzzPlain")
 Max = head("FuzzMax")
 declare_properties(
-    Max, is_associative=True, is_commutative=True, identity_element=0, is_idempotent=True,
+    Max, is_associative=True, is_commutative=True, identity_element=0, repetition=one_copy,
 )
 Xor = head("FuzzXor", BoolKind)
-declare_properties(Xor, is_associative=True, is_commutative=True, identity_element=false, fuzz_period=2)
+declare_properties(Xor, is_associative=True, is_commutative=True, identity_element=false)
 
 
 def tree(rng, depth, leaf, heads):
@@ -291,3 +288,83 @@ def test_normalising_keeps_the_value_of_a_pair_and_a_maximum(fuzz):
         return True
 
     fuzz.check(expression, holds)
+
+
+_sort_key = cmp_to_key(_compare_expressions)
+
+
+def normalise_with_the_step_loop_of_main(e, known=None):
+    known = known or (lambda condition: False)
+
+    def literal_or_steps(head, args):
+        literal = evaluate(head, args)
+        return steps_of_main(head, args, has_a_value) if literal is None else literal
+
+    walk = bottom_up_every_node(literal_or_steps)
+
+    def holds(condition):
+        condition = walk(condition)
+        return condition == true or known(condition) is True
+
+    def has_a_value(e):
+        return _has_a_value(e, holds)
+
+    return walk(e)
+
+
+def steps_of_main(head, args, has_a_value):
+    properties = head.properties
+    commutative = properties.is_commutative
+    if properties.is_associative or len(args) == 2:
+        args = steps_until_unchanged(head, args, commutative, has_a_value)
+        if len(args) == 1:
+            return args[0]
+        if not args and properties.identity_element is not None:
+            return properties.identity_element
+    if commutative:
+        args = sorted(args, key=_sort_key)
+    return head(*args)
+
+
+def steps_until_unchanged(head, args, commutative, has_a_value):
+    seen_before = set()
+    while True:
+        if commutative:
+            args = sorted(args, key=_sort_key)
+        if tuple(args) in seen_before:
+            raise RuntimeError(f"the steps for {head!r} never stop changing {args!r}")
+        seen_before.add(tuple(args))
+        args_after_steps = args
+        for name, value in head.properties:
+            args_after_steps = step_of_main(name, value, args_after_steps, has_a_value)
+        if args_after_steps == args:
+            return args
+        args = args_after_steps
+
+
+def step_of_main(name, value, args, has_a_value):
+    if name == "absorbing_element":
+        new_args = [value] if value in args else args
+        removed = set(args) - set(new_args)
+        return new_args if all(map(has_a_value, removed)) else args
+    if name == "identity_element":
+        copies_to_keep = lambda arg, copies: 0 if arg == value else copies
+    elif name == "repetition" and value.args[2] == value.args[1]:
+        copies_to_keep = lambda arg, copies: min(copies, 1)
+    else:
+        return args
+    new_args = []
+    for arg, equal_args in groupby(args):
+        copies = len(list(equal_args))
+        kept = copies_to_keep(arg, copies)
+        new_args += [arg] * (copies if kept == 0 and not has_a_value(arg) else kept)
+    return new_args
+
+
+def test_normalise_gives_what_the_step_loop_of_main_gives(fuzz):
+    def holds(e, rng):
+        known = rng.choice([None, lambda condition: condition == Ne(x, 0), lambda condition: True])
+        expected, got = normalise_with_the_step_loop_of_main(e, known), normalise(e, known)
+        return got == expected or f"normalises to {got!r}, the step loop of main gives {expected!r}"
+
+    fuzz.check(anything, holds)

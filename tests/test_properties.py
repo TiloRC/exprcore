@@ -7,11 +7,7 @@ from exprcore_numbers import Add, Lambda, Many, Mul, NumberKind, Pow, declare_fu
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.calculus import Derivative, NumberFunction
 from exprcore.logic import true
-from exprcore.properties import (
-    declare_properties,
-    declare_property,
-    property_rules,
-)
+from exprcore.properties import declare_properties, property_rules
 from exprcore_numbers.relational import Ne
 from exprcore.rules import is_flat, is_unordered, rule
 
@@ -108,16 +104,15 @@ def test_properties_in_the_order_declared():
         ("identity_element", NumberKind(1)), ("absorbing_element", NumberKind(0)),
     ]
     assert Mul.properties.identity_element.kind is NumberKind
-    declare_property("winding")
     Q = declare_function("Q", Many(NumberKind), returns=NumberKind, domain=true)
     declare_properties(
-        Q, absorbing_element=0, is_associative=False, winding=None, is_commutative=True
+        Q, absorbing_element=0, is_associative=False, repetition=None, is_commutative=True
     )
     assert list(Q.properties) == [
         ("absorbing_element", NumberKind(0)), ("is_commutative", True),
     ]
-    assert "is_associative" not in dict(Q.properties) and "winding" not in dict(Q.properties)
-    assert Q.properties.is_associative is False and Q.properties.winding is None
+    assert "is_associative" not in dict(Q.properties) and "repetition" not in dict(Q.properties)
+    assert Q.properties.is_associative is False and Q.properties.repetition is None
 
 
 def test_properties_of_functions_that_declared_nothing():
@@ -133,41 +128,19 @@ def test_properties_of_functions_that_declared_nothing():
 def test_properties_are_read_only():
     for F in (Mul, Pow):
         with pytest.raises(TypeError):
-            F.properties["is_idempotent"] = True
+            F.properties["repetition"] = None
         with pytest.raises(AttributeError):
-            F.properties.is_idempotent = True
+            F.properties.repetition = None
         with pytest.raises(AttributeError):
             F.properties = {}
     assert len(list(Mul.properties)) == 4 and dict(Pow.properties) == {}
-    assert Mul.properties.is_idempotent is False
+    assert Mul.properties.repetition is None
     assert Mul.properties.identity_element == NumberKind(1)
 
 
 def test_a_property_cannot_be_named_after_an_attribute_of_properties():
-    for name in ("_declared", "__iter__", "__class__"):
-        with pytest.raises(ValueError, match=f"{name} is already an attribute of Properties"):
-            declare_property(name)
     with pytest.raises(TypeError, match="properties is not a property"):
         declare_properties(Pow, properties={})
-
-
-def test_a_property_can_be_named_after_an_attribute_of_expressions():
-    declare_property("head")
-    Headed = declare_function("Headed", Many(NumberKind), returns=NumberKind, domain=true)
-    declare_properties(Headed, head=3)
-    assert Headed.properties.head == 3 and Mul.properties.head is None
-    assert Headed(a).head == Headed and Headed.is_atom
-
-
-def test_a_property_declared_after_functions_were_read():
-    assert Mul.properties.identity_element == NumberKind(1)
-    assert Pow.properties.is_associative is False
-    declare_property("is_cancellative")
-    declare_property("unit_count")
-    for F in (Add, Mul, Pow, NumberFunction("f")):
-        assert F.properties.is_cancellative is False and F.properties.unit_count is None
-        assert "is_cancellative" not in dict(F.properties)
-    assert Mul.properties.identity_element == NumberKind(1) and len(list(Mul.properties)) == 4
 
 
 def test_a_function_that_declares_after_it_was_read():
@@ -201,17 +174,10 @@ def test_refusals_record_nothing():
     assert [repr(r) for r in property_rules(P)] == ["Rule(P(a, 0), a, name='p_identity')"]
 
 
-def test_a_new_property_and_a_function_with_it():
-    declare_property("torsion")
-    declare_property("pivot_element", element=True)
+def test_a_repetition_that_writes_the_base_gives_the_rule_that_two_copies_are_one():
+    one_copy = Lambda((NumberKind("count"), a), a)
     T = declare_function("T", Many(NumberKind), returns=NumberKind, domain=true)
-    declare_properties(T, is_associative=True, is_idempotent=True, torsion=3, pivot_element=3)
-    t, add = T.properties, Add.properties
-    assert t.is_idempotent is True and t.torsion == 3 and type(t.torsion) is int
-    assert t.pivot_element == NumberKind(3) and t.pivot_element.kind is NumberKind
-    assert t.is_commutative is False and t.identity_element is None
-    assert add.is_idempotent is False and add.torsion is None and add.pivot_element is None
+    declare_properties(T, is_associative=True, repetition=one_copy)
+    assert T.properties.repetition == one_copy and Add.properties.repetition is None
     assert is_flat(T) and not is_unordered(T)
     assert [repr(r) for r in property_rules(T)] == ["Rule(T(a, a), a, name='t_idempotent')"]
-    with pytest.raises(ValueError, match="torsion is already a property"):
-        declare_property("torsion")

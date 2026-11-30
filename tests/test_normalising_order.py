@@ -1,4 +1,4 @@
-from itertools import combinations, permutations, product
+from itertools import permutations, product
 
 import pytest
 
@@ -6,15 +6,15 @@ from exprcore_numbers import (
     Add, BoolKind, Lambda, Many, Mul, Ne, NumberKind, Pow, declare_constant, declare_function,
     log, sin,
 )
-from exprcore.property_steps import step
 from exprcore_numbers.calculus import NumberFunction
 from exprcore.logic import And, Or, false, true
 from exprcore.normalising import normalise
-from exprcore.properties import declare_properties, declare_property
+from exprcore.properties import declare_properties
 
 x, y, z = (NumberKind(name) for name in "xyz")
 p, q, r = (BoolKind(name) for name in "pqr")
 n = NumberKind
+one_copy = Lambda((NumberKind("count"), NumberKind("a")), NumberKind("a"))
 
 
 def head(name):
@@ -24,72 +24,19 @@ def head(name):
 Bag = head("OrderBag")
 declare_properties(
     Bag, is_associative=True, is_commutative=True, identity_element=0, absorbing_element=9,
-    is_idempotent=True,
+    repetition=one_copy,
 )
 Seq = head("OrderSeq")
 declare_properties(
-    Seq, is_associative=True, identity_element=0, absorbing_element=9, is_idempotent=True,
+    Seq, is_associative=True, identity_element=0, absorbing_element=9, repetition=one_copy,
 )
 Pair = declare_function("OrderPair", NumberKind, NumberKind, returns=NumberKind, domain=true)
 declare_properties(
-    Pair, is_commutative=True, identity_element=0, absorbing_element=1, is_idempotent=True,
+    Pair, is_commutative=True, identity_element=0, absorbing_element=1, repetition=one_copy,
 )
 Plain = head("OrderPlain")
 Inert = head("OrderInert")
-declare_properties(Inert, identity_element=0, absorbing_element=9, is_idempotent=True)
-inv = declare_function("order_inv", NumberKind, returns=NumberKind, domain=true)
-
-declare_property("order_period")
-declare_property("order_cancel_neighbours")
-declare_property("order_cancel_anywhere")
-declare_property("order_unwrap")
-
-
-@step("order_period", per_argument=True)
-def _period(arg, copies, k):
-    return copies % k
-
-
-def _cancels(a, b, neg):
-    return b == neg(a) or a == neg(b)
-
-
-@step("order_cancel_neighbours")
-def _cancel_one_neighbouring_pair(head, args, neg):
-    for i in range(len(args) - 1):
-        if _cancels(args[i], args[i + 1], neg):
-            return args[:i] + args[i + 2:]
-    return args
-
-
-@step("order_cancel_anywhere", commutative_only=True)
-def _cancel_one_pair_anywhere(head, args, neg):
-    for i, j in combinations(range(len(args)), 2):
-        if _cancels(args[i], args[j], neg):
-            return [a for k, a in enumerate(args) if k not in (i, j)]
-    return args
-
-
-@step("order_unwrap")
-def _unwrap(head, args, wrapper):
-    return [a.args[0] if not a.is_atom and a.head == wrapper else a for a in args]
-
-
-Free = head("OrderFree")
-declare_properties(Free, is_associative=True, identity_element=0, order_cancel_neighbours=inv)
-Abel = head("OrderAbel")
-declare_properties(
-    Abel, is_associative=True, is_commutative=True, identity_element=0, order_cancel_anywhere=inv,
-)
-Tri = head("OrderTri")
-declare_properties(Tri, is_associative=True, is_commutative=True, order_period=3)
-Twice = head("OrderTwice")
-declare_properties(Twice, is_associative=True, identity_element=0, order_period=2)
-wrap = declare_function("order_wrap", NumberKind, returns=NumberKind, domain=true)
-Unwrap = head("OrderUnwrap")
-declare_properties(
-    Unwrap, is_associative=True, is_commutative=True, is_idempotent=True, order_unwrap=wrap,
-)
+declare_properties(Inert, identity_element=0, absorbing_element=9, repetition=one_copy)
 
 
 def compositions(args):
@@ -164,10 +111,6 @@ def test_bracketings_of_four_arguments():
     (Or, [p, And(q, r), And(r, q), false], Or(p, And(q, r))),
     (Bag, [x, n(9), sin(x), n(0)], n(9)),
     (Bag, [x, y, x, n(0)], Bag(x, y)),
-    (Abel, [x, y, inv(x), inv(y)], n(0)),
-    (Abel, [x, inv(y), x, inv(x)], Abel(x, inv(y))),
-    (Tri, [x, y, x, x], y),
-    (Tri, [x, y, x, y], Tri(x, x, y, y)),
 ])
 def test_every_order_and_bracketing_of_a_multiset_has_one_normal_form(f, args, expected):
     forms = normal_forms(every_writing(f, args))
@@ -307,42 +250,6 @@ def test_known_sees_conditions_whose_commutative_arguments_are_normalised():
         assert normalise(e, nonzero_sum) == n(0)
 
 
-@pytest.mark.parametrize("e, expected", [
-    (Free(x, inv(x), y), y),
-    (Free(y, x, inv(x)), y),
-    (Free(x, y, inv(x)), Free(x, y, inv(x))),
-    (Free(x, y, inv(y), inv(x)), 0),
-    (Free(x, Free(y, inv(y)), inv(x)), 0),
-    (Free(x, Free(inv(x), y)), y),
-    (Free(inv(y), x, 0, inv(x), y), 0),
-    (Free(x, inv(y), y, inv(x), z), z),
-])
-def test_a_step_that_cancels_neighbours_on_a_sequence(e, expected):
-    assert normalises_to(e, expected)
-
-
-def test_a_multiset_step_sees_every_argument_whatever_the_order():
-    forms = normal_forms(every_writing(Abel, [x, z, y, inv(x)]))
-    assert forms == {normalise(Abel(y, z))}
-    assert normalise(Abel(x, Abel(y, inv(x)))) == y
-
-
-@pytest.mark.parametrize("e, expected", [
-    (Twice(x, y, x), Twice(x, y, x)),
-    (Twice(x, x, y), y),
-    (Twice(y, x, Twice(x, z)), Twice(y, z)),
-    (Twice(x, 0, x), 0),
-    (Twice(x, y, y, x), 0),
-])
-def test_a_per_argument_step_on_a_sequence_counts_only_neighbours(e, expected):
-    assert normalises_to(e, expected)
-
-
-def test_a_per_argument_step_on_a_multiset_counts_across_brackets():
-    assert normal_forms(every_writing(Tri, [x, x, y, x])) == {y}
-    assert normalise(Tri(x, Tri(x, Tri(x, y)))) == y
-
-
 @pytest.mark.parametrize("bracketed, flat", [
     (Mul(log(x), Mul(0, y)), Mul(log(x), 0, y)),
     (Mul(log(y), Mul(0, log(z))), Mul(log(y), 0, log(z))),
@@ -358,24 +265,6 @@ def test_an_absorbing_element_beside_an_argument_without_a_value_ignores_bracket
     assert normalise(bracketed, known) == normalise(flat, known)
 
 
-def test_a_step_that_adds_an_argument_with_the_associative_head_of_the_node_is_an_error():
-    with pytest.raises(ValueError, match="_unwrap put OrderUnwrap\\(y, z\\) among the arguments"):
-        normalise(Unwrap(x, wrap(Unwrap(y, z))))
-
-
-def test_a_step_that_keeps_the_number_of_arguments():
-    once = normalise(Unwrap(x, wrap(x)))
-    assert normalise(once) == once
-
-
 def test_two_constants_with_one_name_in_either_order():
     k1, k2 = declare_constant("order_k", NumberKind), declare_constant("order_k", NumberKind)
     assert normalise(k1 + k2) == normalise(k2 + k1)
-
-
-def test_a_per_argument_step_erases_only_arguments_with_a_value_whatever_the_order():
-    writings = list(every_writing(Tri, [log(x), y, log(x), log(x)]))
-    assert {shape(e) for e in normal_forms(writings)} == {shape(Tri(y, log(x), log(x), log(x)))}
-    assert normal_forms(writings, lambda c: c == Ne(x, 0)) == {y}
-    assert normalises_to(Twice(log(x), Twice(log(x), y)), Twice(log(x), log(x), y))
-    assert normalises_to(Twice(log(x), Twice(log(x), y)), y, lambda c: c == Ne(x, 0))

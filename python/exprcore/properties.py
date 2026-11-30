@@ -29,12 +29,19 @@
 """
 
 from . import _core
+from .functions import is_lambda
 from .rules import _check_declared_function, flat, rule, unordered
 
-__all__ = ["declare_properties", "declare_property", "is_property", "property_rules"]
+__all__ = ["declare_properties", "property_rules"]
 
-_defaults = {}
-_elements = set()
+_defaults = {
+    "is_associative": False,
+    "is_commutative": False,
+    "identity_element": None,
+    "absorbing_element": None,
+    "repetition": None,
+}
+_elements = {"identity_element", "absorbing_element"}
 
 
 class Properties:
@@ -59,50 +66,6 @@ _properties_of_function = {}
 _no_properties = Properties({})
 
 
-def declare_property(name, element=False):
-    """
-    >>> declare_property("_declared")
-    Traceback (most recent call last):
-        ...
-    ValueError: _declared is already an attribute of Properties
-    >>> declare_property("is_even", element=True)
-    Traceback (most recent call last):
-        ...
-    ValueError: is_even is True or False, so it cannot be an element
-    """
-    if name in _defaults:
-        raise ValueError(f"{name} is already a property")
-    if hasattr(Properties, name):
-        raise ValueError(f"{name} is already an attribute of Properties")
-    if element and name.startswith("is_"):
-        raise ValueError(f"{name} is True or False, so it cannot be an element")
-    _defaults[name] = False if name.startswith("is_") else None
-    if element:
-        _elements.add(name)
-
-
-declare_property("is_associative")
-declare_property("is_commutative")
-declare_property("identity_element", element=True)
-declare_property("absorbing_element", element=True)
-declare_property("is_idempotent")
-
-
-def is_property(name):
-    """Whether declare_property has declared name.
-
-    Args:
-        name: Any string.
-
-    Returns:
-        True or False.
-
-    >>> is_property("identity_element"), is_property("kind")
-    (True, False)
-    """
-    return name in _defaults
-
-
 def _bind(F, name, value):
     if name not in _defaults:
         raise TypeError(f"{name} is not a property")
@@ -110,7 +73,52 @@ def _bind(F, name, value):
         raise TypeError(f"{name} must be True or False, got {value!r}")
     if name in _elements:
         return F(F.kind.output("a"), value).args[1]
+    if name == "repetition" and value is not None:
+        return _checked_repetition(F, value)
     return value
+
+
+def _checked_repetition(F, template):
+    """
+    >>> from exprcore_numbers import BoolKind, Lambda, Mul, NumberKind, declare_function, log
+    >>> from exprcore.logic import true
+    >>> count, term, p = NumberKind("count"), NumberKind("term"), BoolKind("p")
+    >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind, domain=true)
+    >>> _checked_repetition(G, Lambda((count, p), p))
+    Traceback (most recent call last):
+        ...
+    TypeError: the repetition of G writes copies of BoolKind as BoolKind, but G returns NumberKind
+    >>> _checked_repetition(G, Lambda((p, term), Mul(p, term)))
+    Traceback (most recent call last):
+        ...
+    TypeError: Mul expects NumberKind, got BoolKind: p
+    >>> _checked_repetition(G, Lambda((p, term), Mul(2, term)))
+    Traceback (most recent call last):
+        ...
+    TypeError: the repetition of G must write copies as the base or as a function of the count and the base, got Mul(2, term)
+    >>> _checked_repetition(G, Lambda((term, count), log(term)))
+    Traceback (most recent call last):
+        ...
+    TypeError: the repetition of G must write copies as the base or as a function of the count and the base, got log(term)
+    """
+    if not is_lambda(template) or len(template.args) != 3:
+        raise TypeError(f"the repetition of {F!r} must be a Lambda of a count and a base, got {template!r}")
+    count, base, written = template.args
+    kind = F.kind.output
+    if base.kind != kind or written.kind != kind:
+        raise TypeError(
+            f"the repetition of {F!r} writes copies of {base.kind!r} as {written.kind!r}, "
+            f"but {F!r} returns {kind!r}"
+        )
+    F(kind("a"), kind("b"))
+    if written != base and (written.is_atom or written.args not in ((count, base), (base, count))):
+        raise TypeError(
+            f"the repetition of {F!r} must write copies as the base or as a function of "
+            f"the count and the base, got {written!r}"
+        )
+    if written != base and int not in count.kind.literals:
+        raise TypeError(f"the count of the repetition of {F!r} has {count.kind!r}, which has no int literals")
+    return template
 
 
 def declare_properties(F, **given):
@@ -152,11 +160,12 @@ _core._set_properties(_properties_of)
 def property_rules(F):
     a, prefix = F.kind.output("a"), F.name.lower()
     unit, zero = F.properties.identity_element, F.properties.absorbing_element
+    repetition = F.properties.repetition
     rules = []
     if unit is not None:
         rules.append(rule(F(a, unit), a, name=f"{prefix}_identity"))
     if zero is not None:
         rules.append(rule(F(a, zero), zero, name=f"{prefix}_absorbing"))
-    if F.properties.is_idempotent:
+    if repetition is not None and repetition.args[2] == repetition.args[1]:
         rules.append(rule(F(a, a), a, name=f"{prefix}_idempotent"))
     return rules
