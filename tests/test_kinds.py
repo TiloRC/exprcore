@@ -2,7 +2,7 @@ import exprcore_numbers as nr
 import pytest
 from exprcore import _core
 from exprcore_numbers import BoolKind, Expr, Kind, NumberKind, declare_function, declare_kind, set_operator
-from exprcore.logic import true
+from exprcore_logic import true
 
 SetKind = declare_kind("SetKind")
 
@@ -164,3 +164,19 @@ def test_an_argument_must_be_an_expression():
     for value, text in ((1.5, "float: 1.5"), ("x", "str: 'x'"), (NumberKind, "Kind: NumberKind"), (None, "NoneType: None")):
         with pytest.raises(TypeError, match=f"^sin expects NumberKind, got {text}$"):
             nr.sin(value)
+
+
+def test_a_kind_prints_its_literals_with_print_literal():
+    Switch = declare_kind("SwitchKind", literals=bool, print_literal=lambda value: "on" if value else "off")
+    assert (repr(Switch(True)), repr(Switch(False))) == ("on", "off")
+
+
+def test_print_literal_must_be_a_function():
+    with pytest.raises(TypeError, match="^Lamp: print_literal must be a function from the value of a literal to a str, got 'on'$"):
+        declare_kind("Lamp", literals=bool, print_literal="on")
+
+
+def test_print_literal_must_give_a_str():
+    Dial = declare_kind("DialKind", literals=int, print_literal=lambda value: value)
+    with pytest.raises(TypeError, match="^DialKind: print_literal turned 3 into 3, which is not a str$"):
+        repr(Dial(3))

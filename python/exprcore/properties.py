@@ -80,8 +80,8 @@ def _bind(F, name, value):
 
 def _checked_repetition(F, template):
     """
-    >>> from exprcore_numbers import BoolKind, Lambda, Mul, NumberKind, declare_function, log
-    >>> from exprcore.logic import true
+    >>> from exprcore_logic import BoolKind, true
+    >>> from exprcore_numbers import Lambda, Mul, NumberKind, declare_function, log
     >>> count, term, p = NumberKind("count"), NumberKind("term"), BoolKind("p")
     >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind, domain=true)
     >>> _checked_repetition(G, Lambda((count, p), p))
@@ -134,8 +134,8 @@ def _check_counts_add(F, kind):
 
 def declare_properties(F, **given):
     """
+    >>> from exprcore_logic import true
     >>> from exprcore_numbers import NumberKind, declare_function
-    >>> from exprcore.logic import true
     >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind, domain=true)
     >>> declare_properties(G, is_commutative=1)
     Traceback (most recent call last):

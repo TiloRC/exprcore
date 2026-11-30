@@ -2,7 +2,7 @@
 
     >>> from exprcore_numbers import Ne, NumberKind, Pow, declare_function, log, sin
     >>> from exprcore.domains import domain, domain_of
-    >>> from exprcore.logic import true
+    >>> from exprcore_logic import true
     >>> domain(log), domain(sin), domain(Pow)
     (Ne(x, 0), true, Or(Ne(base, 0), Gt(re(exp), 0)))
 
@@ -12,14 +12,14 @@ domain_of puts the arguments of an application in place of the parameters.
     >>> domain_of(log(y + 1)), domain_of(Pow(y, -1))
     (Ne(Add(y, 1), 0), Or(Ne(y, 0), Gt(re(-1), 0)))
 
-A domain must be a BoolKind expression whose symbols are all parameters.
+A domain must be an expression whose kind has bool literals and whose symbols are all parameters.
 
     >>> t = NumberKind("t")
     >>> sinc = declare_function("sinc", t, returns=NumberKind, domain=true)
     >>> declare_function("f", t, returns=NumberKind, domain=log(y))
     Traceback (most recent call last):
         ...
-    TypeError: the domain of f must be a BoolKind expression, got log(y)
+    TypeError: the domain of f must be an expression of a kind with bool literals, got log(y)
     >>> declare_function("f", t, returns=NumberKind, domain=Ne(y, 0))
     Traceback (most recent call last):
         ...
@@ -28,7 +28,6 @@ A domain must be a BoolKind expression whose symbols are all parameters.
 
 from . import _core
 from ._core import Expr
-from .kinds import BoolKind
 
 __all__ = ["declare_function", "domain", "domain_of", "names_awaiting_a_domain"]
 
@@ -50,8 +49,10 @@ def declare_function(name, *parameters, returns, domain):
 
     if domain is None and name in names_awaiting_a_domain:
         pass
-    elif not (isinstance(domain, Expr) and domain.kind is BoolKind):
-        raise TypeError(f"the domain of {name} must be a BoolKind expression, got {domain!r}")
+    elif not _is_a_condition(domain):
+        raise TypeError(
+            f"the domain of {name} must be an expression of a kind with bool literals, got {domain!r}"
+        )
     else:
         for e in _subexpressions(domain):
             if e.is_symbol and e not in symbols:
@@ -67,6 +68,10 @@ def declare_function(name, *parameters, returns, domain):
     if domain is not None:
         _domains[function] = domain
     return function
+
+
+def _is_a_condition(e):
+    return isinstance(e, Expr) and bool in e.kind.literals
 
 
 def _subexpressions(e):

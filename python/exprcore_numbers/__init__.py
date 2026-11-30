@@ -1,5 +1,6 @@
 import exprcore
 from exprcore import *  # noqa: F403
+from exprcore_logic import BoolKind
 
 from . import arithmetic, constants, elementary, kinds, relational
 from .arithmetic import *  # noqa: F403
@@ -10,6 +11,7 @@ from .relational import *  # noqa: F403
 
 __all__ = [
     *exprcore.__all__,
+    "BoolKind",
     *kinds.__all__,
     *arithmetic.__all__,
     *constants.__all__,

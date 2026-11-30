@@ -7,7 +7,7 @@ import pytest
 from exprcore_numbers import Add, BoolKind, Lambda, Lt, Many, Mul, Ne, NumberKind, Pow, declare_function, log, sin
 from exprcore_numbers._numbers import evaluate
 from exprcore._core import _compare_expressions
-from exprcore.logic import And, Not, Or, false, true
+from exprcore_logic import And, Not, Or, false, true
 from exprcore.normalising import normalise
 from exprcore.properties import declare_properties
 from exprcore.rewriting import _has_a_value

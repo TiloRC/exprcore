@@ -1,7 +1,7 @@
 """rule checks a rule and returns it.
 
-    >>> from exprcore_numbers import BoolKind, Ne, NumberKind
-    >>> from exprcore.logic import Not
+    >>> from exprcore_logic import BoolKind, Not
+    >>> from exprcore_numbers import Ne, NumberKind
     >>> from exprcore.rules import rule
     >>> a, p = NumberKind("a"), BoolKind("p")
     >>> r = rule(a / a, 1, when=Ne(a, 0))
@@ -33,8 +33,9 @@ Every symbol of the replacement must be in the pattern.
 """
 
 from ._core import Expr, Kind
+from .domains import _is_a_condition
 from .functions import is_lambda
-from .kinds import BoolKind, Many
+from .kinds import Many
 
 __all__ = ["Rule", "flat", "is_flat", "is_unordered", "rule", "unordered"]
 
@@ -88,8 +89,10 @@ class Rule:
                 f"the replacement must be of the pattern's kind {pattern.kind!r}, "
                 f"got {replacement.kind!r}: {replacement!r}"
             )
-        if when is not None and not (isinstance(when, Expr) and when.kind is BoolKind):
-            raise TypeError(f"the condition of a rule must be a BoolKind expression, got {when!r}")
+        if when is not None and not _is_a_condition(when):
+            raise TypeError(
+                f"the condition of a rule must be an expression of a kind with bool literals, got {when!r}"
+            )
         if name is not None and not isinstance(name, str):
             raise TypeError(f"the name of a rule must be a str or None, got {name!r}")
 

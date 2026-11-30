@@ -1,7 +1,7 @@
 import pytest
 
 from exprcore_numbers import Lambda, Many, NumberKind, declare_function, declare_kind
-from exprcore.logic import true
+from exprcore_logic import true
 from exprcore.normalising import normalise
 from exprcore.properties import declare_properties
 

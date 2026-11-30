@@ -11,7 +11,7 @@ from exprcore_numbers import (
     declare_function, declare_kind, pi, sin,
 )
 from exprcore._core import _compare_expressions as compare_expressions
-from exprcore.logic import true
+from exprcore_logic import BoolKind, Not, false, true
 from exprcore.normalising import normalise
 from exprcore.properties import declare_properties
 
@@ -25,6 +25,11 @@ def in_order(expressions):
 
 def test_ten_comes_after_two():
     assert compare_expressions(two, ten) == -1
+
+
+def test_false_comes_before_true_and_both_come_before_what_has_a_symbol():
+    p = BoolKind("p")
+    assert in_order([Not(p), true, p, Not(true), false]) == [false, true, Not(true), p, Not(p)]
 
 
 def test_two_comes_before_ten_the_other_way_round():

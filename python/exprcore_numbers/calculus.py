@@ -37,7 +37,7 @@ An expression is not accepted where a function is expected.
 
 from exprcore._core import FunctionKind
 from exprcore.domains import declare_function, names_awaiting_a_domain
-from exprcore.logic import true
+from exprcore_logic import true
 
 from .kinds import NumberKind
 

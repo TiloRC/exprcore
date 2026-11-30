@@ -7,7 +7,7 @@ from exprcore_numbers import (
     log, sin,
 )
 from exprcore_numbers.calculus import NumberFunction
-from exprcore.logic import And, Or, false, true
+from exprcore_logic import And, Or, false, true
 from exprcore.normalising import normalise
 from exprcore.properties import declare_properties
 

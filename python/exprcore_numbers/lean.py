@@ -56,11 +56,12 @@ to_lean_facts writes the facts recorded for a function.
 import re as _re
 from fractions import Fraction
 
-from exprcore import logic
+import exprcore_logic as logic
 from exprcore._core import Expr
 from exprcore.functions import is_lambda
-from exprcore.kinds import BoolKind, Many
+from exprcore.kinds import Many
 from exprcore.rules import Rule, is_flat, is_unordered
+from exprcore_logic import BoolKind
 
 from . import arithmetic, calculus, constants, elementary, relational
 from .calculus import NumberFunction
@@ -239,9 +240,11 @@ class _Printer:
                 return name, True
             return f"some {name}", False
 
+        if e.is_literal and e in LEAN_NAMES:
+            return LEAN_NAMES[e], True
         if e.is_literal:
             if e.kind is not NumberKind:
-                raise _no_definition(e, ": only NumberKind literals are printed")
+                raise _no_definition(e, ": only NumberKind literals, true and false are printed")
             value = e.value
             if type(value) is Fraction:
                 return f"Exprcore.rat ({value})", False

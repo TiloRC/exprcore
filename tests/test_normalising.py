@@ -8,7 +8,7 @@ import pytest
 import exprcore_numbers as nr
 from exprcore_numbers import Lambda, Many, Ne, NumberKind, Pow, declare_function, exp, log, sin, tan
 from exprcore_numbers.calculus import NumberFunction
-from exprcore.logic import And, Not, Or, false, true
+from exprcore_logic import And, Not, Or, false, true
 from exprcore.normalising import normalise
 from exprcore.properties import declare_properties
 

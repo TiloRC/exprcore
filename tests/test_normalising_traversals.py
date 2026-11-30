@@ -3,7 +3,7 @@ import random
 import pytest
 
 from exprcore_numbers import Add, BoolKind, Lt, Mul, NumberKind, Pow, log, sin
-from exprcore.logic import And, Not, Or, false, true
+from exprcore_logic import And, Not, Or, false, true
 from exprcore.normalising import _normalise_with, normalise
 from exprcore.traversal import bottom_up
 

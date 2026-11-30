@@ -1,7 +1,7 @@
 """combine_arguments applies the properties of a function to arguments that are already normal.
 
-    >>> from exprcore_numbers import BoolKind, Lambda, Many, NumberKind, Pow, declare_function, log
-    >>> from exprcore.logic import true
+    >>> from exprcore_logic import true
+    >>> from exprcore_numbers import Lambda, Many, NumberKind, Pow, declare_function, log
     >>> from exprcore.normalising import normalise
     >>> from exprcore.properties import declare_properties
     >>> x, y, count, term = NumberKind("x"), NumberKind("y"), NumberKind("count"), NumberKind("term")
@@ -69,7 +69,7 @@ def combine_arguments(
         If none is left, head.properties.identity_element unless that is None.
 
     >>> from exprcore_numbers import Add, Mul, NumberKind, log, sin
-    >>> from exprcore.logic import And, BoolKind
+    >>> from exprcore_logic import And, BoolKind
     >>> x, y, p = NumberKind("x"), NumberKind("y"), BoolKind("p")
     >>> nothing = lambda condition: False
     >>> combine_arguments(Mul, [y, x, NumberKind(2), NumberKind(1)], nothing, None)

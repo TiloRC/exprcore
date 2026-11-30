@@ -6,7 +6,7 @@ import pytest
 from exprcore_numbers import Add, E, Lambda, Many, Mul, NumberKind, Pow, Rational, declare_function, declare_kind, sin
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.lean import to_lean
-from exprcore.logic import true
+from exprcore_logic import true
 from exprcore.normalising import normalise
 from exprcore.properties import declare_properties
 from exprcore.rewriting import _has_a_value, rewrite

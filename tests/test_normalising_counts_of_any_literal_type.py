@@ -8,8 +8,8 @@ from typing import Callable
 import pytest
 
 from exprcore import Lambda, Many, declare_function, declare_kind
-from exprcore.kinds import BoolKind
-from exprcore.logic import true
+from exprcore_logic import BoolKind
+from exprcore_logic import true
 from exprcore.normalising import normalise
 from exprcore.properties import declare_properties
 

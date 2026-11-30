@@ -1,7 +1,7 @@
 import exprcore_numbers as nr
 import pytest
 from exprcore_numbers import BoolKind, Expr, NumberKind
-from exprcore.logic import true
+from exprcore_logic import true
 
 x, y, z = (NumberKind(n) for n in "xyz")
 

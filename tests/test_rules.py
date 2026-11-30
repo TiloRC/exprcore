@@ -1,7 +1,7 @@
 import exprcore_numbers.arithmetic_rules
 import pytest
 from exprcore_numbers import Add, BoolKind, Lambda, Mul, Ne, NumberKind, Pow, declare_function
-from exprcore.logic import And, true
+from exprcore_logic import And, true
 from exprcore.rules import flat, is_flat, is_unordered, rule, unordered
 
 a, b = NumberKind("a"), NumberKind("b")
@@ -38,7 +38,7 @@ def test_refusals():
         rule(a + 0, a < b)
     with pytest.raises(ValueError, match="b is in the condition only"):
         rule(a + 0, a, when=Ne(b, 0))
-    with pytest.raises(TypeError, match="must be a BoolKind expression, got True"):
+    with pytest.raises(TypeError, match="must be an expression of a kind with bool literals, got True"):
         rule(a + 0, a, when=True)
     with pytest.raises(ValueError, match="two symbols named a of different kinds"):
         rule(Ne(a, 0), BoolKind("a"))

@@ -4,7 +4,7 @@ from fractions import Fraction
 import pytest
 
 from exprcore_numbers import BoolKind, Eq, Lambda, Many, NumberKind, declare_constant, declare_function, declare_kind, re
-from exprcore.logic import And, Or, false, true
+from exprcore_logic import And, Or, false, true
 from exprcore_matrices import Matrix, MatMul, Transpose
 from exprcore.normalising import normalise
 from exprcore.properties import declare_properties
@@ -99,7 +99,7 @@ def test_absorbing_needs_a_value_and_a_function_without_a_domain_gives_none():
 
 
 def test_a_function_declared_without_a_domain_needs_a_reserved_name():
-    with pytest.raises(TypeError, match="the domain of Floating must be a BoolKind expression"):
+    with pytest.raises(TypeError, match="the domain of Floating must be an expression of a kind with bool literals"):
         declare_function("Floating", Many(Matrix), returns=Matrix, domain=None)
 
 

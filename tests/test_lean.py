@@ -6,7 +6,7 @@ import pytest
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.calculus import Derivative, Integral, NumberFunction
 from exprcore_numbers.lean import to_lean, to_lean_example, to_lean_facts, to_lean_rule
-from exprcore.logic import And, Not, true
+from exprcore_logic import And, Not, true
 from exprcore_matrices import Matrix, Trace
 from exprcore.rules import rule
 

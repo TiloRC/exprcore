@@ -6,7 +6,7 @@ import pytest
 from exprcore_numbers import Add, Lambda, Many, Mul, NumberKind, Pow, declare_function, exp, log, pi
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.calculus import Derivative, NumberFunction
-from exprcore.logic import true
+from exprcore_logic import true
 from exprcore.properties import declare_properties, property_rules
 from exprcore_numbers.relational import Ne
 from exprcore.rules import is_flat, is_unordered, rule

@@ -1,7 +1,6 @@
 from exprcore._core import set_operator
 from exprcore.domains import declare_function
-from exprcore.kinds import BoolKind
-from exprcore.logic import And, true
+from exprcore_logic import And, BoolKind, true
 
 from .kinds import NumberKind
 

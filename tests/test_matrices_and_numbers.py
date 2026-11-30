@@ -2,7 +2,7 @@ import pytest
 
 from exprcore_matrices import MatAdd, MatMul, Matrix
 from exprcore_numbers import Add, Mul, NumberKind, declare_function
-from exprcore.logic import true
+from exprcore_logic import true
 from exprcore.normalising import normalise
 from exprcore.properties import declare_properties
 

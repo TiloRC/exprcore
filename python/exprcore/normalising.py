@@ -1,7 +1,7 @@
 """normalise applies the properties of each head to its arguments, from the leaves up.
 
-    >>> from exprcore_numbers import BoolKind, NumberKind, Pow, log, sin
-    >>> from exprcore.logic import And, Not, Or, false, true
+    >>> from exprcore_logic import And, BoolKind, Not, Or, false, true
+    >>> from exprcore_numbers import NumberKind, Pow, log, sin
     >>> from exprcore.normalising import normalise
     >>> x, y, p, q = NumberKind("x"), NumberKind("y"), BoolKind("p"), BoolKind("q")
     >>> normalise(y + (x + 0) + x * 1), normalise(Pow(y * (2 * x) * 1, 1))
@@ -20,10 +20,9 @@ from typing import Callable
 
 from exprcore_numbers._numbers import evaluate
 
-from . import logic_rules  # noqa: F401
 from ._core import Expr
 from .combining import combine_arguments
-from .logic import true
+from .rewriting import _holds
 from .traversal import bottom_up_every_node
 
 __all__ = ["normalise"]
@@ -73,7 +72,6 @@ def _normalise_with(
     walk = traversal(literal_or_combined)
 
     def holds(condition: Expr) -> bool:
-        condition = walk(condition)
-        return condition == true or known(condition) is True
+        return _holds(walk(condition), known)
 
     return walk(e)

@@ -1,5 +1,6 @@
 """A kind declared with convert_int calls it on an int wherever the kind is given an int.
 
+    >>> from exprcore import declare_kind
     >>> Gaussian = declare_kind("Gaussian", literals=complex, convert_int=complex)
     >>> Gaussian(3), Gaussian(2j)
     ((3+0j), 2j)
@@ -7,7 +8,7 @@
 normalise adds counts with their own +, assumed to commute and associate, and writes 0 and 1 with convert_int.
 
     >>> from exprcore import Lambda, declare_function
-    >>> from exprcore.logic import true
+    >>> from exprcore_logic import true
     >>> from exprcore.normalising import normalise
     >>> from exprcore.properties import declare_properties
     >>> z, count = Gaussian("z"), Gaussian("count")
@@ -18,8 +19,6 @@ normalise adds counts with their own +, assumed to commute and associate, and wr
     (Turn((1+1j), z), z)
 """
 
-from ._core import Many, declare_kind
+from ._core import Many
 
-__all__ = ["BoolKind", "Many"]
-
-BoolKind = declare_kind("BoolKind")
+__all__ = ["Many"]

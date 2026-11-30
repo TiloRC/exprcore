@@ -26,7 +26,6 @@ A condition holds when known returns True for it.
 from ._core import Expr
 from .domains import domain_of
 from .functions import is_lambda
-from .logic import true
 from .rules import is_flat, is_unordered
 
 __all__ = ["rewrite"]
@@ -71,7 +70,15 @@ def _apply(rule, e, known):
 
 
 def _holds(condition, known):
-    return condition == true or known(condition) is True
+    """Whether condition is a literal whose value is True, or known(condition) is True.
+
+    >>> from exprcore_logic import BoolKind
+    >>> from exprcore_numbers import Ne, NumberKind
+    >>> x, nothing = NumberKind("x"), lambda condition: False
+    >>> _holds(BoolKind(True), nothing), _holds(Ne(x, 0), nothing), _holds(Ne(x, 0), lambda condition: True)
+    (True, False, True)
+    """
+    return (condition.is_literal and condition.value is True) or known(condition) is True
 
 
 def _has_a_value(e, known):
@@ -103,6 +110,8 @@ def _has_a_value(e, known):
     """
     if e.is_symbol or e.is_literal or e.is_constant:
         return True
+    if is_lambda(e):
+        return _has_a_value(e.args[-1], known)
     if not _is_declared(e.head):
         return False
     condition = domain_of(e)

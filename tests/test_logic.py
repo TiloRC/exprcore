@@ -1,7 +1,6 @@
 import exprcore_numbers as nr
-import pytest
 from exprcore_numbers import BoolKind, NumberKind
-from exprcore.logic import And, Not, Or, false, true
+from exprcore_logic import And, Not, Or, false, true
 
 x, y = NumberKind("x"), NumberKind("y")
 
@@ -20,6 +19,5 @@ def test_connectives_and_constants():
     assert "And" not in nr.__all__
 
 
-def test_python_bool_is_not_a_boolkind():
-    with pytest.raises(TypeError, match=r"^And expects BoolKind, got bool: True$"):
-        And(x < y, True)
+def test_python_bool_is_the_boolkind_literal():
+    assert And(x < y, True) == And(x < y, true)
