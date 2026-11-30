@@ -86,8 +86,10 @@ def test_import_exprcore_numbers_alone_declares_add_and_mul():
         "assert all(is_flat(F) and is_unordered(F) for F in (exprcore_numbers.Add, exprcore_numbers.Mul))\n"
         "assert not is_flat(exprcore_numbers.Pow) and not is_unordered(exprcore_numbers.Pow)\n"
         "one, zero = exprcore_numbers.NumberKind(1), exprcore_numbers.NumberKind(0)\n"
+        "count, factor = exprcore_numbers.NumberKind('count'), exprcore_numbers.NumberKind('factor')\n"
         "assert dict(exprcore_numbers.Mul.properties) == {'is_associative': True, 'is_commutative': True,"
-        " 'identity_element': one, 'absorbing_element': zero}\n"
+        " 'identity_element': one, 'absorbing_element': zero,"
+        " 'repetition': exprcore_numbers.Lambda((count, factor), exprcore_numbers.Pow(factor, count))}\n"
         "assert dict(exprcore_numbers.Pow.properties) == {}\n"
         "import exprcore_numbers.arithmetic_rules\n"
         "assert len(exprcore_numbers.arithmetic_rules.rules) == 9\n"
@@ -96,12 +98,15 @@ def test_import_exprcore_numbers_alone_declares_add_and_mul():
 
 
 def test_properties_in_the_order_declared():
+    count, term, factor = NumberKind("count"), NumberKind("term"), NumberKind("factor")
     assert list(Add.properties) == [
         ("is_associative", True), ("is_commutative", True), ("identity_element", NumberKind(0)),
+        ("repetition", Lambda((count, term), count * term)),
     ]
     assert list(Mul.properties) == [
         ("is_associative", True), ("is_commutative", True),
         ("identity_element", NumberKind(1)), ("absorbing_element", NumberKind(0)),
+        ("repetition", Lambda((count, factor), factor ** count)),
     ]
     assert Mul.properties.identity_element.kind is NumberKind
     Q = declare_function("Q", Many(NumberKind), returns=NumberKind, domain=true)
@@ -133,8 +138,8 @@ def test_properties_are_read_only():
             F.properties.repetition = None
         with pytest.raises(AttributeError):
             F.properties = {}
-    assert len(list(Mul.properties)) == 4 and dict(Pow.properties) == {}
-    assert Mul.properties.repetition is None
+    assert len(list(Mul.properties)) == 5 and dict(Pow.properties) == {}
+    assert Pow.properties.repetition is None
     assert Mul.properties.identity_element == NumberKind(1)
 
 
@@ -178,6 +183,6 @@ def test_a_repetition_that_writes_the_base_gives_the_rule_that_two_copies_are_on
     one_copy = Lambda((NumberKind("count"), a), a)
     T = declare_function("T", Many(NumberKind), returns=NumberKind, domain=true)
     declare_properties(T, is_associative=True, repetition=one_copy)
-    assert T.properties.repetition == one_copy and Add.properties.repetition is None
+    assert T.properties.repetition == one_copy and Pow.properties.repetition is None
     assert is_flat(T) and not is_unordered(T)
     assert [repr(r) for r in property_rules(T)] == ["Rule(T(a, a), a, name='t_idempotent')"]

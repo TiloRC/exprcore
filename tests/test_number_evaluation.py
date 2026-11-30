@@ -341,9 +341,9 @@ def test_normalise_leaves_a_power_above_the_size_limit_as_written():
     assert normalise(Pow(2, MAX_BITS + 1)) == Pow(2, MAX_BITS + 1)
 
 
-def test_normalise_leaves_a_product_above_the_size_limit_as_written():
+def test_normalise_writes_a_product_above_the_size_limit_as_a_power():
     large = NumberKind(2**13_000)
-    assert normalise(Mul(large, large)) == Mul(large, large)
+    assert normalise(Mul(large, large)) == Pow(large, 2)
 
 
 def test_normalise_of_a_literal_result_changes_nothing():

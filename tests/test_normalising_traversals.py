@@ -27,12 +27,12 @@ def test_both_traversals_remove_an_identity_element_inside_brackets():
 
 def test_both_traversals_merge_the_brackets_of_one_associative_head():
     e = Add(Add(x, y), Add(y, z))
-    assert normalise(e) == normalise_flattening_first(e) == Add(x, y, y, z)
+    assert normalise(e) == normalise_flattening_first(e) == Add(x, z, Mul(2, y))
 
 
 def test_both_traversals_merge_brackets_three_deep():
     e = Mul(x, Mul(y, Mul(z, Mul(x, 1))))
-    assert normalise(e) == normalise_flattening_first(e) == Mul(x, x, y, z)
+    assert normalise(e) == normalise_flattening_first(e) == Mul(y, z, Pow(x, 2))
 
 
 def test_both_traversals_erase_the_arguments_beside_an_absorbing_element_when_all_have_a_value():
