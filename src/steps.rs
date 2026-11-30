@@ -71,19 +71,43 @@ fn hash_of(arg: &Bound<'_, PyAny>) -> Option<isize> {
     arg.cast_exact::<Expr>().ok().and_then(|arg| arg.get().hash)
 }
 
+const LISTS_BEFORE_AN_INDEX: usize = 32;
+
 #[derive(Default)]
 struct SeenInTheCore<'py> {
     lists: Vec<(u64, Vec<Bound<'py, PyAny>>)>,
+    index: Option<HashMap<u64, Vec<usize>>>,
 }
 
 impl<'py> SeenInTheCore<'py> {
     fn repeats(&mut self, args: &[Bound<'py, PyAny>], hashes: u64) -> PyResult<bool> {
-        for (earlier_hashes, earlier) in &self.lists {
-            if *earlier_hashes == hashes && same_hashes(earlier, args) && same_items(earlier, args)? {
-                return Ok(true);
+        let seen = |earlier: &[Bound<'py, PyAny>]| -> PyResult<bool> { Ok(same_hashes(earlier, args) && same_items(earlier, args)?) };
+        match &self.index {
+            Some(index) => {
+                for &position in index.get(&hashes).map_or(&[][..], Vec::as_slice) {
+                    if seen(&self.lists[position].1)? {
+                        return Ok(true);
+                    }
+                }
+            }
+            None => {
+                for (earlier_hashes, earlier) in &self.lists {
+                    if *earlier_hashes == hashes && seen(earlier)? {
+                        return Ok(true);
+                    }
+                }
             }
         }
         self.lists.push((hashes, args.to_vec()));
+        if self.index.is_none() && self.lists.len() >= LISTS_BEFORE_AN_INDEX {
+            let mut index: HashMap<u64, Vec<usize>> = HashMap::new();
+            for (position, (earlier_hashes, _)) in self.lists.iter().enumerate() {
+                index.entry(*earlier_hashes).or_default().push(position);
+            }
+            self.index = Some(index);
+        } else if let Some(index) = &mut self.index {
+            index.entry(hashes).or_default().push(self.lists.len() - 1);
+        }
         Ok(false)
     }
 

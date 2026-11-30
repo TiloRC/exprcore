@@ -237,3 +237,22 @@ def test_reloading_the_functions_module_forgets_the_lambdas_made_before():
     )
     result = subprocess.run([sys.executable, "-c", program], capture_output=True, text=True)
     assert (result.returncode, result.stdout) == (0, "Lambda(y, y) Lambda(y, y)(x)\n"), result.stderr
+
+
+@pytest.mark.parametrize("cycle", [31, 32, 33, 50, 200])
+def test_a_list_seen_many_passes_ago_ends_the_steps_as_in_main(cycle):
+    declare_property(f"review_cycling_{cycle}")
+    calls = []
+
+    @step(f"review_cycling_{cycle}", per_argument=True)
+    def cycle_copies(arg, copies, value):
+        calls.append(copies)
+        return copies % cycle + 1 if arg == x else copies
+
+    C = numbers(f"ReviewCycling{cycle}")
+    declare_properties(C, is_associative=True, **{f"review_cycling_{cycle}": True})
+    in_rust = outcome(normalise, C(x, y)), list(calls)
+    calls.clear()
+    assert in_rust == (outcome(_normalise_in_python, C(x, y)), calls)
+    assert len(in_rust[1]) > cycle
+
