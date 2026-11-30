@@ -300,3 +300,11 @@ def test_a_step_flag_that_is_not_a_bool_counts_by_its_truth(flag):
     T = numbers(f"RegressionToggle_{type(flag).__name__}")
     declare_properties(T, is_associative=True, is_commutative=True, **{name: True})
     assert outcome(T(x, y, x)) == "y"
+
+
+def test_a_property_name_with_a_lone_surrogate_is_declared():
+    declare_property("regression_\ud800")
+    step("regression_\ud800")(lambda head, args, value: args[:1])
+    F = numbers("RegressionSurrogate")
+    declare_properties(F, is_associative=True, **{"regression_\ud800": 1})
+    assert outcome(F(F(x, y), x)) == "x"
