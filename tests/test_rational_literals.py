@@ -3,7 +3,7 @@ from itertools import permutations
 
 import pytest
 
-from exprcore_numbers import Add, E, Many, Mul, NumberKind, Pow, Rational, declare_function, declare_kind, sin
+from exprcore_numbers import Add, E, Lambda, Many, Mul, NumberKind, Pow, Rational, declare_function, declare_kind, sin
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.lean import to_lean
 from exprcore.logic import true
@@ -339,7 +339,10 @@ def test_normalise_gives_the_same_result_for_any_order_of_literals(name):
 @pytest.mark.parametrize("name", LITERALS_IN_ANY_ORDER)
 def test_normalise_keeps_one_copy_of_each_literal_of_an_idempotent_head_for_any_order(name):
     literals, values = LITERALS_IN_ANY_ORDER[name]
-    kind, head = sorting_head(name + "OneCopy", literals, is_idempotent=True)
+    kind = declare_kind(name + "OneCopyKind", literals=literals)
+    head = declare_function(name + "OneCopy", Many(kind), returns=kind, domain=true)
+    one_copy = Lambda((NumberKind("count"), kind("a")), kind("a"))
+    declare_properties(head, is_associative=True, is_commutative=True, repetition=one_copy)
     distinct = len(set(map(repr, values)))
     assert {len(normalise(head(*order)).args) for order in permutations(values)} == {distinct}
 

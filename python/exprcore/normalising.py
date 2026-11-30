@@ -1,4 +1,4 @@
-"""normalise applies the steps of the properties that act on each head's arguments, from the leaves up.
+"""normalise applies the properties of each head to its arguments, from the leaves up.
 
     >>> from exprcore_numbers import BoolKind, NumberKind, Pow, log, sin
     >>> from exprcore.logic import And, Not, Or, false, true
@@ -22,9 +22,8 @@ from exprcore_numbers._numbers import evaluate
 
 from . import logic_rules  # noqa: F401
 from ._core import Expr
-from .property_steps import apply_property_steps
+from .combining import combine_arguments
 from .logic import true
-from .rewriting import _has_a_value
 from .traversal import bottom_up_every_node
 
 __all__ = ["normalise"]
@@ -67,17 +66,14 @@ def _normalise_with(
         raise TypeError(f"normalise expects an expression, got {e!r}")
     known = known or (lambda condition: False)
 
-    def literal_or_property_steps(head: Expr, args: list[Expr]) -> Expr:
+    def literal_or_combined(head: Expr, args: list[Expr]) -> Expr:
         literal = evaluate(head, args)
-        return apply_property_steps(head, args, has_a_value) if literal is None else literal
+        return combine_arguments(head, args, holds, literal_or_combined) if literal is None else literal
 
-    walk = traversal(literal_or_property_steps)
+    walk = traversal(literal_or_combined)
 
     def holds(condition: Expr) -> bool:
         condition = walk(condition)
         return condition == true or known(condition) is True
-
-    def has_a_value(e: Expr) -> bool:
-        return _has_a_value(e, holds)
 
     return walk(e)

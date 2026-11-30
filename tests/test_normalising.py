@@ -1,10 +1,12 @@
+import subprocess
+import sys
 from collections import Counter
 from itertools import permutations
 
 import pytest
 
 import exprcore_numbers as nr
-from exprcore_numbers import Many, Ne, NumberKind, Pow, declare_function, exp, log, sin, tan
+from exprcore_numbers import Lambda, Many, Ne, NumberKind, Pow, declare_function, exp, log, sin, tan
 from exprcore_numbers.calculus import NumberFunction
 from exprcore.logic import And, Not, Or, false, true
 from exprcore.normalising import normalise
@@ -12,22 +14,23 @@ from exprcore.properties import declare_properties
 
 x, y, z = (NumberKind(name) for name in "xyz")
 p, q = nr.BoolKind("p"), nr.BoolKind("q")
+one_copy = Lambda((NumberKind("count"), NumberKind("a")), NumberKind("a"))
 
 Max = declare_function("Max", Many(NumberKind), returns=NumberKind, domain=true)
-declare_properties(Max, is_associative=True, is_commutative=True, is_idempotent=True)
+declare_properties(Max, is_associative=True, is_commutative=True, repetition=one_copy)
 
 Cat = declare_function("Cat", Many(NumberKind), returns=NumberKind, domain=true)
 declare_properties(
-    Cat, is_associative=True, identity_element=0, absorbing_element=9, is_idempotent=True,
+    Cat, is_associative=True, identity_element=0, absorbing_element=9, repetition=one_copy,
 )
 
 Hcf = declare_function("Hcf", NumberKind, NumberKind, returns=NumberKind, domain=true)
 declare_properties(
-    Hcf, is_commutative=True, identity_element=0, absorbing_element=1, is_idempotent=True,
+    Hcf, is_commutative=True, identity_element=0, absorbing_element=1, repetition=one_copy,
 )
 
 Sym = declare_function("Sym", Many(NumberKind), returns=NumberKind, domain=true)
-declare_properties(Sym, is_commutative=True, identity_element=0, is_idempotent=True)
+declare_properties(Sym, is_commutative=True, identity_element=0, repetition=one_copy)
 
 
 def same(e, expected, known=None):
@@ -96,7 +99,7 @@ def test_only_a_commutative_head_is_reordered():
 
 @pytest.mark.parametrize("order", list(permutations(range(3))))
 def test_the_order_of_the_keywords_does_not_change_the_result(order):
-    given = [("identity_element", 0), ("absorbing_element", 9), ("is_idempotent", True)]
+    given = [("identity_element", 0), ("absorbing_element", 9), ("repetition", one_copy)]
     C = declare_function(f"Cat{order}", Many(NumberKind), returns=NumberKind, domain=true)
     declare_properties(C, is_associative=True, **dict(given[i] for i in order))
     for e, expected in [
@@ -222,3 +225,32 @@ def test_an_identity_element_is_dropped_from_either_side_of_a_two_argument_head(
     assert normalise(After(y, x)) == After(y, x)
     assert normalise(After(log(x), 0)) == log(x)
 
+
+
+def test_properties_declared_false_or_none_do_nothing():
+    Even = declare_function("Even", Many(NumberKind), returns=NumberKind, domain=true)
+    declare_properties(Even, is_associative=True, is_commutative=False, repetition=None)
+
+    assert normalise(Even(y, Even(x, x))) == Even(y, x, x)
+
+
+ASK_ABOUT_EIGHT_LOGARITHMS_BESIDE_ZERO = """
+import sys
+allocated_first = [object() for _ in range(int(sys.argv[1]))]
+from exprcore_numbers import Mul, NumberKind, log
+from exprcore.normalising import normalise
+asked = []
+normalise(Mul(0, *(log(NumberKind(name)) for name in "abcdefgh")), lambda c: asked.append(c) or repr(c) < "Ne(e")
+print(len(asked), asked)
+"""
+
+
+def test_the_calls_to_known_do_not_depend_on_what_the_process_did_before():
+    answers = {
+        subprocess.run(
+            [sys.executable, "-c", ASK_ABOUT_EIGHT_LOGARITHMS_BESIDE_ZERO, str(allocated)],
+            capture_output=True, text=True, check=True,
+        ).stdout
+        for allocated in (0, 7, 1000, 100_000)
+    }
+    assert answers == {"5 [Ne(a, 0), Ne(b, 0), Ne(c, 0), Ne(d, 0), Ne(e, 0)]\n"}

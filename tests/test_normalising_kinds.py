@@ -3,7 +3,7 @@ from fractions import Fraction
 
 import pytest
 
-from exprcore_numbers import BoolKind, Eq, Many, NumberKind, declare_constant, declare_function, declare_kind, re
+from exprcore_numbers import BoolKind, Eq, Lambda, Many, NumberKind, declare_constant, declare_function, declare_kind, re
 from exprcore.logic import And, Or, false, true
 from exprcore_matrices import Matrix, MatMul, Transpose
 from exprcore.normalising import normalise
@@ -11,6 +11,7 @@ from exprcore.properties import declare_properties
 
 x, y = NumberKind("x"), NumberKind("y")
 p, q = BoolKind("p"), BoolKind("q")
+count = NumberKind("count")
 
 
 def test_a_new_kind_with_constants_for_its_elements():
@@ -18,11 +19,11 @@ def test_a_new_kind_with_constants_for_its_elements():
     top = declare_constant("top", Lattice)
     bottom = declare_constant("bottom", Lattice)
     Meet = declare_function("Meet", Many(Lattice), returns=Lattice, domain=true)
+    a, b = Lattice("a"), Lattice("b")
     declare_properties(
         Meet, is_associative=True, is_commutative=True,
-        identity_element=top, absorbing_element=bottom, is_idempotent=True,
+        identity_element=top, absorbing_element=bottom, repetition=Lambda((count, a), a),
     )
-    a, b = Lattice("a"), Lattice("b")
 
     assert normalise(Meet(b, top, a)) == normalise(Meet(a, b))
     assert normalise(Meet(b, Meet(a, top), a)) == normalise(Meet(a, b))
@@ -37,8 +38,8 @@ def test_a_sequence_on_a_new_kind_keeps_its_order():
     Word = declare_kind("Word")
     eps = declare_constant("eps", Word)
     Concat = declare_function("Concat", Many(Word), returns=Word, domain=true)
-    declare_properties(Concat, is_associative=True, identity_element=eps, is_idempotent=True)
     a, b = Word("a"), Word("b")
+    declare_properties(Concat, is_associative=True, identity_element=eps, repetition=Lambda((count, a), a))
 
     assert normalise(Concat(b, eps, a, Concat(eps, a), eps)) == Concat(b, a)
     assert normalise(Concat(a, b, a)) == Concat(a, b, a)
@@ -141,11 +142,10 @@ def test_an_element_cannot_be_declared_where_the_output_kind_differs():
     assert Close.properties.identity_element is None and Close.properties.is_commutative is False
 
 
-@pytest.mark.xfail(strict=True, reason="is_idempotent is accepted on a head with a different output kind")
-def test_idempotence_keeps_the_output_kind():
+def test_a_repetition_is_refused_on_a_head_whose_output_kind_differs():
     Apart = declare_function("Apart", NumberKind, NumberKind, returns=BoolKind, domain=true)
-    declare_properties(Apart, is_commutative=True, is_idempotent=True)
-    assert normalise(Apart(x, x)).kind is BoolKind
+    with pytest.raises(TypeError, match="writes copies of NumberKind as NumberKind, but Apart returns BoolKind"):
+        declare_properties(Apart, is_commutative=True, repetition=Lambda((count, x), x))
 
 
 def test_each_head_in_a_mixed_expression_uses_its_own_elements():
