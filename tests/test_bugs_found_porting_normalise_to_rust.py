@@ -290,3 +290,13 @@ def test_reloading_the_functions_module_forgets_the_lambdas_made_before():
     )
     result = run(program)
     assert (result.returncode, result.stdout) == (0, "Lambda(y, y) Lambda(y, y)(x)\n"), result.stderr
+
+
+@pytest.mark.parametrize("flag", [1, "yes"])
+def test_a_step_flag_that_is_not_a_bool_counts_by_its_truth(flag):
+    name = f"is_regression_cancelled_by_a_copy_{type(flag).__name__}"
+    declare_property(name)
+    step(name, per_argument=flag)(lambda arg, copies: copies % 2)
+    T = numbers(f"RegressionToggle_{type(flag).__name__}")
+    declare_properties(T, is_associative=True, is_commutative=True, **{name: True})
+    assert outcome(T(x, y, x)) == "y"
