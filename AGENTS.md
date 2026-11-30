@@ -108,3 +108,9 @@ of 0.
 - After removing prose, run `python tests/test_prose.py` and commit the
   lower budget.
 - Do not raise a number or add a file to the budget unless the owner asks.
+
+## Layers
+
+`exprcore.core` (the compiled module), then `exprcore.builtins`, then `exprcore.simplifying`: each imports only from the ones before it.
+`exprcore_logic`, `exprcore_numbers` and `exprcore_matrices` import from exprcore, and exprcore imports none of them.
+`tests/test_package_dependencies.py` checks this and lists each exception.
