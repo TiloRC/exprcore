@@ -1,11 +1,32 @@
 from fractions import Fraction
 
-from exprcore._core import _print_fractions_as_rational, declare_kind
+from exprcore._core import declare_kind
 
 __all__ = ["NumberKind", "Rational"]
 
-NumberKind = declare_kind("NumberKind", literals=(int, Fraction))
-_print_fractions_as_rational(NumberKind)
+
+def _turn_whole_fraction_into_int(value):
+    """
+    >>> _turn_whole_fraction_into_int(Fraction(4, 2)), _turn_whole_fraction_into_int(Fraction(1, 2))
+    (2, Fraction(1, 2))
+    """
+    return value.numerator if value.denominator == 1 else value
+
+
+def _write_as_rational(value):
+    """
+    >>> _write_as_rational(Fraction(-1, 2)), _write_as_rational(3)
+    ('Rational(-1, 2)', '3')
+    """
+    if type(value) is Fraction:
+        return f"Rational({value.numerator!r}, {value.denominator!r})"
+    return repr(value)
+
+
+NumberKind = declare_kind(
+    "NumberKind", literals=(int, Fraction), literal_repr=_write_as_rational,
+    convert={Fraction: _turn_whole_fraction_into_int},
+)
 
 
 def Rational(numerator, denominator):

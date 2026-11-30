@@ -107,14 +107,17 @@ count_kinds = [
         lambda rng: rng.randint(-3, 3),
     ),
     CountKind(
-        declare_kind("Ratio", literals=(int, Fraction)),
+        declare_kind(
+            "Ratio", literals=(int, Fraction),
+            convert={Fraction: lambda value: value.numerator if value.denominator == 1 else value},
+        ),
         (Fraction(1, 2), Fraction(1, 3), Fraction(5, 6)), (Fraction(1, 2), Fraction(-1, 2)),
         (Fraction(1, 3), Fraction(2, 3)),
         lambda rng: Fraction(rng.randint(-3, 3), rng.randint(1, 3)),
     ),
     CountKind(
         declare_kind(
-            "FieldOf7", literals=Modulo7, literal_sort_key=lambda value: value.number, convert_int=Modulo7,
+            "FieldOf7", literals=Modulo7, literal_sort_key=lambda value: value.number, convert={int: Modulo7},
         ),
         (2, 3, 5), (3, 4), (3, 5),
         lambda rng: Modulo7(rng.randrange(7)),
@@ -122,21 +125,21 @@ count_kinds = [
     CountKind(
         declare_kind(
             "FieldOf4", literals=PolynomialModuloTSquaredPlusTPlusOne, literal_sort_key=lambda value: value.bits,
-            convert_int=lambda number: PolynomialModuloTSquaredPlusTPlusOne(number % 2),
+            convert={int: lambda number: PolynomialModuloTSquaredPlusTPlusOne(number % 2)},
         ),
         (t, 1, t_plus_one), (t, t), (t, t_plus_one),
         lambda rng: PolynomialModuloTSquaredPlusTPlusOne(rng.randrange(4)),
     ),
     CountKind(
         declare_kind(
-            "IntegersModulo6", literals=Modulo6, literal_sort_key=lambda value: value.number, convert_int=Modulo6,
+            "IntegersModulo6", literals=Modulo6, literal_sort_key=lambda value: value.number, convert={int: Modulo6},
         ),
         (2, 2, 4), (2, 4), (4, 3),
         lambda rng: Modulo6(rng.randrange(6)),
     ),
     CountKind(
         declare_kind(
-            "GaussianIntegers", literals=complex, literal_sort_key=lambda z: (z.real, z.imag), convert_int=complex,
+            "GaussianIntegers", literals=complex, literal_sort_key=lambda z: (z.real, z.imag), convert={int: complex},
         ),
         (1j, 2, 2 + 1j), (1j, -1j), (1 + 1j, -1j),
         lambda rng: complex(rng.randint(-2, 2), rng.randint(-2, 2)),
@@ -235,7 +238,7 @@ def test_counts_modulo_six_that_are_zero_divisors_add_to_zero():
     assert normalise(IntegersModulo6.total(scale(3, x), scale(3, x))) == IntegersModulo6.kind(0)
 
 
-Field7 = declare_kind("Field7", literals=Modulo7, literal_sort_key=lambda value: value.number, convert_int=Modulo7)
+Field7 = declare_kind("Field7", literals=Modulo7, literal_sort_key=lambda value: value.number, convert={int: Modulo7})
 Exponent = declare_kind("Exponent", literals=int)
 x7, y7, term7, factor7, count7, exponent = Field7("x"), Field7("y"), Field7("term"), Field7("factor"), Field7("count"), Exponent("exponent")
 Pow7 = declare_function("Pow7", factor7, exponent, returns=Field7, domain=true)
@@ -251,7 +254,7 @@ declare_properties(
 )
 
 
-def test_a_kind_with_convert_int_turns_an_int_into_its_literal():
+def test_a_kind_that_converts_ints_turns_an_int_into_its_literal():
     assert Field7(10) == Field7(Modulo7(3))
 
 
@@ -276,7 +279,7 @@ def test_seven_copies_in_a_product_in_the_field_of_seven_stay_a_seventh_power():
 
 
 def test_counts_without_a_sort_key_or_a_less_than_cannot_be_put_in_order():
-    Unordered = declare_kind("UnorderedGaussian", literals=complex, convert_int=complex)
+    Unordered = declare_kind("UnorderedGaussian", literals=complex, convert={int: complex})
     term, count = Unordered("term"), Unordered("count")
     scale = declare_function("ScaleUnordered", count, term, returns=Unordered, domain=true)
     total = declare_function("TotalUnordered", Many(Unordered), returns=Unordered, domain=true)
@@ -323,7 +326,7 @@ def test_a_count_whose_kind_takes_no_int_is_refused_where_the_count_is_written()
 
 
 def test_a_count_whose_literals_cannot_be_added_is_refused_where_the_count_is_written():
-    Colours = declare_kind("ConvertedColours", literals=Colour, convert_int=Colour)
+    Colours = declare_kind("ConvertedColours", literals=Colour, convert={int: Colour})
     mix, template = mixes("MixConvertedColours", Colours, lambda tint, count, paint: tint(count, paint))
     message = (
         r"^the count of the repetition of MixConvertedColours has ConvertedColours, which cannot write 0, 1 and "
@@ -341,16 +344,20 @@ def test_a_repetition_that_does_not_use_the_count_works_for_a_kind_whose_literal
     assert normalise(mix(p, q, p, q, p)) == mix(p, q)
 
 
-def test_convert_int_must_be_callable():
-    with pytest.raises(TypeError, match=r"^Broken: convert_int must be a function from an int to the value of a literal, got 3$"):
-        declare_kind("Broken", literals=Modulo7, convert_int=3)
+def test_convert_must_map_a_type_to_a_function():
+    message = (
+        r"^Broken: convert must be a dict from a type to a function from a value of that type to the value of a "
+        r"literal, got \{<class 'int'>: 3\}$"
+    )
+    with pytest.raises(TypeError, match=message):
+        declare_kind("Broken", literals=Modulo7, convert={int: 3})
 
 
-WronglyConverted = declare_kind("WronglyConverted", literals=Modulo7, convert_int=str)
+WronglyConverted = declare_kind("WronglyConverted", literals=Modulo7, convert={int: str})
 
 
-def test_convert_int_that_returns_a_value_the_kind_does_not_accept_is_an_error():
-    with pytest.raises(TypeError, match=r"^WronglyConverted: convert_int turned 3 into '3', which is not a literal of type Modulo7$"):
+def test_convert_that_returns_a_value_the_kind_does_not_accept_is_an_error():
+    with pytest.raises(TypeError, match=r"^WronglyConverted: convert turned 3 into '3', which is not a literal of type Modulo7$"):
         WronglyConverted(3)
 
 
@@ -360,7 +367,7 @@ def test_a_repetition_whose_count_kind_converts_ints_to_values_it_does_not_accep
     total = declare_function("TotalWronglyConverted", Many(Field7), returns=Field7, domain=true)
     message = (
         r"^the count of the repetition of TotalWronglyConverted has WronglyConverted, which cannot write 0, 1 and "
-        r"1 \+ 1 as literals: WronglyConverted: convert_int turned 0 into '0', which is not a literal of type Modulo7$"
+        r"1 \+ 1 as literals: WronglyConverted: convert turned 0 into '0', which is not a literal of type Modulo7$"
     )
     with pytest.raises(TypeError, match=message):
         declare_properties(total, is_associative=True, repetition=Lambda((count, term), scale(count, term)))
@@ -376,7 +383,7 @@ class AtMostThree(Residue):
 
 
 def test_an_error_from_the_counts_own_plus_reaches_the_caller_unchanged():
-    Small = declare_kind("Small", literals=AtMostThree, literal_sort_key=lambda value: value.number, convert_int=AtMostThree)
+    Small = declare_kind("Small", literals=AtMostThree, literal_sort_key=lambda value: value.number, convert={int: AtMostThree})
     term, count = Small("term"), Small("count")
     scale = declare_function("ScaleSmall", count, term, returns=Small, domain=true)
     total = declare_function("TotalSmall", Many(Small), returns=Small, domain=true)
@@ -480,7 +487,7 @@ def test_counts_whose_plus_does_not_commute_are_not_refused_and_are_added_in_the
     Turns = declare_kind(
         "Turns", literals=SquareSymmetryAddedByComposing,
         literal_sort_key=lambda value: (value.is_reflection, value.rotation),
-        convert_int=lambda number: SquareSymmetryAddedByComposing(number, False),
+        convert={int: lambda number: SquareSymmetryAddedByComposing(number, False)},
     )
     count, paint = Turns("count"), Paint("paint")
     tint = declare_function("TintTurns", count, paint, returns=Paint, domain=true)

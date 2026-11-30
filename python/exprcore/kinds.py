@@ -1,10 +1,10 @@
-"""A kind declared with convert_int calls it on an int wherever the kind is given an int.
+"""A kind declared with convert={int: complex} calls complex on an int wherever the kind is given an int.
 
-    >>> Gaussian = declare_kind("Gaussian", literals=complex, convert_int=complex)
+    >>> Gaussian = declare_kind("Gaussian", literals=complex, convert={int: complex})
     >>> Gaussian(3), Gaussian(2j)
     ((3+0j), 2j)
 
-normalise adds counts with their own +, assumed to commute and associate, and writes 0 and 1 with convert_int.
+normalise adds counts with their own +, assumed to commute and associate, and writes 0 and 1 as convert says.
 
     >>> from exprcore import Lambda, declare_function
     >>> from exprcore.logic import true

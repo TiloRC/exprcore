@@ -3,6 +3,7 @@ import importlib
 import json
 import sys
 import timeit
+from fractions import Fraction
 
 STATEMENTS = [
     ("Add(x, y, z)", "Add(x, y, z)", 1),
@@ -14,6 +15,12 @@ STATEMENTS = [
     ("a == b, 90 nodes deep", "a == b", 1),
     ("hash(a), 90 nodes deep", "hash(a)", 1),
     ('NumberKind("x")', 'NumberKind("x")', 1),
+    ("NumberKind(3)", "NumberKind(3)", 1),
+    ("NumberKind(Fraction(1, 2))", "NumberKind(half)", 1),
+    ("NumberKind(Fraction(4, 2))", "NumberKind(whole)", 1),
+    ("x + 1", "x + 1", 1),
+    ("x * half + 2", "x * half + 2", 1),
+    ("repr of a sum of x, 2 rationals and 8 integers", "repr(literals)", 1),
     ("sum of 1000 terms with +, per term", "e = x\nfor _ in thousand: e = e + y", 1000),
 ]
 
@@ -30,6 +37,8 @@ def namespace(nr):
     return {
         "Add": nr.Add, "Eq": nr.Eq, "sin": nr.sin, "NumberKind": nr.NumberKind,
         "x": x, "y": y, "z": z,
+        "half": Fraction(1, 2), "whole": Fraction(4, 2),
+        "literals": nr.Add(x, Fraction(1, 2), Fraction(-3, 4), *range(8)),
         "a": deep(), "b": deep(),
         "thousand": range(1000),
     }
