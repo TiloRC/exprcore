@@ -2,12 +2,12 @@ use std::collections::HashMap;
 
 use pyo3::exceptions::{PyRuntimeError, PyStopIteration, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyInt, PyList, PySet, PyTuple};
+use pyo3::types::{PyBool, PyInt, PyList, PySet, PyString, PyTuple};
 
 use std::sync::Arc;
 
 use crate::normalise::{has_a_value, properties_of, steps_version, Action, HeadProperties, Normaliser, ResolvedStep};
-use crate::{apply, as_expr, sorted_expressions, structural_eq, Expr};
+use crate::{apply, as_expr, sorted_expressions, structural_eq, Expr, Form};
 
 const LARGEST_NATIVE_REPEAT: isize = 1 << 16;
 
@@ -98,6 +98,47 @@ impl<'py> SeenInTheCore<'py> {
         }
         Ok(seen)
     }
+}
+
+fn compares_without_python(e: &Bound<'_, PyAny>) -> bool {
+    let Ok(e) = as_expr(e) else { return false };
+    let py = e.py();
+    match &e.get().form {
+        Form::Declared { .. } => true,
+        Form::Symbol { name } => name.bind(py).is_exact_instance_of::<PyString>(),
+        Form::Literal { value } => {
+            let value = value.bind(py);
+            value.is_exact_instance_of::<PyInt>()
+                || value.is_exact_instance_of::<PyBool>()
+                || value.is_exact_instance_of::<PyString>()
+        }
+        Form::Apply { .. } => false,
+    }
+}
+
+fn removed_without_python<'py>(
+    args: &[Bound<'py, PyAny>],
+    absorbing: &Bound<'py, PyAny>,
+) -> Option<Option<Bound<'py, PyAny>>> {
+    let absorbing_hash = hash_of(absorbing)?;
+    if sets_compare_or_hash_in_python(args) {
+        return None;
+    }
+    let mut removed: Option<&Bound<'py, PyAny>> = None;
+    for arg in args {
+        if hash_of(arg)? == absorbing_hash {
+            if !arg.is(absorbing) && !(compares_without_python(arg) && compares_without_python(absorbing)) {
+                return None;
+            }
+        } else if let Some(earlier) = removed {
+            if !earlier.is(arg) {
+                return None;
+            }
+        } else {
+            removed = Some(arg);
+        }
+    }
+    Some(removed.cloned())
 }
 
 fn sets_compare_or_hash_in_python(args: &[Bound<'_, PyAny>]) -> bool {
@@ -387,6 +428,14 @@ impl<'py> Node<'_, 'py> {
         }
         if !found && !sets_compare_or_hash_in_python(&args) {
             return Ok((args, true));
+        }
+        if let Some(removed) = found.then(|| removed_without_python(&args, absorbing)).flatten() {
+            let keeps_all = match removed.map(|arg| has_a_value(self.normaliser, &arg)) {
+                Some(Ok(has_a_value)) => !has_a_value,
+                Some(Err(error)) if !error.is_instance_of::<PyStopIteration>(py) => return Err(error),
+                _ => false,
+            };
+            return Ok(if keeps_all { (args, true) } else { (vec![absorbing.clone()], false) });
         }
         let args = PyList::new(py, args)?.into_any();
         let new_args = if found { PyList::new(py, [absorbing])?.into_any() } else { args.clone() };
