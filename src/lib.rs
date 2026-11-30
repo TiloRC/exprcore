@@ -12,6 +12,7 @@ use pyo3::types::{PyList, PyString, PyTuple, PyType};
 
 mod normalise;
 mod sort;
+mod stack;
 mod steps;
 
 struct KindData {

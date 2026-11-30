@@ -101,6 +101,13 @@ fn sorted_items<'py>(items: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     Ok(PyList::new(py, sorted_expressions(&items)?)?.into_any())
 }
 
+fn ended_by_stop_iteration(equal: PyResult<bool>) -> PyResult<Option<bool>> {
+    match equal {
+        Ok(equal) => Ok(Some(equal)),
+        Err(error) => Python::attach(|py| if error.is_instance_of::<PyStopIteration>(py) { Ok(None) } else { Err(error) }),
+    }
+}
+
 struct GroupBy<'py, I> {
     items: I,
     target: Option<Bound<'py, PyAny>>,
@@ -126,8 +133,10 @@ impl<'py, I: Iterator<Item = PyResult<Bound<'py, PyAny>>>> GroupBy<'py, I> {
         loop {
             if let Some(current) = &self.current {
                 let Some(target) = &self.target else { break };
-                if !equal_or_same(target, current)? {
-                    break;
+                match ended_by_stop_iteration(equal_or_same(target, current))? {
+                    Some(true) => {}
+                    Some(false) => break,
+                    None => return Ok(None),
                 }
             }
             if !self.advance()? {
@@ -141,8 +150,9 @@ impl<'py, I: Iterator<Item = PyResult<Bound<'py, PyAny>>>> GroupBy<'py, I> {
             if self.current.is_none() && !self.advance()? {
                 break;
             }
-            if !equal_or_same(&target, self.current.as_ref().expect("an item was read"))? {
-                break;
+            match ended_by_stop_iteration(equal_or_same(&target, self.current.as_ref().expect("an item was read")))? {
+                Some(true) => {}
+                Some(false) | None => break,
             }
             self.current = None;
             copies += 1;

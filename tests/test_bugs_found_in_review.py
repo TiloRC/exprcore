@@ -109,3 +109,84 @@ def test_a_known_that_raises_stop_iteration_ends_the_check_as_in_main(e):
         raise StopIteration
 
     assert the_same(e, known)
+
+
+class StopsWhenCompared:
+    def __init__(self, k):
+        self.k = k
+
+    def __eq__(self, other):
+        if {self.k, other.k} == {1, 2}:
+            raise StopIteration
+        return self.k == other.k
+
+    def __hash__(self):
+        return 0
+
+    def __repr__(self):
+        return f"StopsWhenCompared({self.k})"
+
+
+def test_a_comparison_that_raises_stop_iteration_ends_the_groups_as_in_main():
+    K = declare_kind("ReviewStops", literals=StopsWhenCompared)
+    H = declare_function("ReviewStopsH", Many(K), returns=K, domain=true)
+    declare_properties(H, is_associative=True, identity_element=K(StopsWhenCompared(0)))
+    assert the_same(H(K(StopsWhenCompared(1)), K(StopsWhenCompared(2))))
+
+
+def run(program):
+    return subprocess.run([sys.executable, "-c", program], capture_output=True, text=True, timeout=120)
+
+
+def test_deeply_nested_domains_in_a_thread_with_a_small_stack_do_not_crash():
+    program = (
+        "import threading\n"
+        "from exprcore_numbers import Eq, Mul, Ne, NumberKind, declare_function, log\n"
+        "from exprcore.normalising import normalise\n"
+        "a, x = NumberKind('a'), NumberKind('x')\n"
+        "F = declare_function('F300', a, returns=NumberKind, domain=Ne(a, 0))\n"
+        "for i in range(299, 0, -1):\n"
+        "    F = declare_function(f'F{i}', a, returns=NumberKind, domain=Eq(Mul(0, F(a)), 0))\n"
+        "e = x\n"
+        "for _ in range(3000):\n"
+        "    e = log(e)\n"
+        "def attempt():\n"
+        "    for case in [Mul(0, F(x)), Mul(0, e)]:\n"
+        "        try:\n"
+        "            normalise(case)\n"
+        "        except RecursionError:\n"
+        "            pass\n"
+        "    print('survived')\n"
+        "threading.stack_size(256 * 1024)\n"
+        "thread = threading.Thread(target=attempt)\n"
+        "thread.start()\n"
+        "thread.join()\n"
+    )
+    result = run(program)
+    assert (result.returncode, result.stdout) == (0, "survived\n"), result.stderr
+
+
+def test_replacing_a_step_whose_finaliser_calls_normalise_does_not_deadlock():
+    program = (
+        "from exprcore_numbers import Many, NumberKind, declare_function\n"
+        "from exprcore.logic import true\n"
+        "from exprcore.normalising import normalise\n"
+        "from exprcore.properties import declare_properties, declare_property\n"
+        "from exprcore.property_steps import step\n"
+        "x, y = NumberKind('x'), NumberKind('y')\n"
+        "declare_property('is_twice')\n"
+        "T = declare_function('T', Many(NumberKind), returns=NumberKind, domain=true)\n"
+        "declare_properties(T, is_associative=True, is_twice=True)\n"
+        "first, second = step('is_twice'), step('is_twice')\n"
+        "class Bomb:\n"
+        "    def __del__(self):\n"
+        "        print(repr(normalise(T(x, y))))\n"
+        "def with_bomb():\n"
+        "    bomb = Bomb()\n"
+        "    return lambda head, args: bomb and args\n"
+        "first(with_bomb())\n"
+        "print(repr(normalise(T(x, y))))\n"
+        "second(lambda head, args: args[:1])\n"
+        "print(repr(normalise(T(x, y))))\n"
+    )
+    assert run(program).stdout == "T(x, y)\nx\nx\n"

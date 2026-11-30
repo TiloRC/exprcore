@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
-use pyo3::exceptions::{PyAttributeError, PyRuntimeError, PyStopIteration, PyTypeError, PyValueError};
+use pyo3::exceptions::{PyAttributeError, PyRecursionError, PyRuntimeError, PyStopIteration, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyBool, PyList, PyTuple};
@@ -70,10 +70,9 @@ fn hooks() -> PyResult<Arc<Hooks>> {
     hooks.clone().ok_or_else(|| PyRuntimeError::new_err("exprcore.normalising sets the hooks of normalise"))
 }
 
-fn built_in_action(py: Python<'_>, step: &RegisteredStep, has_value: bool) -> Action {
+fn built_in_action(py: Python<'_>, built_in: Option<&[Py<PyAny>; 3]>, step: &RegisteredStep, has_value: bool) -> Action {
     let python_action = if step.per_argument { Action::PythonPerArgument } else { Action::PythonWhole };
-    let built_in = BUILT_IN_STEPS.lock().unwrap_or_else(PoisonError::into_inner).clone();
-    let Some([identity, idempotent, absorbing]) = built_in.as_deref() else { return python_action };
+    let Some([identity, idempotent, absorbing]) = built_in else { return python_action };
     let function = step.function.bind(py);
     match (step.per_argument, has_value) {
         (true, true) if function.is(identity) => Action::NoCopiesOfTheIdentity,
@@ -93,6 +92,7 @@ impl HeadProperties {
             }
         }
         let registered = STEPS.lock().unwrap_or_else(PoisonError::into_inner);
+        let built_in = BUILT_IN_STEPS.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let mut steps = Vec::new();
         for (position, (name, value)) in self.declared.iter().enumerate() {
             let Some(step) = registered.get(name) else { continue };
@@ -102,13 +102,17 @@ impl HeadProperties {
             let has_value = !name.starts_with("is_");
             steps.push(ResolvedStep {
                 position,
-                action: built_in_action(py, step, has_value),
+                action: built_in_action(py, built_in.as_deref(), step, has_value),
                 function: step.function.clone_ref(py),
                 declared_value: has_value.then(|| value.clone_ref(py)),
             });
         }
+        drop(registered);
         let steps: Arc<[ResolvedStep]> = steps.into();
-        *resolved = Some((version, steps.clone()));
+        let replaced = resolved.replace((version, steps.clone()));
+        drop(resolved);
+        drop(replaced);
+        drop(built_in);
         steps
     }
 }
@@ -292,6 +296,9 @@ fn flattened<'py>(head: &Bound<'py, PyAny>, args: Vec<Bound<'py, PyAny>>) -> PyR
 
 fn holds<'py>(normaliser: &Bound<'py, Normaliser>, condition: &Bound<'py, PyAny>) -> PyResult<bool> {
     let py = condition.py();
+    if crate::stack::is_nearly_full() {
+        return Err(PyRecursionError::new_err("maximum recursion depth exceeded while normalising a condition"));
+    }
     if unsafe { pyo3::ffi::Py_EnterRecursiveCall(c" while normalising a condition".as_ptr()) } != 0 {
         return Err(PyErr::fetch(py));
     }
@@ -411,9 +418,12 @@ fn apply_property_steps_in_python<'py>(
 
 #[pyfunction(name = "_register_step")]
 fn register_step(name: String, function: Py<PyAny>, commutative_only: bool, per_argument: bool) {
-    let mut steps = STEPS.lock().unwrap_or_else(PoisonError::into_inner);
-    steps.insert(name, RegisteredStep { function, commutative_only, per_argument });
+    let replaced = STEPS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(name, RegisteredStep { function, commutative_only, per_argument });
     STEPS_VERSION.fetch_add(1, Ordering::Release);
+    drop(replaced);
 }
 
 #[pyfunction(name = "_use_built_in_steps")]
