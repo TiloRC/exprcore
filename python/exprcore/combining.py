@@ -31,8 +31,9 @@ Copies are combined where the domain of the function that writes them holds.
 
 from __future__ import annotations
 
-from functools import cmp_to_key
+from functools import cmp_to_key, reduce
 from itertools import groupby
+from operator import add
 from typing import Callable, NamedTuple
 
 from ._core import Expr, _compare_expressions
@@ -110,13 +111,16 @@ def _in_order(head: Expr, args: list[Expr]) -> list[Expr]:
 
 def _copies_combined(head: Expr, args: list[Expr], holds: Callable, normal: Callable) -> list[Expr]:
     template = head.properties.repetition
-    counted = [_Copies(*_count_and_base(arg, template), arg) for arg in args]
-    if head.properties.is_commutative:
-        counted.sort(key=lambda copies: _sort_key(copies.base))
-    combined = []
-    for base, same_base in groupby(counted, key=lambda copies: copies.base):
-        combined += _combined(template, base, list(same_base), holds, normal)
-    return combined
+    while True:
+        counted = [_Copies(*_count_and_base(arg, template), arg) for arg in args]
+        if head.properties.is_commutative:
+            counted.sort(key=lambda copies: _sort_key(copies.base))
+        combined = []
+        for base, same_base in groupby(counted, key=lambda copies: copies.base):
+            combined += _combined(template, base, list(same_base), holds, normal)
+        if head.properties.is_commutative or len(combined) == len(args):
+            return combined
+        args = combined
 
 
 def _count_and_base(arg: Expr, template: Expr) -> tuple[object, Expr]:
@@ -131,8 +135,11 @@ def _count_and_base(arg: Expr, template: Expr) -> tuple[object, Expr]:
     ((-1, x), (1, Pow(x, y)))
     """
     count, base, written = template.args
-    if written == base or arg.is_atom or arg.head != written.head:
+    if written == base:
         return 1, arg
+    one = count.kind(1).value
+    if arg.is_atom or arg.head != written.head:
+        return one, arg
     function, args = written.head, list(arg.args)
     if function.properties.is_commutative:
         places = [i for i, a in enumerate(args) if a.is_literal and a.kind == count.kind][:1]
@@ -146,7 +153,7 @@ def _count_and_base(arg: Expr, template: Expr) -> tuple[object, Expr]:
             return literal.value, rest[0]
         if len(rest) > 1 and function.properties.is_associative:
             return literal.value, function(*rest)
-    return 1, arg
+    return one, arg
 
 
 def _combined(
@@ -154,41 +161,41 @@ def _combined(
 ) -> list[Expr]:
     if len(same_base) == 1:
         return [same_base[0].arg]
+    count_symbol, base_symbol, written = template.args
+    if written == base_symbol:
+        return [base]
     defined, left_alone = [], []
     for copies in same_base:
         if _defined_at(template, copies.count, base, holds):
             defined.append(copies.count)
         else:
             left_alone.append(copies.arg)
-    count = sum(defined)
-    if len(defined) < 2 or not _defined_at(template, count, base, holds):
+    if len(defined) < 2:
         return [copies.arg for copies in same_base]
-    if count == 0 and _has_a_value(_written_as_is(template, count, base), holds):
+    count = reduce(add, defined)
+    if not _defined_at(template, count, base, holds):
+        return [copies.arg for copies in same_base]
+    no_copies = count == count_symbol.kind(0).value
+    if no_copies and _has_a_value(_written_as_is(template, count, base), holds):
         return left_alone
     return [_written(template, count, base, normal), *left_alone]
 
 
 def _defined_at(template: Expr, count: object, base: Expr, holds: Callable) -> bool:
-    if template.args[2] == template.args[1]:
-        return True
     condition = domain_of(_written_as_is(template, count, base))
     return condition is not None and _holds(condition, holds)
 
 
 def _written_as_is(template: Expr, count: object, base: Expr) -> Expr:
     count_symbol, base_symbol, written = template.args
-    if written == base_symbol:
-        return base
     replacements = {count_symbol: count_symbol.kind(count), base_symbol: base}
     return written.head(*(replacements[arg] for arg in written.args))
 
 
 def _written(template: Expr, count: object, base: Expr, normal: Callable) -> Expr:
-    if count == 1:
+    if count == template.args[0].kind(1).value:
         return base
     copy = _written_as_is(template, count, base)
-    if copy is base:
-        return base
     args = list(copy.args)
     if copy.head.properties.is_associative:
         args = [inner for arg in args for inner in _args_if_headed_by(copy.head, arg)]
