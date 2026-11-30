@@ -1,5 +1,3 @@
-from ._core import Many, declare_kind
+from ._core import BoolKind, FunctionKind, Kind, KindFamily, Many, Symbol
 
-__all__ = ["BoolKind", "Many"]
-
-BoolKind = declare_kind("BoolKind")
+__all__ = ["BoolKind", "FunctionKind", "Kind", "KindFamily", "Many", "Symbol"]
