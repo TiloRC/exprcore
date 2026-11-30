@@ -8,7 +8,7 @@ from exprcore.logic import true
 from exprcore.normalising import _normalise_in_python, normalise
 from exprcore.properties import declare_properties, declare_property
 from exprcore.property_steps import _no_copies_of_the_identity, _only_the_absorbing_element, step
-from exprcore_numbers import Many, Mul, Ne, NumberKind, declare_function, log, sin
+from exprcore_numbers import BoolKind, Many, Mul, Ne, NumberKind, declare_function, log, sin
 
 x, y = NumberKind("x"), NumberKind("y")
 
@@ -190,3 +190,22 @@ def test_replacing_a_step_whose_finaliser_calls_normalise_does_not_deadlock():
         "print(repr(normalise(T(x, y))))\n"
     )
     assert run(program).stdout == "T(x, y)\nx\nx\n"
+
+
+class EqualsOne:
+    def __eq__(self, other):
+        return 1
+
+    def __hash__(self):
+        return 1
+
+
+def test_a_condition_that_normalises_to_a_value_equal_to_true_only_by_truthiness_does_not_hold():
+    declare_property("is_review_equal_to_one")
+    step("is_review_equal_to_one")(lambda head, args: [EqualsOne()])
+    a = NumberKind("a")
+    C = declare_function("ReviewEqualsOneC", NumberKind, NumberKind, returns=BoolKind, domain=true)
+    declare_properties(C, is_review_equal_to_one=True)
+    F = declare_function("ReviewEqualsOneF", a, returns=NumberKind, domain=C(a, a))
+    assert outcome(normalise, Mul(0, F(x))) == "Mul(0, ReviewEqualsOneF(x))"
+    assert the_same(Mul(0, F(x)))

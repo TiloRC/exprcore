@@ -4,6 +4,7 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use pyo3::exceptions::{PyAttributeError, PyRecursionError, PyRuntimeError, PyStopIteration, PyTypeError, PyValueError};
 use pyo3::prelude::*;
+use pyo3::pyclass::CompareOp;
 use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyBool, PyDict, PyList, PyTuple};
 
@@ -178,7 +179,7 @@ impl Normaliser {
         has_a_value(slf, e)
     }
 
-    fn _holds(slf: &Bound<'_, Self>, condition: &Bound<'_, PyAny>) -> PyResult<bool> {
+    fn _holds<'py>(slf: &Bound<'py, Self>, condition: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
         holds(slf, condition)
     }
 }
@@ -294,7 +295,7 @@ fn flattened<'py>(head: &Bound<'py, PyAny>, args: Vec<Bound<'py, PyAny>>) -> PyR
     Ok(flat)
 }
 
-fn holds<'py>(normaliser: &Bound<'py, Normaliser>, condition: &Bound<'py, PyAny>) -> PyResult<bool> {
+fn holds<'py>(normaliser: &Bound<'py, Normaliser>, condition: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     let py = condition.py();
     if crate::stack::is_nearly_full() {
         return Err(PyRecursionError::new_err("maximum recursion depth exceeded while normalising a condition"));
@@ -308,16 +309,17 @@ fn holds<'py>(normaliser: &Bound<'py, Normaliser>, condition: &Bound<'py, PyAny>
     let hooks = hooks()?;
     let true_ = hooks.true_.bind(py);
     let is_true = match condition.cast_exact::<Expr>() {
-        Ok(condition) => same_expr(condition, true_)?,
-        Err(_) => condition.eq(true_)?,
+        Ok(condition) => PyBool::new(py, same_expr(condition, true_)?).to_owned().into_any(),
+        Err(_) => condition.rich_compare(true_, CompareOp::Eq)?,
     };
-    if is_true {
-        return Ok(true);
+    if is_true.is_truthy()? {
+        return Ok(is_true);
     }
-    match &normaliser.get().known {
-        Some(known) => Ok(known.bind(py).call1((condition,))?.is(PyBool::new(py, true))),
-        None => Ok(false),
-    }
+    let known_true = match &normaliser.get().known {
+        Some(known) => known.bind(py).call1((condition,))?.is(PyBool::new(py, true)),
+        None => false,
+    };
+    Ok(PyBool::new(py, known_true).to_owned().into_any())
 }
 
 pub fn has_a_value<'py>(normaliser: &Bound<'py, Normaliser>, e: &Bound<'py, PyAny>) -> PyResult<bool> {
@@ -411,7 +413,7 @@ pub fn expr_has_a_value<'py>(normaliser: &Bound<'py, Normaliser>, e: &Bound<'py,
                 Err(error) if !pending.is_empty() => Err(as_in_a_generator(py, error)),
                 result => result,
             };
-            if !condition_holds? {
+            if !condition_holds?.is(PyBool::new(py, true)) {
                 return Ok(false);
             }
         }
