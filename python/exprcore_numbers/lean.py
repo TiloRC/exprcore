@@ -43,6 +43,13 @@ to_lean_rule writes the claim of a rule as a Lean proposition.
     abbrev div_self : Prop :=
       ∀ (a : Exprcore.Number), Exprcore.Holds (Exprcore.Ne a (Exprcore.lit 0)) → a ≠ none → Exprcore.Mul [a, Exprcore.Pow a (Exprcore.lit (-1))] = Exprcore.lit 1
 
+to_lean_claim writes the claim that two expressions are equal for every value of their symbols.
+
+    >>> from exprcore_numbers import log
+    >>> print(to_lean_claim("test_logs.test_zero_times_log_1", log(x) * 0, NumberKind(0), known=[Ne(x, 0)]))
+    theorem test_logs.test_zero_times_log_1 (x : ℂ) :
+        Exprcore.Holds (Exprcore.Ne (some x) (Exprcore.lit 0)) → Exprcore.Mul [Exprcore.log (some x), Exprcore.lit 0] = Exprcore.lit 0
+
 to_lean_facts writes the facts recorded for a function.
 
     >>> for statement in to_lean_facts(Add):
@@ -66,7 +73,7 @@ from . import arithmetic, calculus, constants, elementary, relational
 from .calculus import NumberFunction
 from .kinds import NumberKind
 
-__all__ = ["LEAN_NAMES", "to_lean", "to_lean_example", "to_lean_facts", "to_lean_rule"]
+__all__ = ["LEAN_NAMES", "to_lean", "to_lean_claim", "to_lean_example", "to_lean_facts", "to_lean_rule"]
 
 LEAN_NAMES = {
     arithmetic.Add: "Exprcore.Add",
@@ -303,19 +310,33 @@ def to_lean(e):
     return _Printer().print(e)[0]
 
 
-def to_lean_example(e):
-    printer = _Printer()
-    term = printer.print(e)[0]
-    if e.kind not in _RESULT_TYPES:
-        raise _no_definition(e, f": the kind {e.kind!r} has no Lean type")
+def _binders(printer):
     binders = []
     for kind, lean_type in _VARIABLE_TYPES.items():
         names = [_identifier(s.name) for s in printer.free.values() if s.kind is kind]
         if names:
             binders.append(f"({' '.join(names)} : {lean_type})")
+    return binders
+
+
+def to_lean_example(e):
+    printer = _Printer()
+    term = printer.print(e)[0]
+    if e.kind not in _RESULT_TYPES:
+        raise _no_definition(e, f": the kind {e.kind!r} has no Lean type")
     return " ".join(
-        ["noncomputable example", *binders, ":", _RESULT_TYPES[e.kind], ":=", term]
+        ["noncomputable example", *_binders(printer), ":", _RESULT_TYPES[e.kind], ":=", term]
     )
+
+
+def to_lean_claim(name, original, expected, known=()):
+    for part in name.split("."):
+        _declaration_name(part, f"the claim {name}")
+    printer = _Printer()
+    equation = f"{printer.print(original)[0]} = {printer.print(expected)[0]}"
+    hypotheses = [f"Exprcore.Holds {printer.argument(condition)}" for condition in known]
+    claim = " → ".join([*hypotheses, equation])
+    return f"theorem {' '.join([name, *_binders(printer)])} :\n    {claim}"
 
 
 def _declaration_name(name, what):

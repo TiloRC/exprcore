@@ -13,5 +13,8 @@ python-packages = ["exprcore_numbers", "exprcore_matrices"]
 module-name = "exprcore._core"
 
 [tool.pytest.ini_options]
-markers = ["fuzz"]
+markers = [
+    "fuzz",
+    "proved_in_lean: lean/Exprcore/TestClaims.lean proves each pair that the test gives to check_normalises equal",
+]
 addopts = "-m 'not fuzz'"

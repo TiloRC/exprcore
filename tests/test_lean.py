@@ -1,14 +1,20 @@
+import doctest
 import importlib.util
+import re
+import subprocess
+import sys
 from pathlib import Path
 
 import exprcore_numbers as nr
 import pytest
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.calculus import Derivative, Integral, NumberFunction
-from exprcore_numbers.lean import to_lean, to_lean_example, to_lean_facts, to_lean_rule
+from exprcore_numbers.lean import to_lean, to_lean_claim, to_lean_example, to_lean_facts, to_lean_rule
 from exprcore.logic import And, Not, true
 from exprcore_matrices import Matrix, Trace
 from exprcore.rules import rule
+
+from conftest import require_proof, lean_claims
 
 x, y = nr.NumberKind("x"), nr.NumberKind("y")
 p = nr.BoolKind("p")
@@ -113,3 +119,48 @@ def test_no_proof_is_left_as_sorry():
 def test_mathlib_is_the_version_of_the_lean_toolchain():
     version = LEAN.joinpath("lean-toolchain").read_text(encoding="utf-8").strip().split(":")[1]
     assert f'rev = "{version}"' in LEAN.joinpath("lakefile.toml").read_text(encoding="utf-8")
+
+
+def test_no_axiom_is_declared():
+    declared = re.compile(r"^\s*(private |protected )?axiom\b", re.M)
+    assert not [path.name for path in LEAN.rglob("Exprcore/**/*.lean") if declared.search(path.read_text(encoding="utf-8"))]
+
+
+def test_the_theorems_for_the_marked_tests_are_current():
+    assert doctest.testmod(lean_claims).failed == 0
+    script = LEAN / "generate_test_claims.py"
+    result = subprocess.run([sys.executable, str(script), "--check"], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
+def test_a_theorem_no_marked_test_claims_is_removed_and_a_proof_written_by_hand_is_kept():
+    text = lean_claims.PATH.read_text(encoding="utf-8")
+    statements = [statement for statement, proof in lean_claims.declarations(text).values()]
+    by_hand = text.replace(lean_claims.GENERAL_TACTIC, " by\n  simp", 1)
+    assert lean_claims.render(statements, by_hand) == by_hand
+    assert lean_claims.render(statements[1:], by_hand) == lean_claims.render(statements[1:], text) != text
+
+
+def test_a_marked_test_with_no_theorem_or_a_theorem_for_another_claim_fails():
+    name = "test_normalising.test_known_conditions_allow_more_1"
+    proved = to_lean_claim(name, nr.log(x) * 0, nr.NumberKind(0), known=[nr.Ne(x, 0)])
+    require_proof(proved, "tests/test_normalising.py::test_known_conditions_allow_more")
+    with pytest.raises(pytest.fail.Exception, match="^no Lean proof for tests/test_a.py::test_b: .*\n\ntheorem test_a.test_b_1"):
+        require_proof(to_lean_claim("test_a.test_b_1", x + 0, x), "tests/test_a.py::test_b")
+    with pytest.raises(pytest.fail.Exception, match="^the Lean proof for tests/test_a.py::test_b is for another claim"):
+        require_proof(to_lean_claim(name, nr.log(x) * 0, nr.NumberKind(0)), "tests/test_a.py::test_b")
+
+
+def test_a_claim_that_uses_a_function_with_no_lean_definition_is_refused():
+    with pytest.raises(ValueError, match="^Integral has no Lean definition"):
+        to_lean_claim("test_a.test_b_1", Integral(nr.sin, 0, x), x)
+    with pytest.raises(ValueError, match="the name must be a plain identifier"):
+        to_lean_claim("test_a.test b_1", x + 0, x)
+
+
+def test_a_wrong_claim_is_refuted_in_lean_and_is_not_among_the_theorems():
+    wrong = to_lean_claim("wrong", nr.Mul(0, nr.log(x)), nr.NumberKind(0))
+    assert wrong == "theorem wrong (x : ℂ) :\n    Exprcore.Mul [Exprcore.lit 0, Exprcore.log (some x)] = Exprcore.lit 0"
+    binders, claim = wrong.removeprefix("theorem wrong ").split(" :\n    ")
+    assert f"example : ¬ ∀ {binders}, {claim} :=" in LEAN.joinpath("Exprcore", "Equal.lean").read_text(encoding="utf-8")
+    assert claim not in lean_claims.PATH.read_text(encoding="utf-8")
