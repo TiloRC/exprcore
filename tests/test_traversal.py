@@ -5,11 +5,11 @@ import sys
 from pathlib import Path
 
 import pytest
-from exprcore import traversal
+from exprcore.simplifying import traversal
+from exprcore.builtins import is_lambda
+from exprcore.core import Many
+from exprcore.simplifying import bottom_up, bottom_up_every_node
 from exprcore_numbers import Add, FunctionKind, Lambda, Mul, NumberKind, sin
-from exprcore._core import Many
-from exprcore.functions import is_lambda
-from exprcore.traversal import bottom_up, bottom_up_every_node
 
 x, y, z, u, v = (NumberKind(name) for name in "xyzuv")
 a = NumberKind("a")
@@ -357,7 +357,7 @@ def test_every_node_walk_deeper_than_the_recursion_limit():
 
 DEEP = (
     "from exprcore_numbers import Add, NumberKind\n"
-    "from exprcore.traversal import bottom_up\n"
+    "from exprcore.simplifying import bottom_up\n"
     "def chain():\n"
     "    e = NumberKind('x')\n"
     "    for i in range(100000):\n"
@@ -385,8 +385,8 @@ def test_the_walker_imports_only_is_lambda():
     assert [(node.module, [alias.name for alias in node.names]) for node in imports] == [
         ("__future__", ["annotations"]),
         ("collections.abc", ["Callable", "Iterator"]),
-        ("_core", ["Expr"]),
-        ("functions", ["is_lambda"]),
+        ("exprcore.builtins", ["is_lambda"]),
+        ("exprcore.core", ["Expr"]),
     ]
     names = {name for name in vars(traversal) if not name.startswith("__")}
     assert names == {

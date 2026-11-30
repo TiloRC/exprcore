@@ -3,9 +3,9 @@ import pytest
 from exprcore_numbers import (
     Add, E, Eq, Expr, Ge, Gt, Le, Lt, Mul, Ne, NumberKind, Pow, Rational, declare_kind, log, re, sin,
 )
+from exprcore.builtins import false, true
+from exprcore.simplifying.normalising import normalise
 from exprcore_numbers._numbers import MAX_BITS, evaluate
-from exprcore.logic import false, true
-from exprcore.normalising import normalise
 
 
 def numbers(*values):

@@ -1,8 +1,8 @@
 """rewrite applies the rules until none applies.
 
+    >>> from exprcore.simplifying import rewrite
     >>> from exprcore_numbers import NumberKind, log, sin
     >>> from exprcore_numbers.arithmetic_rules import rules
-    >>> from exprcore.rewriting import rewrite
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> rewrite((x + 0) * 1 + y * 0, rules)
     x
@@ -23,10 +23,10 @@ A condition holds when known returns True for it.
     (Mul(x, Pow(x, -1)), 1)
 """
 
-from ._core import Expr
+from exprcore.builtins import is_lambda, true
+from exprcore.core import Expr
+
 from .domains import domain_of
-from .functions import is_lambda
-from .logic import true
 from .rules import is_flat, is_unordered
 
 __all__ = ["rewrite"]

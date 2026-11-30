@@ -1,8 +1,7 @@
+from exprcore.simplifying import rewrite, rule
 from exprcore_numbers import Add, Lambda, Mul, Ne, NumberKind, Pow, cos, log, sin, tan
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.calculus import Integral, NumberFunction
-from exprcore.rewriting import rewrite
-from exprcore.rules import rule
 
 x, y, z, a = NumberKind("x"), NumberKind("y"), NumberKind("z"), NumberKind("a")
 b = NumberKind("b")

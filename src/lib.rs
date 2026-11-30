@@ -1369,8 +1369,8 @@ fn set_properties(py: Python<'_>, properties: Py<PyAny>) -> PyResult<()> {
         .map_err(|_| PyValueError::new_err("the properties are already set"))
 }
 
-#[pymodule]
-fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
+#[pymodule(name = "core")]
+fn core_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Expr>()?;
     m.add_class::<Kind>()?;
     m.add_class::<KindFamily>()?;

@@ -1,8 +1,8 @@
 """Add is recorded as unordered and flat, and Pow is not unordered.
 
+    >>> from exprcore.simplifying import is_flat, is_unordered
     >>> from exprcore_numbers import Add, NumberKind, Pow
     >>> from exprcore_numbers.arithmetic_rules import rules
-    >>> from exprcore.rules import is_flat, is_unordered
     >>> is_unordered(Add), is_flat(Add), is_unordered(Pow)
     (True, True, False)
 
@@ -14,8 +14,7 @@ The rule a * 0 -> 0 erases a.
 
 """
 
-from exprcore.properties import property_rules
-from exprcore.rules import rule
+from exprcore.simplifying import property_rules, rule
 
 from .arithmetic import Add, Mul, Pow
 from .elementary import exp, log

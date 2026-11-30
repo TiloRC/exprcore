@@ -8,12 +8,10 @@
     (x, y, 1)
 """
 
-from exprcore._core import set_operator
-from exprcore.domains import declare_function
-from exprcore.functions import Lambda
-from exprcore.kinds import Many
-from exprcore.logic import Or, true
-from exprcore.properties import declare_properties
+from exprcore.builtins import Lambda, true
+from exprcore.core import Many, set_operator
+from exprcore.simplifying import declare_function, declare_properties
+from exprcore_logic import Or
 
 from .kinds import NumberKind
 from .relational import Gt, Ne, re

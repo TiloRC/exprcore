@@ -3,10 +3,11 @@ import pickle
 
 import exprcore_numbers as nr
 import pytest
-from exprcore import _core
+from exprcore import core
+from exprcore.builtins import false, true
+from exprcore_logic import And, Not, Or
 from exprcore_numbers import BoolKind, NumberKind, declare_constant, declare_kind
 from exprcore_numbers.lean import to_lean
-from exprcore.logic import And, Not, Or, false, true
 
 x, p = NumberKind("x"), BoolKind("p")
 
@@ -113,11 +114,11 @@ def test_a_kind_with_bool_literals_still_makes_a_literal():
 
 def test_the_expression_returned_for_a_value_must_be_of_the_kind():
     with pytest.raises(TypeError, match="^expected BoolKind, got 1$"):
-        _core._calling_with_returns(BoolKind, None, nr.NumberKind(1))
+        core._calling_with_returns(BoolKind, None, nr.NumberKind(1))
 
 
 def test_the_core_returns_the_expression_registered_for_a_value_of_any_kind():
     SetKind = declare_kind("SetKind")
     empty = declare_constant("empty", SetKind)
-    _core._calling_with_returns(SetKind, None, empty)
+    core._calling_with_returns(SetKind, None, empty)
     assert SetKind(None) is empty

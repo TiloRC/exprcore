@@ -1,7 +1,7 @@
 """A lambda of one variable has a function kind.
 
+    >>> from exprcore.builtins import Lambda, is_lambda
     >>> from exprcore_numbers import NumberKind
-    >>> from exprcore.functions import Lambda, is_lambda
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> square = Lambda(x, x * x)
     >>> square, square.kind
@@ -18,8 +18,8 @@ The arguments of a lambda are its variables and then its body.
     ((x,), Mul(x, x), True)
 """
 
-from . import _core
-from ._core import Expr, FunctionKind, Symbol
+from exprcore import core
+from exprcore.core import Expr, FunctionKind, Symbol
 
 __all__ = ["Lambda", "is_lambda"]
 
@@ -29,7 +29,7 @@ _lambda_functions = {}
 def _lambda_function(variable_kinds, body_kind):
     key = (*variable_kinds, body_kind)
     if key not in _lambda_functions:
-        _lambda_functions[key] = _core.declare_function(
+        _lambda_functions[key] = core.declare_function(
             "Lambda",
             *(Symbol(kind) for kind in variable_kinds),
             body_kind,

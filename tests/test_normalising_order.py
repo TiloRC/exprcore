@@ -6,10 +6,11 @@ from exprcore_numbers import (
     Add, BoolKind, Lambda, Many, Mul, Ne, NumberKind, Pow, declare_constant, declare_function,
     log, sin,
 )
+from exprcore.builtins import false, true
+from exprcore.simplifying import declare_properties
+from exprcore.simplifying.normalising import normalise
+from exprcore_logic import And, Or
 from exprcore_numbers.calculus import NumberFunction
-from exprcore.logic import And, Or, false, true
-from exprcore.normalising import normalise
-from exprcore.properties import declare_properties
 
 x, y, z = (NumberKind(name) for name in "xyz")
 p, q, r = (BoolKind(name) for name in "pqr")

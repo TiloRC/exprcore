@@ -2,10 +2,11 @@ import random
 
 import pytest
 
+from exprcore.builtins import false, true
+from exprcore.simplifying import bottom_up
+from exprcore.simplifying.normalising import _normalise_with, normalise
+from exprcore_logic import And, Not, Or
 from exprcore_numbers import Add, BoolKind, Lt, Mul, NumberKind, Pow, log, sin
-from exprcore.logic import And, Not, Or, false, true
-from exprcore.normalising import _normalise_with, normalise
-from exprcore.traversal import bottom_up
 
 x, y, z = (NumberKind(name) for name in "xyz")
 p, q = BoolKind("p"), BoolKind("q")

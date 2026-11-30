@@ -7,10 +7,10 @@ The example below illustrates the direction the project is taking. It doesn't ru
 ```python
 from typing import NamedTuple
 
-from exprcore import declare_function, declare_kind, set_operator
-from exprcore.logic import true
-from exprcore.normalising import normalise
-from exprcore.properties import declare_properties
+from exprcore.builtins import true
+from exprcore.core import declare_kind, set_operator
+from exprcore.simplifying import declare_function, declare_properties
+from exprcore.simplifying.normalising import normalise
 from exprcore_numbers import NumberKind
 
 

@@ -1,8 +1,8 @@
 import exprcore_numbers as nr
 import pytest
-from exprcore import _core
+from exprcore import core
 from exprcore_numbers import BoolKind, Expr, Kind, NumberKind, declare_function, declare_kind, set_operator
-from exprcore.logic import true
+from exprcore.builtins import true
 
 SetKind = declare_kind("SetKind")
 
@@ -15,7 +15,7 @@ x, y = NumberKind("x"), NumberKind("y")
 
 
 def test_the_compiled_module_defines_no_kind_and_no_function():
-    public = {name for name in dir(_core) if not name.startswith("_")}
+    public = {name for name in dir(core) if not name.startswith("_")}
     assert public == {
         "Expr", "FunctionKind", "Kind", "KindFamily", "Many", "Symbol",
         "declare_constant", "declare_function", "declare_kind", "declare_kind_family",

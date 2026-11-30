@@ -36,8 +36,8 @@ A function with no Lean definition is refused.
 
 to_lean_rule writes the claim of a rule as a Lean proposition.
 
+    >>> from exprcore.simplifying import rule
     >>> from exprcore_numbers import Add, Ne
-    >>> from exprcore.rules import rule
     >>> a = NumberKind("a")
     >>> print(to_lean_rule(rule(a / a, 1, when=Ne(a, 0), name="div_self")))
     abbrev div_self : Prop :=
@@ -56,11 +56,10 @@ to_lean_facts writes the facts recorded for a function.
 import re as _re
 from fractions import Fraction
 
-from exprcore import logic
-from exprcore._core import Expr
-from exprcore.functions import is_lambda
-from exprcore.kinds import BoolKind, Many
-from exprcore.rules import Rule, is_flat, is_unordered
+import exprcore_logic as logic
+from exprcore.builtins import BoolKind, false, is_lambda, true
+from exprcore.core import Expr, Many
+from exprcore.simplifying import Rule, is_flat, is_unordered
 
 from . import arithmetic, calculus, constants, elementary, relational
 from .calculus import NumberFunction
@@ -90,8 +89,8 @@ LEAN_NAMES = {
     logic.And: "Exprcore.And",
     logic.Or: "Exprcore.Or",
     logic.Not: "Exprcore.Not",
-    logic.true: "Exprcore.true",
-    logic.false: "Exprcore.false",
+    true: "Exprcore.true",
+    false: "Exprcore.false",
     calculus.Derivative: "Exprcore.Derivative",
 }
 

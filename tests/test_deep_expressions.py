@@ -6,12 +6,11 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
+from exprcore.builtins import true
+from exprcore.simplifying import rewrite, rule
 from exprcore_numbers import Add, Lambda, NumberKind, declare_function, declare_kind, sin
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.lean import to_lean
-from exprcore.logic import true
-from exprcore.rewriting import rewrite
-from exprcore.rules import rule
 
 DEPTH = 100_000
 REWRITE_DEPTH = 1_000
@@ -25,12 +24,11 @@ PRELUDE = f"""
 import ctypes, sys
 if sys.platform == "linux":
     ctypes.CDLL(None).prctl({PR_SET_DUMPABLE}, 0, 0, 0, 0)
-from exprcore._core import _compare_expressions as compare_expressions
+from exprcore.core import _compare_expressions as compare_expressions
+from exprcore.simplifying import rewrite, rule
 from exprcore_numbers import Add, Lambda, NumberKind, cos, sin
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.lean import to_lean
-from exprcore.rewriting import rewrite
-from exprcore.rules import rule
 x, y, z = NumberKind("x"), NumberKind("y"), NumberKind("z")
 
 
