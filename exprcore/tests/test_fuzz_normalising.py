@@ -6,8 +6,7 @@ import pytest
 
 from exprcore.assumptions import _has_a_value, evaluate, false, true
 from exprcore.core import _compare_expressions
-from exprcore.normalising import bottom_up_every_node, declare_properties
-from exprcore.normalising.normal_form import normalise
+from exprcore.normalising import bottom_up_every_node, declare_properties, normalise
 from exprcore_logic import And, Not, Or
 from exprcore_numbers import Add, BoolKind, Lambda, Lt, Many, Mul, Ne, NumberKind, Pow, declare_function, log, sin
 

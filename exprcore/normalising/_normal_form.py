@@ -1,7 +1,7 @@
 """normalise applies the properties of each head to its arguments, from the leaves up.
 
     >>> from exprcore.assumptions import false, true
-    >>> from exprcore.normalising.normal_form import normalise
+    >>> from exprcore.normalising import normalise
     >>> from exprcore_logic import And, Not, Or
     >>> from exprcore_numbers import BoolKind, NumberKind, Pow, log, sin
     >>> x, y, p, q = NumberKind("x"), NumberKind("y"), BoolKind("p"), BoolKind("q")

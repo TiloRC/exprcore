@@ -2,7 +2,7 @@ import pytest
 
 from exprcore.assumptions import BoolKind, declare_function, false, true
 from exprcore.core import Many, declare_kind
-from exprcore.normalising.normal_form import normalise
+from exprcore.normalising import normalise
 
 Hours = declare_kind("HoursOnAClock", literals=int)
 start, later = Hours("start"), Hours("later")

@@ -9,8 +9,7 @@ import pytest
 
 from exprcore.assumptions import BoolKind, declare_function, true
 from exprcore.core import Lambda, Many, declare_kind
-from exprcore.normalising import declare_properties
-from exprcore.normalising.normal_form import normalise
+from exprcore.normalising import declare_properties, normalise
 
 
 class Residue:

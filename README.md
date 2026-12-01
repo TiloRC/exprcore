@@ -9,8 +9,7 @@ from typing import NamedTuple
 
 from exprcore.assumptions import declare_function, true
 from exprcore.core import declare_kind, set_operator
-from exprcore.normalising import declare_properties
-from exprcore.normalising.normal_form import normalise
+from exprcore.normalising import declare_properties, normalise
 from exprcore_numbers import NumberKind
 
 

@@ -130,6 +130,26 @@ def test_exprcore_imports_no_package_above_it():
     assert loaded_after(code) == ["exprcore"]
 
 
+def test_importing_the_normalising_layer_alone_loads_no_other_package():
+    assert loaded_after("import sys, exprcore.normalising") == ["exprcore"]
+
+
+def test_exprcore_normalises_with_the_packages_above_it_made_unimportable():
+    code = (
+        "import sys\n"
+        "sys.modules['exprcore_logic'] = sys.modules['exprcore_numbers'] = sys.modules['exprcore_matrices'] = None\n"
+        "from exprcore.assumptions import BoolKind, declare_function, true\n"
+        "from exprcore.core import Many\n"
+        "from exprcore.normalising import declare_properties, normalise\n"
+        "Both = declare_function('Both', Many(BoolKind), returns=BoolKind, domain=true)\n"
+        "declare_properties(Both, is_associative=True, is_commutative=True, identity_element=true)\n"
+        "p = BoolKind('p')\n"
+        "print(normalise(Both(p, true, p)))"
+    )
+    run = subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True)
+    assert run.stdout == "Both(p, p)\n"
+
+
 def test_importing_the_core_loads_no_other_module_of_exprcore_and_no_other_package():
     code = (
         "import sys, exprcore.core\n"

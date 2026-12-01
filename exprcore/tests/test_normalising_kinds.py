@@ -4,8 +4,7 @@ from fractions import Fraction
 import pytest
 
 from exprcore.assumptions import false, true
-from exprcore.normalising import declare_properties
-from exprcore.normalising.normal_form import normalise
+from exprcore.normalising import declare_properties, normalise
 from exprcore_logic import And, Or
 from exprcore_matrices import Matrix, MatMul, Transpose
 from exprcore_numbers import BoolKind, Eq, Lambda, Many, NumberKind, declare_constant, declare_function, declare_kind, re

@@ -4,7 +4,6 @@ import sys
 
 import exprcore_numbers
 from exprcore import assumptions, core, normalising, rewriting
-from exprcore.normalising import normal_form
 from exprcore_numbers import relational
 
 LAYERS = [core, assumptions, rewriting, normalising]
@@ -18,7 +17,9 @@ ASSUMPTIONS_NAMES = {
     "BoolKind", "declare_function", "domain", "domain_of", "evaluate", "false", "names_awaiting_a_domain", "true",
 }
 REWRITING_NAMES = {"Rule", "flat", "is_flat", "is_unordered", "rewrite", "rule", "unordered"}
-NORMALISING_NAMES = {"bottom_up", "bottom_up_every_node", "combine_arguments", "declare_properties", "property_rules"}
+NORMALISING_NAMES = {
+    "bottom_up", "bottom_up_every_node", "combine_arguments", "declare_properties", "normalise", "property_rules",
+}
 
 
 def test_import_exprcore_exposes_no_name():
@@ -38,11 +39,10 @@ def test_each_layer_exports_its_names():
         assert not any(hasattr(layer, name) for name in NUMBER_NAMES)
 
 
-def test_each_layer_exposes_only_the_names_it_exports_and_normalise_has_its_own_module():
+def test_each_layer_exposes_only_the_names_it_exports():
     for layer in LAYERS:
         public = {name for name in dir(layer) if not name.startswith("_")}
-        assert public == set(layer.__all__) | ({"normal_form"} if layer is normalising else set()), layer.__name__
-    assert normal_form.__all__ == ["normalise"]
+        assert public == set(layer.__all__), layer.__name__
 
 
 def test_no_two_layers_export_the_same_object():
