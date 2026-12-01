@@ -120,6 +120,29 @@ fn contains(args: &[E<'_>], e: &E<'_>) -> PyResult<bool> {
     Ok(false)
 }
 
+fn same_list(a: &[E<'_>], b: &[E<'_>]) -> PyResult<bool> {
+    if a.len() != b.len() {
+        return Ok(false);
+    }
+    for (x, y) in a.iter().zip(b) {
+        if !eq(x, y)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn literal_runs<'py>(args: Vec<E<'py>>) -> Vec<Vec<E<'py>>> {
+    let mut runs: Vec<Vec<E<'py>>> = Vec::new();
+    for arg in args {
+        match runs.last_mut() {
+            Some(run) if is_literal(&run[0]) == is_literal(&arg) => run.push(arg),
+            _ => runs.push(vec![arg]),
+        }
+    }
+    runs
+}
+
 fn call<'py>(head: &E<'py>, args: Vec<E<'py>>) -> PyResult<E<'py>> {
     apply(head, &PyTuple::new(head.py(), args)?)
 }
@@ -216,7 +239,9 @@ struct Normaliser<'py> {
 impl<'py> Normaliser<'py> {
     fn deeper<T>(&self, f: impl FnOnce() -> PyResult<T>) -> PyResult<T> {
         if self.depth.get() >= self.depth_limit {
-            return Err(PyRecursionError::new_err("maximum recursion depth exceeded"));
+            return Err(PyRecursionError::new_err(
+                "maximum recursion depth exceeded",
+            ));
         }
         self.depth.set(self.depth.get() + 1);
         let result = guarded(self.py, f);
@@ -404,51 +429,27 @@ impl<'py> Normaliser<'py> {
         if !properties.is_associative && args.len() != 2 {
             return call(head, self.in_order(&properties, args)?);
         }
-        let mut args = self.in_order(&properties, args)?;
-        if let Some(absorbing) = &properties.absorbing_element {
-            if contains(&args, absorbing)? {
-                let mut others: Vec<E<'py>> = Vec::new();
-                for arg in &args {
-                    let Some(hash) = arg.get().hash else {
-                        return Err(PyTypeError::new_err("unhashable literal in expression"));
-                    };
-                    let mut seen = false;
-                    for other in &others {
-                        if other.get().hash == Some(hash) && eq(other, arg)? {
-                            seen = true;
-                            break;
-                        }
-                    }
-                    if !seen {
-                        others.push(arg.clone());
-                    }
-                }
-                let mut all_have_a_value = true;
-                for arg in &others {
-                    if !eq(arg, absorbing)? && !self.has_a_value(arg)? {
-                        all_have_a_value = false;
-                        break;
-                    }
-                }
-                if all_have_a_value {
-                    return Ok(absorbing.clone());
-                }
-            }
+        let in_order = self.in_order(&properties, args)?;
+        let (mut args, literals_folded) = self.literals_folded(head, &properties, in_order)?;
+        if self.absorbed(&properties, &args)? {
+            return Ok(properties.absorbing_element.clone().unwrap());
         }
-        if let Some(identity) = &properties.identity_element {
-            if contains(&args, identity)? && self.has_a_value(identity)? {
-                let mut kept = Vec::with_capacity(args.len());
-                for arg in args {
-                    if !eq(&arg, identity)? {
-                        kept.push(arg);
-                    }
-                }
-                args = kept;
-            }
-        }
+        args = self.without_identity(&properties, args)?;
         if let Some(template) = &properties.repetition {
-            let combined = self.copies_combined(&properties, template, args)?;
-            args = self.in_order(&properties, combined)?;
+            let before_copies = args.clone();
+            args =
+                self.copies_combined_beside_literals(&properties, template, args, literals_folded)?;
+            let in_order = self.in_order(&properties, args)?;
+            let (folded, copies_folded) = self.literals_folded(head, &properties, in_order)?;
+            args = folded;
+            if literals_folded && !copies_folded {
+                let combined = self.copies_combined(&properties, template, args)?;
+                args = self.in_order(&properties, combined)?;
+            }
+            if !same_list(&args, &before_copies)? && self.absorbed(&properties, &args)? {
+                return Ok(properties.absorbing_element.clone().unwrap());
+            }
+            args = self.without_identity(&properties, args)?;
         }
         if args.is_empty() {
             if let Some(identity) = properties.identity_element {
@@ -459,6 +460,129 @@ impl<'py> Normaliser<'py> {
             return Ok(args.pop().unwrap());
         }
         call(head, args)
+    }
+
+    fn absorbed(&self, properties: &Props<'py>, args: &[E<'py>]) -> PyResult<bool> {
+        let Some(absorbing) = &properties.absorbing_element else {
+            return Ok(false);
+        };
+        if !contains(args, absorbing)? {
+            return Ok(false);
+        }
+        let mut distinct: Vec<E<'py>> = Vec::new();
+        for arg in args {
+            let Some(hash) = arg.get().hash else {
+                return Err(PyTypeError::new_err("unhashable literal in expression"));
+            };
+            let mut seen = false;
+            for other in &distinct {
+                if other.get().hash == Some(hash) && eq(other, arg)? {
+                    seen = true;
+                    break;
+                }
+            }
+            if !seen {
+                distinct.push(arg.clone());
+            }
+        }
+        for arg in &distinct {
+            if !eq(arg, absorbing)? && !self.has_a_value(arg)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn without_identity(
+        &self,
+        properties: &Props<'py>,
+        args: Vec<E<'py>>,
+    ) -> PyResult<Vec<E<'py>>> {
+        let Some(identity) = &properties.identity_element else {
+            return Ok(args);
+        };
+        if !(contains(&args, identity)? && self.has_a_value(identity)?) {
+            return Ok(args);
+        }
+        let mut kept = Vec::with_capacity(args.len());
+        for arg in args {
+            if !eq(&arg, identity)? {
+                kept.push(arg);
+            }
+        }
+        Ok(kept)
+    }
+
+    fn literals_folded(
+        &self,
+        head: &E<'py>,
+        properties: &Props<'py>,
+        args: Vec<E<'py>>,
+    ) -> PyResult<(Vec<E<'py>>, bool)> {
+        let has_evaluator = matches!(
+            head.get().form,
+            Form::Declared {
+                evaluate: Some(_),
+                ..
+            }
+        );
+        if !properties.is_associative || !has_evaluator {
+            return Ok((args, false));
+        }
+        let runs = if properties.is_commutative {
+            vec![args]
+        } else {
+            literal_runs(args)
+        };
+        let (mut folded, mut all_folded) = (Vec::new(), true);
+        for run in runs {
+            let literals: Vec<E<'py>> = run.iter().filter(|a| is_literal(a)).cloned().collect();
+            let count = literals.len();
+            let literal = if count > 1 {
+                self.evaluate(head, &literals)?
+            } else {
+                None
+            };
+            match literal {
+                Some(literal) if is_literal(&literal) => {
+                    folded.push(literal);
+                    folded.extend(run.into_iter().filter(|a| !is_literal(a)));
+                }
+                _ => {
+                    folded.extend(run);
+                    all_folded = all_folded && count < 2;
+                }
+            }
+        }
+        Ok((self.in_order(properties, folded)?, all_folded))
+    }
+
+    fn copies_combined_beside_literals(
+        &self,
+        properties: &Props<'py>,
+        template: &E<'py>,
+        args: Vec<E<'py>>,
+        literals_folded: bool,
+    ) -> PyResult<Vec<E<'py>>> {
+        if !literals_folded {
+            return self.copies_combined(properties, template, args);
+        }
+        if properties.is_commutative {
+            let (literals, others): (Vec<E<'py>>, Vec<E<'py>>) =
+                args.into_iter().partition(is_literal);
+            let mut combined = literals;
+            combined.extend(self.copies_combined(properties, template, others)?);
+            return Ok(combined);
+        }
+        let mut combined = Vec::new();
+        for run in literal_runs(args) {
+            if is_literal(&run[0]) {
+                combined.extend(run);
+            } else {
+                combined.extend(self.copies_combined(properties, template, run)?);
+            }
+        }
+        Ok(combined)
     }
 
     fn in_order(&self, properties: &Props<'py>, args: Vec<E<'py>>) -> PyResult<Vec<E<'py>>> {
@@ -707,7 +831,11 @@ pub(crate) fn normalise_natively<'py>(
         true_: TRUE.get(py).map(|t| t.bind(py).clone()),
         without_properties: RefCell::new(HashSet::new()),
         depth: Cell::new(0),
-        depth_limit: py.import("sys")?.getattr("getrecursionlimit")?.call0()?.extract()?,
+        depth_limit: py
+            .import("sys")?
+            .getattr("getrecursionlimit")?
+            .call0()?
+            .extract()?,
     };
     normaliser.walk(e)
 }
