@@ -38,11 +38,11 @@ from __future__ import annotations
 
 from typing import Callable, Iterable
 
-from exprcore.assumptions import _holds, evaluate
+from exprcore.assumptions import _holds
 from exprcore.core import Expr
 
 from ._choosing import _Choice, _choice
-from ._combining import combine_arguments
+from ._combining import _evaluated_where_defined, combine_arguments
 from ._properties import _properties_of
 from ._traversal import bottom_up_every_node
 
@@ -64,7 +64,8 @@ def normalise(
         e: The expression to rewrite.
         ask: Called as ask(condition). Returns True if condition holds, False if it does
             not, and None if it cannot tell. Where it returns True, an argument that has a
-            value only if condition holds may be removed.
+            value only if condition holds may be removed. An application F(*args) is replaced by
+            an expression without it only where the domain of F holds at args.
         only_properties: The names of the properties to apply, such as "repetition", or
             ("repetition", Add, Mul) for that property of those functions only.
         without_properties: The names of the properties not to apply, in the same form.
@@ -111,7 +112,7 @@ def _normalise_with(
 
     def walk_applying(properties_of: Callable, evaluates: Callable) -> Callable:
         def literal_or_combined(head: Expr, args: list[Expr]) -> Expr:
-            literal = evaluate(head, args) if evaluates(head) else None
+            literal = _evaluated_where_defined(head, args, holds) if evaluates(head) else None
             if literal is None:
                 return combine_arguments(head, args, holds, literal_or_combined, properties_of)
             return literal

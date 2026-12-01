@@ -1,6 +1,7 @@
 from fractions import Fraction
-from functools import cmp_to_key
+from functools import cmp_to_key, reduce
 from itertools import combinations, groupby, product
+from operator import mul
 
 import pytest
 
@@ -401,3 +402,62 @@ def test_normalise_gives_what_the_step_loop_of_main_gives_without_add_and_mul(fu
         return got == expected or f"normalises to {got!r}, the step loop of main gives {expected!r}"
 
     fuzz.check(anything_but_add_and_mul, holds)
+
+
+first, second, times = NumberKind("first"), NumberKind("second"), NumberKind("times")
+FuzzScale = declare_function("FuzzScale", times, first, returns=NumberKind, domain=true)
+Apart = declare_function("FuzzApart", first, second, returns=NumberKind, domain=Ne(first, second))
+declare_properties(Apart, is_commutative=True, identity_element=0, absorbing_element=9, repetition=one_copy)
+Small = declare_function("FuzzSmall", first, second, returns=NumberKind, domain=And(Lt(first, 5), Lt(second, 5)))
+declare_properties(
+    Small, is_commutative=True, identity_element=0, repetition=Lambda((times, first), FuzzScale(times, first)),
+)
+Ratio = declare_function(
+    "FuzzRatio", first, second, returns=NumberKind, domain=Ne(second, 0),
+    evaluate=lambda first, second: n(Fraction(first.value, second.value)),
+)
+
+
+def apart_value(a, b):
+    if a == b:
+        return None
+    if 0 in (a, b):
+        return a + b
+    return Fraction(9) if 9 in (a, b) else max(a, b)
+
+
+PARTIAL_VALUES = {
+    Add: lambda *args: sum(args, Fraction(0)),
+    Mul: lambda *args: reduce(mul, args, Fraction(1)),
+    Pow: lambda base, exp: None if base == 0 and exp <= 0 else base ** int(exp),
+    FuzzScale: lambda count, a: count * a,
+    Apart: apart_value,
+    Small: lambda a, b: a + b if a < 5 and b < 5 else None,
+    Ratio: lambda a, b: a / b if b != 0 else None,
+}
+
+
+def partial_value(e, at):
+    if e.is_symbol:
+        return at[e]
+    if e.is_literal:
+        return Fraction(e.value)
+    args = [partial_value(arg, at) for arg in e.args]
+    return None if None in args else PARTIAL_VALUES[e.head](*args)
+
+
+def test_normalising_never_gives_a_value_where_there_was_none(fuzz):
+    def expression(rng):
+        leaf = lambda rng: rng.choice([x, y, z, n(0), n(1), n(-1), n(2), n(9)])
+        return tree(rng, 4, leaf, [Add, FuzzScale, Apart, Small, Ratio])
+
+    def holds(e, rng):
+        normal = normalise(e)
+        for _ in range(6):
+            at = {s: Fraction(rng.choice([-1, 0, 1, 2, 5, 9])) for s in (x, y, z)}
+            before, after = partial_value(e, at), partial_value(normal, at)
+            if after is not None and before != after:
+                return f"normalises to {normal!r}, which is {after} at {at}, where {e!r} is {before}"
+        return True
+
+    fuzz.check(expression, holds)

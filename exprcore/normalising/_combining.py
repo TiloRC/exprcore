@@ -35,8 +35,8 @@ from itertools import groupby
 from operator import add
 from typing import Callable, NamedTuple
 
-from exprcore.assumptions import _has_a_value, _has_evaluator, _holds, domain_of, evaluate
-from exprcore.core import Expr, _compare_expressions
+from exprcore.assumptions import _has_a_value, _has_evaluator, _holds, domain, domain_of, evaluate, true
+from exprcore.core import Expr, Many, _compare_expressions
 
 from ._properties import _properties_of
 
@@ -92,23 +92,52 @@ def combine_arguments(
     properties = properties_of(head)
     if not properties.is_associative and len(args) != 2:
         return head(*_in_order(properties, args))
+    left = _arguments_left(properties, _Combining(properties, properties_of, holds, normal), head, args)
+    if left is not None and len(left) > 1:
+        return head(*left)
+    if not (_defined_at(head, args, holds) and (left != [] or _can_be_left_with_nothing(head, properties))):
+        return head(*_in_order(properties, args))
+    if left is None:
+        return properties.absorbing_element
+    return left[0] if left else _nothing_left(head, properties)
+
+
+def _arguments_left(properties, copies: _Combining, head: Expr, args: list[Expr]) -> list[Expr] | None:
+    """The arguments left after applying the properties, or None if the absorbing element takes them.
+
+    >>> from exprcore_numbers import Mul, NumberKind, sin
+    >>> x, nothing = NumberKind("x"), lambda condition: False
+    >>> copies = _Combining(Mul.properties, _properties_of, nothing, None)
+    >>> _arguments_left(Mul.properties, copies, Mul, [x, NumberKind(1)])
+    [x]
+    >>> _arguments_left(Mul.properties, copies, Mul, [sin(x), NumberKind(0)]) is None
+    True
+    """
+    holds = copies.holds
     args, literals_folded = _literals_folded(head, properties, _in_order(properties, args))
     if _absorbed(properties, args, holds):
-        return properties.absorbing_element
+        return None
     args = _without_identity(properties, args, holds)
     if properties.repetition is not None:
         before_copies = args
-        copies = _Combining(properties, properties_of, holds, normal)
         args = _copies_combined_beside_literals(copies, args, literals_folded)
         args, copies_folded = _literals_folded(head, properties, _in_order(properties, args))
         if literals_folded and not copies_folded:
             args = _in_order(properties, _copies_combined(copies, args))
         if args != before_copies and _absorbed(properties, args, holds):
-            return properties.absorbing_element
+            return None
         args = _without_identity(properties, args, holds)
-    if not args:
-        return _nothing_left(head, properties)
-    return args[0] if len(args) == 1 else head(*args)
+    return args
+
+
+def _can_be_left_with_nothing(head: Expr, properties) -> bool:
+    """
+    >>> from exprcore_numbers import Add, Pow
+    >>> _can_be_left_with_nothing(Add, _properties_of(Pow)), _can_be_left_with_nothing(Pow, _properties_of(Pow))
+    (True, False)
+    """
+    inputs = head.kind.inputs
+    return properties.identity_element is not None or (len(inputs) == 1 and inputs[0].family is Many)
 
 
 def _nothing_left(head: Expr, properties) -> Expr:
@@ -122,6 +151,26 @@ def _nothing_left(head: Expr, properties) -> Expr:
         return properties.identity_element
     literal = evaluate(head, [])
     return head() if literal is None else literal
+
+
+def _defined_at(head: Expr, args: list[Expr], holds: Callable) -> bool:
+    """Whether the domain of head holds at args.
+
+    >>> from exprcore_numbers import Add, Mul, NumberKind, log
+    >>> x = NumberKind("x")
+    >>> _defined_at(Add, [x, x], None), _defined_at(log, [x], lambda condition: False)
+    (True, False)
+    """
+    condition = domain(head)
+    if condition == true:
+        return True
+    return condition is not None and _holds(domain_of(head(*args)), holds)
+
+
+def _evaluated_where_defined(head: Expr, args: list[Expr], holds: Callable) -> Expr | None:
+    if not (_has_evaluator(head) and all(arg.is_literal for arg in args) and _defined_at(head, args, holds)):
+        return None
+    return evaluate(head, args)
 
 
 class _Combining(NamedTuple):
@@ -251,14 +300,14 @@ def _combined(copies: _Combining, base: Expr, same_base: list[_Copies]) -> list[
         return [base]
     defined, left_alone = [], []
     for copy in same_base:
-        if _defined_at(template, copy.count, base, holds):
+        if _template_defined_at(template, copy.count, base, holds):
             defined.append(copy.count)
         else:
             left_alone.append(copy.arg)
     if len(defined) < 2:
         return [copy.arg for copy in same_base]
     count = reduce(add, defined)
-    if not _defined_at(template, count, base, holds):
+    if not _template_defined_at(template, count, base, holds):
         return [copy.arg for copy in same_base]
     no_copies = count == count_symbol.kind(0).value
     if no_copies and _has_a_value(_written_as_is(template, count, base), holds):
@@ -266,7 +315,7 @@ def _combined(copies: _Combining, base: Expr, same_base: list[_Copies]) -> list[
     return [_written(copies, count, base), *left_alone]
 
 
-def _defined_at(template: Expr, count: object, base: Expr, holds: Callable) -> bool:
+def _template_defined_at(template: Expr, count: object, base: Expr, holds: Callable) -> bool:
     condition = domain_of(_written_as_is(template, count, base))
     return condition is not None and _holds(condition, holds)
 
