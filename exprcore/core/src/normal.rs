@@ -257,6 +257,8 @@ pub(crate) struct Normaliser<'py> {
     choice: Option<Choice>,
     chosen: FxHashMap<usize, Option<Arc<Props>>>,
     holds_cache: FxHashMap<isize, Vec<(Bound<'py, Expr>, bool)>>,
+    answers: FxHashMap<isize, Vec<(Bound<'py, Expr>, bool)>>,
+    valued: FxHashMap<usize, (Bound<'py, Expr>, bool)>,
     generation: u64,
     kind_values: Vec<(usize, i64, Count<'py>)>,
     counted: FxHashMap<(usize, usize, usize), (Bound<'py, Expr>, Count<'py>, Bound<'py, Expr>)>,
@@ -357,6 +359,8 @@ impl<'py> Normaliser<'py> {
             choice,
             chosen: FxHashMap::default(),
             holds_cache: FxHashMap::default(),
+            answers: FxHashMap::default(),
+            valued: FxHashMap::default(),
             generation: 0,
             kind_values: Vec::new(),
             counted: FxHashMap::default(),
@@ -561,17 +565,22 @@ impl<'py> Normaliser<'py> {
         Ok(out)
     }
 
-    fn refresh(&mut self) {
+    fn refresh(&mut self) -> bool {
         let version = VERSION.load(Ordering::Relaxed);
-        if version != self.version {
-            let py = self.py;
-            self.version = version;
-            self.props = snapshot(&PROPS, py);
-            self.domains = snapshot(&DOMAINS, py);
-            self.evaluations = snapshot(&EVALUATIONS, py);
-            self.lambdas = snapshot(&LAMBDAS, py);
-            self.chosen.clear();
+        if version == self.version {
+            return false;
         }
+        let py = self.py;
+        self.version = version;
+        self.props = snapshot(&PROPS, py);
+        self.domains = snapshot(&DOMAINS, py);
+        self.evaluations = snapshot(&EVALUATIONS, py);
+        self.lambdas = snapshot(&LAMBDAS, py);
+        self.chosen.clear();
+        self.holds_cache.clear();
+        self.answers.clear();
+        self.valued.clear();
+        true
     }
 
     fn materialise(&mut self, value: Val<'py>) -> PyResult<Bound<'py, Expr>> {
@@ -656,7 +665,7 @@ impl<'py> Normaliser<'py> {
         }
         let function = function.clone_ref(py);
         let result = function.bind(py).call1(PyTuple::new(py, args)?);
-        self.refresh();
+        let _ = self.refresh();
         let result = result?;
         let remember = |this: &mut Self, value: Option<Bound<'py, Expr>>| {
             if let Some(h) = cache_key {
@@ -1520,7 +1529,7 @@ impl<'py> Normaliser<'py> {
     }
 
     fn holds(&mut self, condition: &Bound<'py, Expr>) -> PyResult<bool> {
-        let cache_key = if self.ask.is_none() { condition.get().hash } else { None };
+        let cache_key = condition.get().hash;
         if let Some(h) = cache_key {
             if let Some(entries) = self.holds_cache.get(&h) {
                 for (c, result) in entries {
@@ -1537,10 +1546,32 @@ impl<'py> Normaliser<'py> {
         let result = if walked.is(&self.truth) {
             true
         } else if let Some(ask) = self.ask.clone() {
-            let answer = ask.call1((walked,));
-            self.user_code_ran();
-            self.refresh();
-            answer?.is(PyBool::new(self.py, true))
+            let walked_key = walked.get().hash;
+            let mut known = None;
+            if let Some(h) = walked_key {
+                if let Some(entries) = self.answers.get(&h) {
+                    for (c, answer) in entries {
+                        if structural_eq(c, &walked)? {
+                            known = Some(*answer);
+                            break;
+                        }
+                    }
+                }
+            }
+            match known {
+                Some(answer) => answer,
+                None => {
+                    let answer = ask.call1((walked.clone(),));
+                    if self.refresh() {
+                        self.user_code_ran();
+                    }
+                    let answer = answer?.is(PyBool::new(self.py, true));
+                    if let Some(h) = walked_key {
+                        self.answers.entry(h).or_default().push((walked, answer));
+                    }
+                    answer
+                }
+            }
         } else {
             false
         };
@@ -1551,6 +1582,19 @@ impl<'py> Normaliser<'py> {
     }
 
     fn has_value(&mut self, e: &Bound<'py, Expr>) -> PyResult<bool> {
+        let Form::Apply { .. } = &e.get().form else { return Ok(true) };
+        if let Some((_, known)) = self.valued.get(&key(e)) {
+            return Ok(*known);
+        }
+        let version = self.version;
+        let result = self.has_value_checked(e)?;
+        if self.version == version {
+            self.valued.insert(key(e), (e.clone(), result));
+        }
+        Ok(result)
+    }
+
+    fn has_value_checked(&mut self, e: &Bound<'py, Expr>) -> PyResult<bool> {
         if unsafe { pyo3::ffi::Py_EnterRecursiveCall(c" in normalise".as_ptr()) } != 0 {
             return Err(PyErr::fetch(self.py));
         }
