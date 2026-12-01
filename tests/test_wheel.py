@@ -8,7 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGES = ["exprcore", "exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
-DIST_INFO = "exprcore-0.1.0.dist-info/"
+DIST_INFO = "exprcore-0.0.1.dist-info/"
 
 
 def python_files(folder):
