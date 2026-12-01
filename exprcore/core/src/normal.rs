@@ -41,7 +41,10 @@ fn key(e: &Bound<'_, Expr>) -> usize {
     e.as_ptr() as usize
 }
 
+static VERSION: AtomicUsize = AtomicUsize::new(0);
+
 fn insert<T: Clone>(table: &Table<T>, py: Python<'_>, k: usize, value: T) {
+    VERSION.fetch_add(1, Ordering::Relaxed);
     let mut guard = table.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
     let mut map = (**guard).clone();
     map.insert(k, value);
@@ -209,6 +212,7 @@ pub(crate) struct Normaliser<'py> {
     py: Python<'py>,
     ask: Option<Bound<'py, PyAny>>,
     truth: Bound<'py, Expr>,
+    version: usize,
     props: Arc<FxHashMap<usize, Arc<Props>>>,
     domains: Arc<FxHashMap<usize, Arc<Domain>>>,
     evaluations: Arc<FxHashMap<usize, Arc<(Py<Expr>, Py<PyAny>)>>>,
@@ -271,6 +275,7 @@ fn sort_by_expr<'py, T>(items: &mut [T], get: impl Fn(&T) -> &Bound<'py, Expr>) 
 
 impl<'py> Normaliser<'py> {
     pub(crate) fn new(py: Python<'py>, ask: Option<Bound<'py, PyAny>>, choice: Option<Choice>) -> PyResult<Self> {
+        let version = VERSION.load(Ordering::Relaxed);
         let truth = TRUE
             .get(py)
             .ok_or_else(|| PyValueError::new_err("normalise is not set up"))?
@@ -280,6 +285,7 @@ impl<'py> Normaliser<'py> {
             py,
             ask,
             truth,
+            version,
             props: snapshot(&PROPS, py),
             domains: snapshot(&DOMAINS, py),
             evaluations: snapshot(&EVALUATIONS, py),
@@ -485,8 +491,24 @@ impl<'py> Normaliser<'py> {
         Ok(out)
     }
 
+    fn refresh(&mut self) {
+        let version = VERSION.load(Ordering::Relaxed);
+        if version != self.version {
+            let py = self.py;
+            self.version = version;
+            self.props = snapshot(&PROPS, py);
+            self.domains = snapshot(&DOMAINS, py);
+            self.evaluations = snapshot(&EVALUATIONS, py);
+            self.lambdas = snapshot(&LAMBDAS, py);
+            self.chosen.clear();
+        }
+    }
+
     fn finish(&mut self, frame: &Frame<'py>) -> PyResult<Bound<'py, Expr>> {
         let head = frame.head.clone().unwrap();
+        if head.get().hash.is_none() {
+            return Err(PyTypeError::new_err("cannot use 'exprcore.Expr' as a dict key (unhashable literal in expression)"));
+        }
         let mut args = frame.args.clone();
         if self.props_of(&head)?.is_some_and(|p| p.assoc) {
             if let Some(done) = self.incremental(&head, &args, &frame.node)? {
@@ -519,7 +541,9 @@ impl<'py> Normaliser<'py> {
             return Ok(None);
         }
         let function = function.clone_ref(py);
-        let result = function.bind(py).call1(PyTuple::new(py, args)?)?;
+        let result = function.bind(py).call1(PyTuple::new(py, args)?);
+        self.refresh();
+        let result = result?;
         if result.is_none() {
             return Ok(None);
         }
@@ -632,7 +656,7 @@ impl<'py> Normaliser<'py> {
         let mut others: Vec<Bound<'py, Expr>> = Vec::new();
         for arg in args {
             if arg.get().hash.is_none() {
-                return Err(PyTypeError::new_err("unhashable literal in expression"));
+                return Err(PyTypeError::new_err("cannot use 'exprcore.Expr' as a dict key (unhashable literal in expression)"));
             }
             if !contains(&others, arg)? {
                 others.push(arg.clone());
@@ -753,7 +777,7 @@ impl<'py> Normaliser<'py> {
     }
 
     fn counted_memo(&mut self, arg: &Bound<'py, Expr>, repetition: &Repetition) -> PyResult<(Count<'py>, Bound<'py, Expr>)> {
-        let k = (key(arg), repetition.written.as_ptr() as usize, self.mode);
+        let k = (key(arg), repetition as *const Repetition as usize, self.mode);
         if let Some((_, count, base)) = self.counted.get(&k) {
             return Ok((count.clone(), base.clone()));
         }
@@ -1240,6 +1264,7 @@ impl<'py> Normaliser<'py> {
         } else if let Some(ask) = self.ask.clone() {
             let answer = ask.call1((walked,));
             self.user_code_ran();
+            self.refresh();
             answer?.is(PyBool::new(self.py, true))
         } else {
             false
