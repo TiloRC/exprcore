@@ -97,7 +97,7 @@ def test_import_exprcore_numbers_alone_declares_add_and_mul():
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
-def test_properties_in_the_order_declared():
+def test_properties_in_the_order_of_the_parameters_of_declare_properties():
     count, term, factor = NumberKind("count"), NumberKind("term"), NumberKind("factor")
     assert list(Add.properties) == [
         ("is_associative", True), ("is_commutative", True), ("identity_element", NumberKind(0)),
@@ -114,7 +114,7 @@ def test_properties_in_the_order_declared():
         Q, absorbing_element=0, is_associative=False, repetition=None, is_commutative=True
     )
     assert list(Q.properties) == [
-        ("absorbing_element", NumberKind(0)), ("is_commutative", True),
+        ("is_commutative", True), ("absorbing_element", NumberKind(0)),
     ]
     assert "is_associative" not in dict(Q.properties) and "repetition" not in dict(Q.properties)
     assert Q.properties.is_associative is False and Q.properties.repetition is None
@@ -144,7 +144,7 @@ def test_properties_are_read_only():
 
 
 def test_a_property_cannot_be_named_after_an_attribute_of_properties():
-    with pytest.raises(TypeError, match="properties is not a property"):
+    with pytest.raises(TypeError, match="unexpected keyword argument 'properties'"):
         declare_properties(Pow, properties={})
 
 
@@ -162,14 +162,14 @@ def test_refusals_record_nothing():
     P = declare_function("P", NumberKind, NumberKind, returns=NumberKind, domain=true)
     with pytest.raises(ValueError, match="properties of Add are already declared"):
         declare_properties(Add, absorbing_element=0)
-    with pytest.raises(TypeError, match="is_asociative is not a property"):
+    with pytest.raises(TypeError, match="unexpected keyword argument 'is_asociative'"):
         declare_properties(P, is_commutative=True, is_asociative=True)
     with pytest.raises(TypeError, match="P expects NumberKind, got BoolKind: true"):
         declare_properties(P, is_commutative=True, identity_element=true)
     with pytest.raises(TypeError, match="is_commutative must be True or False, got 1"):
         declare_properties(P, identity_element=0, is_commutative=1)
     for name in ("name", "kind", "args", "is_atom"):
-        with pytest.raises(TypeError, match=f"{name} is not a property"):
+        with pytest.raises(TypeError, match=f"unexpected keyword argument '{name}'"):
             declare_properties(P, **{name: 0})
     assert Add.properties.absorbing_element is None
     assert P.properties.is_commutative is False and P.properties.identity_element is None
