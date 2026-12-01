@@ -31,6 +31,6 @@ def test_the_wheel_holds_the_modules_of_the_packages_the_compiled_module_and_the
     compiled = names & {f"exprcore/core/_compiled{suffix}" for suffix in EXTENSION_SUFFIXES}
     dist_info = {name.removeprefix(DIST_INFO) for name in names if name.startswith(DIST_INFO)}
     assert len(compiled) == 1
-    assert {"METADATA", "WHEEL", "RECORD"} <= dist_info <= {"METADATA", "WHEEL", "RECORD", "sboms/exprcore.cyclonedx.json"}
+    assert {"METADATA", "WHEEL", "RECORD", "licenses/LICENSE"} <= dist_info <= {"METADATA", "WHEEL", "RECORD", "licenses/LICENSE", "sboms/exprcore.cyclonedx.json"}
     assert names - compiled - {DIST_INFO + name for name in dist_info} == modules
     assert len(modules) == 28
