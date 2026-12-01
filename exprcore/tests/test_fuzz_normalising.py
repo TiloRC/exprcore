@@ -1,3 +1,5 @@
+"""Fuzz tests of normalise."""
+
 from fractions import Fraction
 from functools import cmp_to_key
 from itertools import combinations, groupby, product

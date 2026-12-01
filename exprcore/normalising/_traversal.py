@@ -15,7 +15,7 @@ def bottom_up(
     at_node: Callable[[Expr, list[Expr]], Expr],
     flat: Callable[[Expr], bool] = _never,
 ) -> Callable[[Expr], Expr]:
-    """Return a function walk(e).
+    """Return a function walk(e) that visits e.
 
     Args:
         at_node: Called as at_node(head, args) for e and for everything inside it that
