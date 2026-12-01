@@ -355,13 +355,11 @@ def test_normalise_of_a_literal_result_changes_nothing():
     assert normalise(half) == half
 
 
-@pytest.mark.xfail(strict=True, reason="numbers are evaluated only where every argument is a number")
 def test_normalise_adds_the_numbers_among_the_arguments_of_a_sum():
     x = NumberKind("x")
     assert normalise(Add(x, 1, 2)) == Add(3, x)
 
 
-@pytest.mark.xfail(strict=True, reason="numbers are evaluated only where every argument is a number")
 def test_normalise_multiplies_the_numbers_among_the_arguments_of_a_product():
     x = NumberKind("x")
     assert normalise(Mul(2, x, Rational(1, 2))) == x

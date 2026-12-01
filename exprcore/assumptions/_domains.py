@@ -82,6 +82,10 @@ def declare_function(name, *parameters, returns, domain, evaluate=None):
     return function
 
 
+def _has_evaluator(function):
+    return function in _evaluations
+
+
 def _subexpressions(e):
     yield e
     if not e.is_atom:
