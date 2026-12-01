@@ -387,7 +387,7 @@ def test_the_walker_imports_only_is_lambda():
     ]
     names = {name for name in vars(_traversal) if not name.startswith("__")}
     assert names == {
-        "bottom_up", "bottom_up_every_node", "_args_if_headed_by", "is_lambda", "_never", "annotations", "Callable", "Iterator", "Expr"
+        "bottom_up", "bottom_up_every_node", "_args_if_headed_by", "_is_associative", "is_lambda", "_never", "annotations", "Callable", "Iterator", "Expr"
     }
     assert _traversal.is_lambda is is_lambda
 
