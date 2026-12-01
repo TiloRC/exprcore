@@ -204,8 +204,28 @@ struct Frame<'py> {
     node: Bound<'py, Expr>,
     head: Option<Bound<'py, Expr>>,
     raw_args: Vec<Bound<'py, Expr>>,
-    args: Vec<Bound<'py, Expr>>,
+    args: Vec<Val<'py>>,
     generation: u64,
+}
+
+enum Val<'py> {
+    Done(Bound<'py, Expr>),
+    Sum(Box<Pending<'py>>),
+}
+
+struct Taken<'py> {
+    entries: Vec<Entry<'py>>,
+    literals: usize,
+    hashes: FxHashMap<isize, u32>,
+}
+
+struct Pending<'py> {
+    head: Bound<'py, Expr>,
+    entries: Vec<Entry<'py>>,
+    orig: Bound<'py, Expr>,
+    mode: usize,
+    literals: usize,
+    hashes: FxHashMap<isize, u32>,
 }
 
 pub(crate) struct Normaliser<'py> {
@@ -438,7 +458,7 @@ impl<'py> Normaliser<'py> {
             };
             let value = match child {
                 Some(child) => match self.quick(&child) {
-                    Some(done) => done,
+                    Some(done) => Val::Done(done),
                     None => {
                         let frame = self.new_frame(child);
                         stack.push(frame);
@@ -446,20 +466,26 @@ impl<'py> Normaliser<'py> {
                     }
                 },
                 None => {
-                    let frame = stack.pop().unwrap();
-                    let value = self.finish(&frame)?;
-                    if frame.generation == self.generation {
-                        self.memo[self.mode].insert(key(&frame.node), (frame.node.clone(), value.clone()));
-                    }
+                    let mut frame = stack.pop().unwrap();
+                    let mut value = self.finish(&mut frame)?;
                     if stack.is_empty() {
-                        return Ok(value);
+                        return self.materialise(value);
+                    }
+                    let unshared = matches!(&value, Val::Sum(p) if p.orig.is(&frame.node))
+                        && unsafe { pyo3::ffi::Py_REFCNT(frame.node.as_ptr()) } == 4;
+                    if !unshared {
+                        let done = self.materialise(value)?;
+                        if frame.generation == self.generation {
+                            self.memo[self.mode].insert(key(&frame.node), (frame.node.clone(), done.clone()));
+                        }
+                        value = Val::Done(done);
                     }
                     value
                 }
             };
             let top = stack.last_mut().unwrap();
             if top.head.is_none() {
-                top.head = Some(value);
+                top.head = Some(self.materialise(value)?);
             } else {
                 top.args.push(value);
             }
@@ -504,19 +530,38 @@ impl<'py> Normaliser<'py> {
         }
     }
 
-    fn finish(&mut self, frame: &Frame<'py>) -> PyResult<Bound<'py, Expr>> {
+    fn materialise(&mut self, value: Val<'py>) -> PyResult<Bound<'py, Expr>> {
+        match value {
+            Val::Done(done) => Ok(done),
+            Val::Sum(pending) => {
+                let Pending { head, entries, orig, mode, .. } = *pending;
+                let result = self.build_entries(&head, &entries, &orig)?;
+                self.clean.entry((key(&result), mode)).or_insert_with(|| (result.clone(), entries));
+                Ok(result)
+            }
+        }
+    }
+
+    fn finish(&mut self, frame: &mut Frame<'py>) -> PyResult<Val<'py>> {
         let head = frame.head.clone().unwrap();
         if head.get().hash.is_none() {
             return Err(PyTypeError::new_err("cannot use 'exprcore.Expr' as a dict key (unhashable literal in expression)"));
         }
-        let mut args = frame.args.clone();
-        if self.props_of(&head)?.is_some_and(|p| p.assoc) {
-            if let Some(done) = self.incremental(&head, &args, &frame.node)? {
+        let mut vals = std::mem::take(&mut frame.args);
+        let assoc = self.props_of(&head)?.is_some_and(|p| p.assoc);
+        if assoc {
+            if let Some(done) = self.incremental(&head, &mut vals, &frame.node)? {
                 return Ok(done);
             }
+        }
+        let mut args = Vec::with_capacity(vals.len());
+        for v in vals {
+            args.push(self.materialise(v)?);
+        }
+        if assoc {
             args = self.flattened(&head, args)?;
         }
-        self.at_node(&head, args, Some(&frame.node))
+        Ok(Val::Done(self.at_node(&head, args, Some(&frame.node))?))
     }
 
     fn at_node(
@@ -837,11 +882,11 @@ impl<'py> Normaliser<'py> {
     fn incremental(
         &mut self,
         head: &Bound<'py, Expr>,
-        args: &[Bound<'py, Expr>],
+        vals: &mut Vec<Val<'py>>,
         orig: &Bound<'py, Expr>,
-    ) -> PyResult<Option<Bound<'py, Expr>>> {
+    ) -> PyResult<Option<Val<'py>>> {
         let py = self.py;
-        if args.len() != 2 {
+        if vals.len() != 2 {
             return Ok(None);
         }
         let Some(props) = self.props_of(head)? else { return Ok(None) };
@@ -849,15 +894,30 @@ impl<'py> Normaliser<'py> {
         if !(props.comm && props.assoc) {
             return Ok(None);
         }
-        let (r_first, r, t) = if self.clean.contains_key(&(key(&args[0]), self.mode)) {
-            (true, &args[0], &args[1])
-        } else if self.clean.contains_key(&(key(&args[1]), self.mode)) {
-            (false, &args[1], &args[0])
+        let mode = self.mode;
+        let is_r = |this: &Self, v: &Val<'py>| match v {
+            Val::Sum(p) => p.mode == mode,
+            Val::Done(b) => this.clean.contains_key(&(key(b), mode)),
+        };
+        let (r_first, ri) = if is_r(self, &vals[0]) {
+            (true, 0)
+        } else if is_r(self, &vals[1]) {
+            (false, 1)
         } else {
             return Ok(None);
         };
-        let Some((rhead, _)) = parts(r.get()) else { return Ok(None) };
-        if !rhead.is(head) {
+        let ti = 1 - ri;
+        if let Val::Sum(_) = &vals[ti] {
+            let v = std::mem::replace(&mut vals[ti], Val::Done(head.clone()));
+            vals[ti] = Val::Done(self.materialise(v)?);
+        }
+        let Val::Done(t) = &vals[ti] else { unreachable!() };
+        let t = t.clone();
+        let rhead_ok = match &vals[ri] {
+            Val::Sum(p) => p.head.is(head),
+            Val::Done(b) => parts(b.get()).is_some_and(|(h, _)| h.is(head)),
+        };
+        if !rhead_ok {
             return Ok(None);
         }
         if let Some((thead, _)) = parts(t.get()) {
@@ -865,39 +925,50 @@ impl<'py> Normaliser<'py> {
                 return Ok(None);
             }
         }
-        let rkey = (key(r), self.mode);
         let t_literal = matches!(t.get().form, Form::Literal { .. });
         let folds = self.evaluations.contains_key(&key(head));
         if folds {
-            let entries = &self.clean.get(&rkey).unwrap().1;
-            if t_literal && entries.iter().all(|e| is_literal(&e.arg)) {
+            let (r_literals, r_len) = match &vals[ri] {
+                Val::Sum(p) => (p.literals, p.entries.len()),
+                Val::Done(b) => match self.clean.get(&(key(b), mode)) {
+                    Some((_, e)) => (e.iter().filter(|e| is_literal(&e.arg)).count(), e.len()),
+                    None => return Ok(None),
+                },
+            };
+            if t_literal && r_literals == r_len {
                 return Ok(None);
             }
-            let r_literals = entries.iter().filter(|e| is_literal(&e.arg)).count();
             if r_literals > 1 || (t_literal && r_literals > 0) {
                 return Ok(None);
             }
         }
         if let Some(absorbing) = &props.absorbing {
-            if structural_eq(t, absorbing.bind(py))? {
+            if structural_eq(&t, absorbing.bind(py))? {
                 return Ok(None);
             }
         }
         if let Some(identity) = &props.identity {
             let identity = identity.bind(py).clone();
-            if structural_eq(t, &identity)? {
+            if structural_eq(&t, &identity)? {
                 if self.has_value(&identity)? {
-                    return Ok(Some(r.clone()));
+                    return Ok(Some(vals.swap_remove(ri)));
                 }
                 return Ok(None);
             }
         }
-        let (t_count, t_base) = self.counted_memo(t, repetition)?;
+        let (t_count, t_base) = self.counted_memo(&t, repetition)?;
         let Some(t_hash) = t_base.get().hash else { return Ok(None) };
         let mut matched = None;
         let mut collides = false;
         {
-            let Some((_, entries)) = self.clean.get(&rkey) else { return Ok(None) };
+            let entries: &[Entry<'py>] = match &vals[ri] {
+                Val::Sum(p) if !p.hashes.contains_key(&t_hash) => &[],
+                Val::Sum(p) => &p.entries,
+                Val::Done(b) => match self.clean.get(&(key(b), mode)) {
+                    Some((_, e)) => e,
+                    None => return Ok(None),
+                },
+            };
             for (j, e) in entries.iter().enumerate() {
                 if e.hash == t_hash && structural_eq(&e.base, &t_base)? {
                     if folds && (t_literal || is_literal(&e.arg)) {
@@ -910,20 +981,21 @@ impl<'py> Normaliser<'py> {
             }
         }
         let Some((j, other_arg, other_base)) = matched else {
-            let Some((_, mut entries)) = self.clean.remove(&rkey) else { return Ok(None) };
-            let position = insertion_point(&entries, t, r_first)?;
-            entries.insert(position, Entry { arg: t.clone(), base: t_base, hash: t_hash });
-            let result = self.build_entries(head, &entries, orig)?;
-            if !collides && !self.clean.contains_key(&(key(&result), self.mode)) {
-                self.clean.insert((key(&result), self.mode), (result.clone(), entries));
+            let Some(mut taken) = self.take_entries(vals, ri) else { return Ok(None) };
+            let position = insertion_point(&taken.entries, &t, r_first)?;
+            taken.entries.insert(position, Entry { arg: t.clone(), base: t_base, hash: t_hash });
+            if collides {
+                return Ok(Some(Val::Done(self.build_entries(head, &taken.entries, orig)?)));
             }
-            return Ok(Some(result));
+            *taken.hashes.entry(t_hash).or_insert(0) += 1;
+            taken.literals += usize::from(t_literal);
+            return Ok(Some(self.pending(head, taken, orig)));
         };
         if self.ask.is_some() {
             return Ok(None);
         }
         let (o_count, _) = self.counted_memo(&other_arg, repetition)?;
-        let order = compare_checked(&other_arg, t)?;
+        let order = compare_checked(&other_arg, &t)?;
         let other_first = order.is_lt() || (order.is_eq() && r_first);
         let o = Copies { count: o_count, base: other_base, arg: other_arg.clone() };
         let n = Copies { count: t_count, base: t_base, arg: t.clone() };
@@ -935,15 +1007,28 @@ impl<'py> Normaliser<'py> {
                 return Ok(None);
             }
         }
-        let Some((_, mut entries)) = self.clean.remove(&rkey) else { return Ok(None) };
-        if !entries.get(j).is_some_and(|e| e.arg.is(&other_arg)) {
-            self.clean.insert(rkey, (r.clone(), entries));
+        let still_there = match &vals[ri] {
+            Val::Sum(p) => p.entries.get(j).is_some_and(|e| e.arg.is(&other_arg)),
+            Val::Done(b) => self
+                .clean
+                .get(&(key(b), mode))
+                .is_some_and(|(_, e)| e.get(j).is_some_and(|e| e.arg.is(&other_arg))),
+        };
+        if !still_there {
             return Ok(None);
         }
-        entries.remove(j);
+        let Some(mut taken) = self.take_entries(vals, ri) else { return Ok(None) };
+        let removed = taken.entries.remove(j);
+        taken.literals -= usize::from(is_literal(&removed.arg));
+        if let Some(c) = taken.hashes.get_mut(&removed.hash) {
+            *c -= 1;
+            if *c == 0 {
+                taken.hashes.remove(&removed.hash);
+            }
+        }
         let mut clean = true;
         for w in out {
-            let position = insertion_point(&entries, &w, true)?;
+            let position = insertion_point(&taken.entries, &w, true)?;
             let mut entry = Entry { arg: w.clone(), base: w.clone(), hash: 0 };
             if clean {
                 if self.excluded(&props, &w)? {
@@ -953,7 +1038,7 @@ impl<'py> Normaliser<'py> {
                     match base.get().hash {
                         None => clean = false,
                         Some(hash) => {
-                            for e in &entries {
+                            for e in taken.entries.iter() {
                                 if e.hash == hash && structural_eq(&e.base, &base)? {
                                     clean = false;
                                     break;
@@ -965,21 +1050,45 @@ impl<'py> Normaliser<'py> {
                     }
                 }
             }
-            entries.insert(position, entry);
+            if clean {
+                *taken.hashes.entry(entry.hash).or_insert(0) += 1;
+                taken.literals += usize::from(is_literal(&entry.arg));
+            }
+            taken.entries.insert(position, entry);
         }
+        let entries = &mut taken.entries;
         if entries.is_empty() {
             if let Some(identity) = &props.identity {
-                return Ok(Some(identity.bind(py).clone()));
+                return Ok(Some(Val::Done(identity.bind(py).clone())));
             }
         }
         if entries.len() == 1 {
-            return Ok(Some(entries.pop().unwrap().arg));
+            return Ok(Some(Val::Done(entries.pop().unwrap().arg)));
         }
-        let result = self.build_entries(head, &entries, orig)?;
-        if clean && !self.clean.contains_key(&(key(&result), self.mode)) {
-            self.clean.insert((key(&result), self.mode), (result.clone(), entries));
+        if !clean {
+            return Ok(Some(Val::Done(self.build_entries(head, entries, orig)?)));
         }
-        Ok(Some(result))
+        Ok(Some(self.pending(head, taken, orig)))
+    }
+
+    fn pending(&self, head: &Bound<'py, Expr>, taken: Taken<'py>, orig: &Bound<'py, Expr>) -> Val<'py> {
+        let Taken { entries, literals, hashes } = taken;
+        Val::Sum(Box::new(Pending { head: head.clone(), entries, orig: orig.clone(), mode: self.mode, literals, hashes }))
+    }
+
+    fn take_entries(&mut self, vals: &mut Vec<Val<'py>>, ri: usize) -> Option<Taken<'py>> {
+        if let Val::Done(b) = &vals[ri] {
+            let (_, entries) = self.clean.remove(&(key(b), self.mode))?;
+            let literals = entries.iter().filter(|e| is_literal(&e.arg)).count();
+            let mut hashes = FxHashMap::default();
+            for e in &entries {
+                *hashes.entry(e.hash).or_insert(0) += 1;
+            }
+            return Some(Taken { entries, literals, hashes });
+        }
+        let Val::Sum(p) = vals.swap_remove(ri) else { unreachable!() };
+        let Pending { entries, literals, hashes, .. } = *p;
+        Some(Taken { entries, literals, hashes })
     }
 
     fn build_entries(&self, head: &Bound<'py, Expr>, entries: &[Entry<'py>], orig: &Bound<'py, Expr>) -> PyResult<Bound<'py, Expr>> {
