@@ -38,15 +38,17 @@ def domain_of(e):
 
 ## Parameters and result
 
-A public function, one whose name has no leading underscore, may also say
-what each parameter is and what the function returns, in SymPy's layout,
-between the first line and the examples.
+A function is user-facing when its docstring has a `Parameters` section,
+between the first line and the examples. Those are the functions in the
+documentation. Every other function has a first line and examples only.
+A function whose name has a leading underscore is never user-facing.
 
 - A section is its heading, a line of `=` of the same length and a blank line,
-  then its entries.
+  then its entries, in SymPy's layout.
 - `Parameters` has one entry for each parameter, in the order of the signature:
   `name : type`, with the description indented under it.
-- `Returns` has one entry: the type, with the description indented under it.
+- `Returns` follows unless the function returns nothing. It has one entry: the
+  type, with the description indented under it.
 - The type is what to pass, as a Python type or a short role: `bool`, `int`,
   `expression`, `function`, `pattern`, `condition`, `callable`,
   `dict of pattern to expression`. Add `, optional` where there is a default.
@@ -123,10 +125,11 @@ No README and no other Markdown file.
 them with `tests/prose_budget.txt`. A file that is not listed has a budget
 of 0.
 
-- The first line of a docstring is not counted. On a public function, neither
-  is `Parameters` when it has the parameters in order, each with a type, nor
-  `Returns` when it has one entry. `Args:` and `Returns:` are not counted
-  either until the docstrings that have them are converted.
+- The first line of a docstring is not counted. Neither are `Parameters` and
+  `Returns` where the function has no leading underscore, `Parameters` has
+  the parameters in order, each with a type, and `Returns` is there unless
+  the function returns nothing. `Args:` and `Returns:` are not counted either
+  until the docstrings that have them are converted.
 - After removing prose, run `python tests/test_prose.py` and commit the
   lower budget.
 - Do not raise a number or add a file to the budget unless the owner asks.
