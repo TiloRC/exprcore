@@ -732,10 +732,10 @@ impl<'py> Normaliser<'py> {
         let is_count = |a: &E<'py>| is_literal(a) && same_kind(a.get().kind, count_kind);
         let places: Vec<usize> = if function_properties.is_commutative {
             args.iter().position(is_count).into_iter().collect()
-        } else if eq(&args_of(py, written.get())?[0], count)? {
-            vec![0]
         } else if args.is_empty() {
             return Err(PyIndexError::new_err("list index out of range"));
+        } else if eq(&args_of(py, written.get())?[0], count)? {
+            vec![0]
         } else {
             vec![args.len() - 1]
         };
