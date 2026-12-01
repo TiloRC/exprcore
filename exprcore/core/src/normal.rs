@@ -523,7 +523,9 @@ impl<'py> Normaliser<'py> {
                         && unsafe { pyo3::ffi::Py_REFCNT(frame.node.as_ptr()) } == 3;
                     if !unshared {
                         let done = self.materialise(value)?;
-                        if frame.generation == self.generation {
+                        let held = 2 + isize::from(done.is(&frame.node));
+                        let shared = unsafe { pyo3::ffi::Py_REFCNT(frame.node.as_ptr()) } > held;
+                        if shared && frame.generation == self.generation {
                             self.memo[self.mode].insert(key(&frame.node), (frame.node.clone(), done.clone()));
                         }
                         value = Val::Done(done);
