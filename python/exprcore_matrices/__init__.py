@@ -20,9 +20,8 @@ A number is not accepted where a matrix is expected.
     TypeError: Determinant expects MatrixKind(NumberKind), got NumberKind: x
 """
 
-from exprcore._core import declare_kind_family, set_operator
-from exprcore.domains import declare_function, names_awaiting_a_domain
-from exprcore.kinds import Many
+from exprcore.assumptions import declare_function, names_awaiting_a_domain
+from exprcore.core import Many, declare_kind_family, set_operator
 from exprcore_numbers.kinds import NumberKind
 
 __all__ = [

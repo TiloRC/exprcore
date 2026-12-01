@@ -3,14 +3,13 @@ from itertools import permutations
 
 import pytest
 
+from exprcore.assumptions import _has_a_value, true
+from exprcore.normalising import declare_properties
+from exprcore.normalising.normal_form import normalise
+from exprcore.rewriting import rewrite, rule
 from exprcore_numbers import Add, E, Lambda, Many, Mul, NumberKind, Pow, Rational, declare_function, declare_kind, sin
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.lean import to_lean
-from exprcore.logic import true
-from exprcore.normalising import normalise
-from exprcore.properties import declare_properties
-from exprcore.rewriting import _has_a_value, rewrite
-from exprcore.rules import rule
 
 
 def test_a_fraction_makes_a_literal_of_number_kind():
@@ -364,7 +363,7 @@ def test_rewrite_does_not_treat_a_rational_exponent_as_the_exponent_one():
 def test_rewrite_does_not_cancel_against_a_power_with_a_rational_exponent():
     x = NumberKind("x")
     e = Mul(x, Pow(x, Fraction(-1, 2)))
-    assert rewrite(e, rules, known=lambda condition: True) == e
+    assert rewrite(e, rules, ask=lambda condition: True) == e
 
 
 def test_normalise_puts_a_rational_literal_before_a_constant_as_it_does_an_integer():

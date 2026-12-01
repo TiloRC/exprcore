@@ -1,6 +1,7 @@
 import pytest
+from exprcore.assumptions import true
+from exprcore_logic import And
 from exprcore_numbers import BoolKind, Lambda, NumberKind, declare_constant, pi, sin
-from exprcore.logic import And, true
 
 x = NumberKind("x")
 

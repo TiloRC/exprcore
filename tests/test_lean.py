@@ -3,12 +3,13 @@ from pathlib import Path
 
 import exprcore_numbers as nr
 import pytest
+from exprcore.assumptions import true
+from exprcore.rewriting import rule
+from exprcore_logic import And, Not
+from exprcore_matrices import Matrix, Trace
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.calculus import Derivative, Integral, NumberFunction
 from exprcore_numbers.lean import to_lean, to_lean_example, to_lean_facts, to_lean_rule
-from exprcore.logic import And, Not, true
-from exprcore_matrices import Matrix, Trace
-from exprcore.rules import rule
 
 x, y = nr.NumberKind("x"), nr.NumberKind("y")
 p = nr.BoolKind("p")

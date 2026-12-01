@@ -10,10 +10,10 @@ from exprcore_numbers import (
     Add, E, FunctionKind, Lt, Many, Mul, NumberKind, Rational, cos, declare_constant,
     declare_function, declare_kind, pi, sin,
 )
-from exprcore._core import _compare_expressions as compare_expressions
-from exprcore.logic import true
-from exprcore.normalising import normalise
-from exprcore.properties import declare_properties
+from exprcore.assumptions import true
+from exprcore.core import _compare_expressions as compare_expressions
+from exprcore.normalising import declare_properties
+from exprcore.normalising.normal_form import normalise
 
 x, y = NumberKind("x"), NumberKind("y")
 two, ten = NumberKind(2), NumberKind(10)
@@ -277,7 +277,7 @@ def test_normalise_puts_the_ground_arguments_of_a_commutative_head_first():
 
 PRINT_IN_ORDER = """
 from functools import cmp_to_key
-from exprcore._core import _compare_expressions as compare_expressions
+from exprcore.core import _compare_expressions as compare_expressions
 from exprcore_numbers import Add, E, NumberKind, Rational, declare_kind, pi, sin
 x, y = NumberKind("x"), NumberKind("y")
 Other = declare_kind("Other", literals={literals}, literal_sort_key={literal_sort_key})

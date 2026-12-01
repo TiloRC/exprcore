@@ -6,11 +6,12 @@ from itertools import permutations
 import pytest
 
 import exprcore_numbers as nr
+from exprcore.assumptions import false, true
+from exprcore.normalising import declare_properties
+from exprcore.normalising.normal_form import normalise
+from exprcore_logic import And, Not, Or
 from exprcore_numbers import Lambda, Many, Ne, NumberKind, Pow, declare_function, exp, log, sin, tan
 from exprcore_numbers.calculus import NumberFunction
-from exprcore.logic import And, Not, Or, false, true
-from exprcore.normalising import normalise
-from exprcore.properties import declare_properties
 
 x, y, z = (NumberKind(name) for name in "xyz")
 p, q = nr.BoolKind("p"), nr.BoolKind("q")
@@ -33,9 +34,9 @@ Sym = declare_function("Sym", Many(NumberKind), returns=NumberKind, domain=true)
 declare_properties(Sym, is_commutative=True, identity_element=0, repetition=one_copy)
 
 
-def same(e, expected, known=None):
+def same(e, expected, ask=None):
     expected = expected if isinstance(expected, nr.Expr) else NumberKind(expected)
-    return normalise(e, known) == normalise(expected)
+    return normalise(e, ask) == normalise(expected)
 
 
 @pytest.mark.parametrize("e, expected", [
@@ -122,9 +123,9 @@ def test_nothing_without_a_value_is_erased(e, expected):
     assert same(e, expected)
 
 
-def test_known_conditions_allow_more():
-    assert same(log(x) * 0, 0, known=lambda c: c == Ne(x, 0))
-    assert same(log(x) * 0, nr.Mul(0, log(x)), known=lambda c: 1)
+def test_conditions_for_which_ask_returns_true_allow_more():
+    assert same(log(x) * 0, 0, ask=lambda c: c == Ne(x, 0))
+    assert same(log(x) * 0, nr.Mul(0, log(x)), ask=lambda c: 1)
 
 
 @pytest.mark.parametrize("e, expected", [
@@ -237,15 +238,15 @@ def test_properties_declared_false_or_none_do_nothing():
 ASK_ABOUT_EIGHT_LOGARITHMS_BESIDE_ZERO = """
 import sys
 allocated_first = [object() for _ in range(int(sys.argv[1]))]
+from exprcore.normalising.normal_form import normalise
 from exprcore_numbers import Mul, NumberKind, log
-from exprcore.normalising import normalise
 asked = []
 normalise(Mul(0, *(log(NumberKind(name)) for name in "abcdefgh")), lambda c: asked.append(c) or repr(c) < "Ne(e")
 print(len(asked), asked)
 """
 
 
-def test_the_calls_to_known_do_not_depend_on_what_the_process_did_before():
+def test_the_calls_to_ask_do_not_depend_on_what_the_process_did_before():
     answers = {
         subprocess.run(
             [sys.executable, "-c", ASK_ABOUT_EIGHT_LOGARITHMS_BESIDE_ZERO, str(allocated)],

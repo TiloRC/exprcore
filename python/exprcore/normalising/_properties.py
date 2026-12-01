@@ -1,7 +1,7 @@
 """
+    >>> from exprcore.core import Lambda
     >>> from exprcore_numbers import Add, Mul, NumberKind, Pow
     >>> from exprcore_numbers.calculus import NumberFunction
-    >>> from exprcore.functions import Lambda
     >>> Mul.properties
     Properties(is_associative=True, is_commutative=True, identity_element=1, absorbing_element=0, repetition=Lambda(count, factor, Pow(factor, count)))
     >>> Mul.properties.is_commutative, Mul.properties.identity_element
@@ -28,9 +28,9 @@
     AttributeError: 'Expr' object has no attribute 'properties'
 """
 
-from . import _core
-from .functions import is_lambda
-from .rules import _check_declared_function, flat, rule, unordered
+from exprcore import core
+from exprcore.core import is_lambda
+from exprcore.rewriting import _check_declared_function, flat, rule, unordered
 
 __all__ = ["declare_properties", "property_rules"]
 
@@ -80,8 +80,8 @@ def _bind(F, name, value):
 
 def _checked_repetition(F, template):
     """
+    >>> from exprcore.assumptions import true
     >>> from exprcore_numbers import BoolKind, Lambda, Mul, NumberKind, declare_function, log
-    >>> from exprcore.logic import true
     >>> count, term, p = NumberKind("count"), NumberKind("term"), BoolKind("p")
     >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind, domain=true)
     >>> _checked_repetition(G, Lambda((count, p), p))
@@ -134,8 +134,8 @@ def _check_counts_add(F, kind):
 
 def declare_properties(F, **given):
     """
+    >>> from exprcore.assumptions import true
     >>> from exprcore_numbers import NumberKind, declare_function
-    >>> from exprcore.logic import true
     >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind, domain=true)
     >>> declare_properties(G, is_commutative=1)
     Traceback (most recent call last):
@@ -165,7 +165,7 @@ def _properties_of(F):
     return _properties_of_function.get(F, _no_properties)
 
 
-_core._set_properties(_properties_of)
+core._set_properties(_properties_of)
 
 
 def property_rules(F):

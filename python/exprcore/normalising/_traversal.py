@@ -2,8 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 
-from ._core import Expr
-from .functions import is_lambda
+from exprcore.core import Expr, is_lambda
 
 __all__ = ["bottom_up", "bottom_up_every_node"]
 

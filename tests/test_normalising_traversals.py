@@ -2,10 +2,11 @@ import random
 
 import pytest
 
+from exprcore.assumptions import false, true
+from exprcore.normalising import bottom_up
+from exprcore.normalising.normal_form import _normalise_with, normalise
+from exprcore_logic import And, Not, Or
 from exprcore_numbers import Add, BoolKind, Lt, Mul, NumberKind, Pow, log, sin
-from exprcore.logic import And, Not, Or, false, true
-from exprcore.normalising import _normalise_with, normalise
-from exprcore.traversal import bottom_up
 
 x, y, z = (NumberKind(name) for name in "xyz")
 p, q = BoolKind("p"), BoolKind("q")
@@ -16,8 +17,8 @@ def flattening_associative_heads_first(at_node):
     return bottom_up(at_node, flat=lambda head: head.properties.is_associative)
 
 
-def normalise_flattening_first(e, known=None):
-    return _normalise_with(flattening_associative_heads_first, e, known)
+def normalise_flattening_first(e, ask=None):
+    return _normalise_with(flattening_associative_heads_first, e, ask)
 
 
 def test_both_traversals_remove_an_identity_element_inside_brackets():
@@ -55,10 +56,10 @@ def test_both_traversals_normalise_a_boolean_expression():
     assert normalise(e) == normalise_flattening_first(e) == And(p, q)
 
 
-def test_both_traversals_use_what_is_known():
+def test_both_traversals_use_what_ask_returns():
     e = Mul(Mul(log(x), 0), y)
-    known = lambda condition: True
-    assert normalise(e, known) == normalise_flattening_first(e, known) == n(0)
+    ask = lambda condition: True
+    assert normalise(e, ask) == normalise_flattening_first(e, ask) == n(0)
 
 
 def generated(rng, depth):

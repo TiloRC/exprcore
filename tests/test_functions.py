@@ -13,7 +13,7 @@ from exprcore_numbers import (
     declare_function,
     is_lambda,
 )
-from exprcore.logic import true
+from exprcore.assumptions import true
 
 x, y = NumberKind("x"), NumberKind("y")
 p = BoolKind("p")

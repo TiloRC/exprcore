@@ -1,8 +1,7 @@
 """Each function has a declared domain.
 
+    >>> from exprcore.assumptions import domain, domain_of, true
     >>> from exprcore_numbers import Ne, NumberKind, Pow, declare_function, log, sin
-    >>> from exprcore.domains import domain, domain_of
-    >>> from exprcore.logic import true
     >>> domain(log), domain(sin), domain(Pow)
     (Ne(x, 0), true, Or(Ne(base, 0), Gt(re(exp), 0)))
 
@@ -26,9 +25,10 @@ A domain must be a BoolKind expression whose symbols are all parameters.
     ValueError: the domain of f mentions y, which is not one of its parameters
 """
 
-from . import _core
-from ._core import Expr
-from .kinds import BoolKind
+from exprcore import core
+from exprcore.core import Expr
+
+from ._booleans import BoolKind
 
 __all__ = ["declare_function", "domain", "domain_of", "names_awaiting_a_domain"]
 
@@ -61,7 +61,7 @@ def declare_function(name, *parameters, returns, domain):
 
     if symbols:
         parameters = [symbol.kind for symbol in symbols]
-    function = _core.declare_function(
+    function = core.declare_function(
         name, *parameters, returns=returns, names=tuple(names)
     )
     if domain is not None:

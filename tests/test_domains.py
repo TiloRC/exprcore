@@ -1,8 +1,7 @@
 import pytest
+from exprcore.assumptions import domain, domain_of, true
 from exprcore_numbers import BoolKind, Eq, Lambda, Lt, Ne, NumberKind, Pow, Symbol, declare_function, log, sin, tan
 from exprcore_numbers.calculus import Derivative, Integral
-from exprcore.domains import domain, domain_of
-from exprcore.logic import true
 
 x, y = NumberKind("x"), NumberKind("y")
 
@@ -12,7 +11,7 @@ def test_declared_domains():
     assert repr(domain(log)) == "Ne(x, 0)"
     assert repr(domain(tan)) == "Ne(cos(x), 0)"
     assert repr(domain(Lt)) == "And(Eq(re(lhs), lhs), Eq(re(rhs), rhs))"
-    assert domain(Derivative) == true and domain(Lambda(x, x).head) == true
+    assert domain(Derivative) == true and domain(Lambda(x, x).head) is None
     assert domain(Integral) is None
 
 

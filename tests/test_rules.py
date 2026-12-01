@@ -1,8 +1,9 @@
 import exprcore_numbers.arithmetic_rules
 import pytest
+from exprcore.assumptions import true
+from exprcore.rewriting import flat, is_flat, is_unordered, rule, unordered
+from exprcore_logic import And
 from exprcore_numbers import Add, BoolKind, Lambda, Mul, Ne, NumberKind, Pow, declare_function
-from exprcore.logic import And, true
-from exprcore.rules import flat, is_flat, is_unordered, rule, unordered
 
 a, b = NumberKind("a"), NumberKind("b")
 
