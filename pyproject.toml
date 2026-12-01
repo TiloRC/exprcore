@@ -22,5 +22,5 @@ exclude = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "exprcore/tests", "exprcore_logic/tests", "exprcore_numbers/tests", "exprcore_matrices/tests"]
-markers = ["fuzz", "wheel"]
+markers = ["fuzz", "wheel", "area"]
 addopts = "-m 'not fuzz and not wheel'"
