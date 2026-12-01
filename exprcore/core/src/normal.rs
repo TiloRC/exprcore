@@ -225,7 +225,7 @@ pub(crate) struct Normaliser<'py> {
     generation: u64,
     kind_values: Vec<(usize, i64, Count<'py>)>,
     counted: FxHashMap<(usize, usize, usize), (Bound<'py, Expr>, Count<'py>, Bound<'py, Expr>)>,
-    clean: FxHashMap<(usize, usize), (Bound<'py, Expr>, Vec<(Bound<'py, Expr>, isize)>)>,
+    clean: FxHashMap<(usize, usize), (Bound<'py, Expr>, Vec<Entry<'py>>)>,
 }
 
 pub(crate) struct Choice {
@@ -829,8 +829,7 @@ impl<'py> Normaliser<'py> {
         let Some((_, rargs)) = parts(result.get()) else { return Ok(()) };
         let rargs = args_vec(self.py, rargs);
         if let Some(entries) = self.entries_if_clean(props, repetition, &rargs)? {
-            let bases = entries.into_iter().map(|e| (e.base, e.hash)).collect();
-            self.clean.insert((key(result), self.mode), (result.clone(), bases));
+            self.clean.insert((key(result), self.mode), (result.clone(), entries));
         }
         Ok(())
     }
@@ -857,7 +856,7 @@ impl<'py> Normaliser<'py> {
         } else {
             return Ok(None);
         };
-        let Some((rhead, rargs)) = parts(r.get()) else { return Ok(None) };
+        let Some((rhead, _)) = parts(r.get()) else { return Ok(None) };
         if !rhead.is(head) {
             return Ok(None);
         }
@@ -866,18 +865,18 @@ impl<'py> Normaliser<'py> {
                 return Ok(None);
             }
         }
-        let rargs = args_vec(py, rargs);
+        let rkey = (key(r), self.mode);
         let t_literal = matches!(t.get().form, Form::Literal { .. });
-        if t_literal
-            && self.evaluations.contains_key(&key(head))
-            && rargs.iter().all(|a| matches!(a.get().form, Form::Literal { .. }))
-        {
-            return Ok(None);
-        }
         let folds = self.evaluations.contains_key(&key(head));
-        let r_literals = if folds { rargs.iter().filter(|a| is_literal(a)).count() } else { 0 };
-        if r_literals > 1 || (folds && t_literal && r_literals > 0) {
-            return Ok(None);
+        if folds {
+            let entries = &self.clean.get(&rkey).unwrap().1;
+            if t_literal && entries.iter().all(|e| is_literal(&e.arg)) {
+                return Ok(None);
+            }
+            let r_literals = entries.iter().filter(|e| is_literal(&e.arg)).count();
+            if r_literals > 1 || (t_literal && r_literals > 0) {
+                return Ok(None);
+            }
         }
         if let Some(absorbing) = &props.absorbing {
             if structural_eq(t, absorbing.bind(py))? {
@@ -895,97 +894,102 @@ impl<'py> Normaliser<'py> {
         }
         let (t_count, t_base) = self.counted_memo(t, repetition)?;
         let Some(t_hash) = t_base.get().hash else { return Ok(None) };
-        let bases = self.clean.get(&(key(r), self.mode)).unwrap().1.clone();
         let mut matched = None;
         let mut collides = false;
-        for (j, (base, hash)) in bases.iter().enumerate() {
-            if *hash == t_hash && structural_eq(base, &t_base)? {
-                if folds && (t_literal || is_literal(&rargs[j])) {
-                    collides = true;
-                    continue;
+        {
+            let Some((_, entries)) = self.clean.get(&rkey) else { return Ok(None) };
+            for (j, e) in entries.iter().enumerate() {
+                if e.hash == t_hash && structural_eq(&e.base, &t_base)? {
+                    if folds && (t_literal || is_literal(&e.arg)) {
+                        collides = true;
+                        continue;
+                    }
+                    matched = Some((j, e.arg.clone(), e.base.clone()));
+                    break;
                 }
-                matched = Some(j);
-                break;
             }
         }
-        let mut entries: Vec<Entry<'py>> = rargs
-            .iter()
-            .zip(bases)
-            .map(|(arg, (base, hash))| Entry { arg: arg.clone(), base, hash })
-            .collect();
-        match matched {
-            None => {
-                let position = insertion_point(&entries, t, r_first)?;
-                entries.insert(position, Entry { arg: t.clone(), base: t_base, hash: t_hash });
+        let Some((j, other_arg, other_base)) = matched else {
+            let Some((_, mut entries)) = self.clean.remove(&rkey) else { return Ok(None) };
+            let position = insertion_point(&entries, t, r_first)?;
+            entries.insert(position, Entry { arg: t.clone(), base: t_base, hash: t_hash });
+            let result = self.build_entries(head, &entries, orig)?;
+            if !collides && !self.clean.contains_key(&(key(&result), self.mode)) {
+                self.clean.insert((key(&result), self.mode), (result.clone(), entries));
             }
-            Some(j) => {
-                if self.ask.is_some() {
-                    return Ok(None);
-                }
-                let other = entries.remove(j);
-                let (o_count, _) = self.counted_memo(&other.arg, repetition)?;
-                let order = compare_checked(&other.arg, t)?;
-                let other_first = order.is_lt() || (order.is_eq() && r_first);
-                let o = Copies { count: o_count, base: other.base.clone(), arg: other.arg.clone() };
-                let n = Copies { count: t_count, base: t_base.clone(), arg: t.clone() };
-                let members = if other_first { [o, n] } else { [n, o] };
-                let mut out = Vec::new();
-                self.combined(repetition, &members, &mut out)?;
-                for w in &out {
-                    if is_literal(w) || self.excluded(&props, w)? {
-                        return Ok(None);
-                    }
-                }
-                let mut clean = true;
-                for w in out {
-                    let position = insertion_point(&entries, &w, true)?;
-                    let mut entry = Entry { arg: w.clone(), base: w.clone(), hash: 0 };
-                    if clean {
-                        if self.excluded(&props, &w)? {
-                            clean = false;
-                        } else {
-                            let (_, base) = self.counted_memo(&w, repetition)?;
-                            match base.get().hash {
-                                None => clean = false,
-                                Some(hash) => {
-                                    for e in &entries {
-                                        if e.hash == hash && structural_eq(&e.base, &base)? {
-                                            clean = false;
-                                            break;
-                                        }
-                                    }
-                                    entry.base = base;
-                                    entry.hash = hash;
+            return Ok(Some(result));
+        };
+        if self.ask.is_some() {
+            return Ok(None);
+        }
+        let (o_count, _) = self.counted_memo(&other_arg, repetition)?;
+        let order = compare_checked(&other_arg, t)?;
+        let other_first = order.is_lt() || (order.is_eq() && r_first);
+        let o = Copies { count: o_count, base: other_base, arg: other_arg.clone() };
+        let n = Copies { count: t_count, base: t_base, arg: t.clone() };
+        let members = if other_first { [o, n] } else { [n, o] };
+        let mut out = Vec::new();
+        self.combined(repetition, &members, &mut out)?;
+        for w in &out {
+            if is_literal(w) || self.excluded(&props, w)? {
+                return Ok(None);
+            }
+        }
+        let Some((_, mut entries)) = self.clean.remove(&rkey) else { return Ok(None) };
+        if !entries.get(j).is_some_and(|e| e.arg.is(&other_arg)) {
+            self.clean.insert(rkey, (r.clone(), entries));
+            return Ok(None);
+        }
+        entries.remove(j);
+        let mut clean = true;
+        for w in out {
+            let position = insertion_point(&entries, &w, true)?;
+            let mut entry = Entry { arg: w.clone(), base: w.clone(), hash: 0 };
+            if clean {
+                if self.excluded(&props, &w)? {
+                    clean = false;
+                } else {
+                    let (_, base) = self.counted_memo(&w, repetition)?;
+                    match base.get().hash {
+                        None => clean = false,
+                        Some(hash) => {
+                            for e in &entries {
+                                if e.hash == hash && structural_eq(&e.base, &base)? {
+                                    clean = false;
+                                    break;
                                 }
                             }
+                            entry.base = base;
+                            entry.hash = hash;
                         }
                     }
-                    entries.insert(position, entry);
                 }
-                if entries.is_empty() {
-                    if let Some(identity) = &props.identity {
-                        return Ok(Some(identity.bind(py).clone()));
-                    }
-                }
-                if entries.len() == 1 {
-                    return Ok(Some(entries.pop().unwrap().arg));
-                }
-                let args: Vec<Bound<'py, Expr>> = entries.iter().map(|e| e.arg.clone()).collect();
-                let result = self.build(head, args, Some(orig))?;
-                if clean && !self.clean.contains_key(&(key(&result), self.mode)) {
-                    let bases = entries.into_iter().map(|e| (e.base, e.hash)).collect();
-                    self.clean.insert((key(&result), self.mode), (result.clone(), bases));
-                }
-                return Ok(Some(result));
+            }
+            entries.insert(position, entry);
+        }
+        if entries.is_empty() {
+            if let Some(identity) = &props.identity {
+                return Ok(Some(identity.bind(py).clone()));
             }
         }
-        let args: Vec<Bound<'py, Expr>> = entries.iter().map(|e| e.arg.clone()).collect();
-        let result = self.build(head, args, Some(orig))?;
-        if !collides && !self.clean.contains_key(&(key(&result), self.mode)) {
-            let bases = entries.into_iter().map(|e| (e.base, e.hash)).collect();
-            self.clean.insert((key(&result), self.mode), (result.clone(), bases));
+        if entries.len() == 1 {
+            return Ok(Some(entries.pop().unwrap().arg));
+        }
+        let result = self.build_entries(head, &entries, orig)?;
+        if clean && !self.clean.contains_key(&(key(&result), self.mode)) {
+            self.clean.insert((key(&result), self.mode), (result.clone(), entries));
         }
         Ok(Some(result))
+    }
+
+    fn build_entries(&self, head: &Bound<'py, Expr>, entries: &[Entry<'py>], orig: &Bound<'py, Expr>) -> PyResult<Bound<'py, Expr>> {
+        if let Some((h, oargs)) = parts(orig.get()) {
+            let oargs = oargs.bind(self.py);
+            if h.is(head) && oargs.len() == entries.len() && oargs.iter().zip(entries).all(|(a, e)| a.is(&e.arg)) {
+                return Ok(orig.clone());
+            }
+        }
+        apply(head, &PyTuple::new(self.py, entries.iter().map(|e| &e.arg))?)
     }
 
     fn kind_value(&mut self, kind: KindRef, n: i64) -> PyResult<Count<'py>> {
