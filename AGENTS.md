@@ -6,6 +6,9 @@ Write no prose. Show what the code does with an example that a test runs.
 
 Doctests. One line of text above a group of examples is allowed.
 
+A docstring is not required. Most functions are clearer with an example.
+A small function is often clearer with no docstring.
+
 Where the name and the parameters do not say what a function does, the
 first line may be one simple sentence that does.
 
@@ -39,9 +42,10 @@ def domain_of(e):
 ## Parameters and result
 
 A function is user-facing when its docstring has a `Parameters` section,
-between the first line and the examples. Those are the functions in the
-documentation. Every other function has a first line and examples only.
-A function whose name has a leading underscore is never user-facing.
+after the first line and before any examples. Those are the functions in the
+documentation. The docstring of any other function, if it has one, is at most
+a first line and examples. A function whose name has a leading underscore is
+never user-facing.
 
 - A section is its heading, a line of `=` of the same length and a blank line,
   then its entries, in SymPy's layout.
