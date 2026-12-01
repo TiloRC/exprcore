@@ -8,7 +8,7 @@ __all__ = ["bottom_up", "bottom_up_every_node"]
 
 
 def _never(head: Expr) -> bool:
-    return False
+    return bool(False)
 
 
 def bottom_up(
