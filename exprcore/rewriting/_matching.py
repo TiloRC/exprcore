@@ -34,14 +34,22 @@ __all__ = ["rewrite"]
 def rewrite(e, rules, ask=None):
     """Apply the rules to e until none applies.
 
-    Args:
-        e: The expression to rewrite.
-        rules: The rules to try, in order.
-        ask: Called as ask(condition). Returns True if condition holds, False if it does
-            not, and None if it cannot tell. A rule that needs condition applies only where
-            ask returns True.
+    Parameters
+    ==========
 
-    Returns:
+    e : expression
+        The expression to rewrite.
+    rules : list of Rule
+        The rules to try, in order.
+    ask : callable, optional
+        Called as ask(condition). Returns True if condition holds, False if it does
+        not, and None if it cannot tell. A rule that needs condition applies only where
+        ask returns True.
+
+    Returns
+    =======
+
+    expression
         The rewritten expression.
     """
     if not isinstance(e, Expr):

@@ -12,22 +12,36 @@ BUDGET = ROOT / "tests" / "prose_budget.txt"
 EXEMPT = {"AGENTS.md"}
 
 
-def entry_names(body):
+def entries(lines, start):
     """
-    >>> entry_names(["    a: One.", "    *rest: Others,", "        at length."])
+    >>> entries(["", "a : int", "    One.", "", "b", "    Other,", "    at length.", "", ">>> 1"], 0)
+    (['a : int', 'b'], 7)
+    >>> entries(["a : int", "b : int", "    Both."], 0)
+    ([], 0)
+    """
+    headers = []
+    end = start
+    while True:
+        i = end
+        while i < len(lines) and not lines[i].strip():
+            i += 1
+        if i + 1 >= len(lines) or lines[i].startswith((" ", ">>>")) or not lines[i + 1].startswith(" "):
+            return headers, end
+        headers.append(lines[i])
+        end = i + 1
+        while end < len(lines) and lines[end].startswith(" "):
+            end += 1
+
+
+def entry_names(headers):
+    """
+    >>> entry_names(["a : int", "*rest : expression, optional"])
     ['a', 'rest']
-    >>> entry_names(["    Not an entry."]) is None
-    True
+    >>> entry_names(["a : int", "b"]) is None, entry_names(["a: int"]) is None
+    (True, True)
     """
-    indent = len(body[0]) - len(body[0].lstrip())
-    names = []
-    for line in body:
-        if len(line) - len(line.lstrip()) == indent:
-            entry = re.match(r"\*{0,2}(\w+): \S", line.strip())
-            if entry is None:
-                return None
-            names.append(entry.group(1))
-    return names
+    found = [re.fullmatch(r"\*{0,2}(\w+) : \S.*", header) for header in headers]
+    return [entry.group(1) for entry in found] if all(found) else None
 
 
 def without_sections(doc, parameters):
@@ -35,13 +49,11 @@ def without_sections(doc, parameters):
     kept = []
     i = 0
     while i < len(lines):
-        end = i + 1
-        while end < len(lines) and lines[end].startswith(" "):
-            end += 1
-        body = lines[i + 1:end]
-        returns = lines[i] == "Returns:" and body
-        args = lines[i] == "Args:" and body and entry_names(body) == parameters
-        if returns or args:
+        heading = lines[i] in ("Parameters", "Returns") and lines[i + 1:i + 2] == ["=" * len(lines[i])]
+        headers, end = entries(lines, i + 2) if heading else ([], i)
+        returns = lines[i] == "Returns" and len(headers) == 1
+        named = lines[i] == "Parameters" and headers and entry_names(headers) == parameters
+        if returns or named:
             i = end
         else:
             kept.append(lines[i])
@@ -62,22 +74,31 @@ def docstring_prose(doc, parameters=None):
     >>> docstring_prose("    >>> 1 + 1\\n    2\\n\\nAfter the last example.")
     1
 
-    Args and Returns are free where parameters lists the names that Args has to explain.
+    Parameters and Returns are free where parameters lists the names that Parameters has to explain, each with a type.
 
-    >>> sections = "Args:\\n    a: One.\\n    b: Other,\\n        at length.\\n\\nReturns:\\n    Both.\\n"
+    >>> explained = "Parameters\\n==========\\n\\na : int\\n    One.\\nb : int, optional\\n    Other,\\n    at length.\\n"
+    >>> sections = explained + "\\nReturns\\n=======\\n\\nint\\n    Both.\\n"
     >>> example = "\\n>>> 1 + 1\\n2\\n"
     >>> docstring_prose("Add." + "\\n\\n" + sections + example, ["a", "b"])
     0
     >>> docstring_prose("Add." + "\\n\\n" + sections + example)
-    7
+    12
     >>> docstring_prose("Add." + "\\n\\n" + sections + example, ["b", "a"])
-    5
+    8
     >>> docstring_prose("Add." + "\\n\\n" + sections + example, ["a", "b", "c"])
-    5
+    8
+    >>> docstring_prose("Add." + "\\n\\n" + sections.replace("a : int", "a"), ["a", "b"])
+    8
+    >>> docstring_prose("Add." + "\\n\\n" + sections.replace("=======\\n\\nint", "=======\\n\\nint\\n    One.\\nint") + example, ["a", "b"])
+    7
+    >>> docstring_prose("Add." + "\\n\\n" + sections.replace("==========", "----------") + example, ["a", "b"])
+    8
     >>> docstring_prose("Add." + "\\n\\n" + sections + "\\nMore to say." + example, ["a", "b"])
     2
-    >>> docstring_prose("Add.\\n\\nRaises:\\n    Error: Sometimes.\\n" + example, [])
-    3
+    >>> docstring_prose("Add.\\n\\nRaises\\n======\\n\\nError\\n    Sometimes.\\n" + example, [])
+    5
+    >>> docstring_prose("Add.\\n\\nArgs:\\n    a: One.\\n\\nReturns:\\n    Two.\\n" + example, ["a"])
+    5
     """
     if parameters is not None:
         doc = without_sections(doc, parameters)
@@ -116,10 +137,9 @@ def python_prose(source):
     2
     >>> python_prose('def f():\\n    "What f does,\\\\nat length."\\n')
     2
-    >>> python_prose('def f(a):\\n    "Add.\\\\n\\\\nArgs:\\\\n    a: One.\\\\n\\\\nReturns:\\\\n    Two."\\n')
-    0
-    >>> python_prose('def _f(a):\\n    "Add.\\\\n\\\\nArgs:\\\\n    a: One.\\\\n\\\\nReturns:\\\\n    Two."\\n')
-    5
+    >>> documented = '"Add.\\\\n\\\\nParameters\\\\n==========\\\\n\\\\na : int\\\\n    One.\\\\n\\\\nReturns\\\\n=======\\\\n\\\\nint\\\\n    Two."\\n'
+    >>> python_prose("def f(a):\\n    " + documented), python_prose("def _f(a):\\n    " + documented)
+    (0, 9)
     """
     count = 0
     for token in tokenize.generate_tokens(io.StringIO(source).readline):

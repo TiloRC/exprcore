@@ -17,14 +17,21 @@ def bottom_up(
 ) -> Callable[[Expr], Expr]:
     """Return a function walk(e).
 
-    Args:
-        at_node: Called as at_node(head, args) for e and for everything inside it that
-            has a head, innermost first, skipping lambdas whole. head and args are what
-            walk returned for e.head and each of e.args.
-        flat: Called as flat(e.head). If true, arguments of e with that same head are
-            replaced by their own arguments first, and so on.
+    Parameters
+    ==========
 
-    Returns:
+    at_node : callable
+        Called as at_node(head, args) for e and for everything inside it that
+        has a head, innermost first, skipping lambdas whole. head and args are what
+        walk returned for e.head and each of e.args.
+    flat : callable, optional
+        Called as flat(e.head). If true, arguments of e with that same head are
+        replaced by their own arguments first, and so on.
+
+    Returns
+    =======
+
+    callable
         walk, where walk(e) is what at_node returned for e, or e itself if at_node
         was not called for e.
 
@@ -105,14 +112,21 @@ def bottom_up_every_node(
 ) -> Callable[[Expr], Expr]:
     """Return a function walk(e) that calls at_node wherever a constructor would run.
 
-    Args:
-        at_node: Called as at_node(head, args) for e and for everything inside it that
-            has a head, innermost first, skipping lambdas whole. head and args are what
-            walk returned for e.head and each of e.args, except that where flat(head) an
-            argument with that same head is replaced by its own arguments.
-        flat: Called as flat(head).
+    Parameters
+    ==========
 
-    Returns:
+    at_node : callable
+        Called as at_node(head, args) for e and for everything inside it that
+        has a head, innermost first, skipping lambdas whole. head and args are what
+        walk returned for e.head and each of e.args, except that where flat(head) an
+        argument with that same head is replaced by its own arguments.
+    flat : callable, optional
+        Called as flat(head).
+
+    Returns
+    =======
+
+    callable
         walk, where walk(e) is what at_node returned for e, or e itself if at_node
         was not called for e.
 

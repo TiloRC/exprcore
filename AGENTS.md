@@ -38,12 +38,18 @@ def domain_of(e):
 
 ## Parameters and result
 
-A public function may also say what each parameter is and what the function
-returns, in Google style, between the first line and the examples.
+A public function, one whose name has no leading underscore, may also say
+what each parameter is and what the function returns, in SymPy's layout,
+between the first line and the examples.
 
-- `Args:` has one entry for each parameter, in the order of the signature.
-- `Returns:` has one entry.
-- No types: the signature has them.
+- A section is its heading, a line of `=` of the same length and a blank line,
+  then its entries.
+- `Parameters` has one entry for each parameter, in the order of the signature:
+  `name : type`, with the description indented under it.
+- `Returns` has one entry: the type, with the description indented under it.
+- The type is what to pass, as a Python type or a short role: `bool`, `int`,
+  `expression`, `function`, `pattern`, `condition`, `callable`,
+  `dict of pattern to expression`. Add `, optional` where there is a default.
 - No other section and no other paragraph.
 - Use what a reader can type and check, such as `e.head` or `ask(condition)`,
   not a term that needs a definition.
@@ -55,14 +61,22 @@ Good:
 def rewrite(e, rules, ask=None):
     """Apply the rules to e until none applies.
 
-    Args:
-        e: The expression to rewrite.
-        rules: The rules to try, in order.
-        ask: Called as ask(condition). Returns True if condition holds, False
-            if it does not, and None if it cannot tell. A rule that needs
-            condition applies only where ask returns True.
+    Parameters
+    ==========
 
-    Returns:
+    e : expression
+        The expression to rewrite.
+    rules : list of Rule
+        The rules to try, in order.
+    ask : callable, optional
+        Called as ask(condition). Returns True if condition holds, False
+        if it does not, and None if it cannot tell. A rule that needs
+        condition applies only where ask returns True.
+
+    Returns
+    =======
+
+    expression
         The rewritten expression.
 
     >>> rewrite(x / x, rules, ask=lambda condition: True)
@@ -81,6 +95,11 @@ def rewrite(e, rules, ask=None):
 
     Args:
         e (Expr): The expression to rewrite.
+
+    Parameters
+    ----------
+    rules
+        The rules to try, in order.
     """
 ```
 
@@ -104,8 +123,9 @@ No README and no other Markdown file.
 them with `tests/prose_budget.txt`. A file that is not listed has a budget
 of 0.
 
-- The first line of a docstring is not counted, and neither are `Args:` and
-  `Returns:` on a public function when `Args:` has the parameters in order.
+- The first line of a docstring is not counted. On a public function, neither
+  is `Parameters` when it has the parameters in order, each with a type, nor
+  `Returns` when it has one entry.
 - After removing prose, run `python tests/test_prose.py` and commit the
   lower budget.
 - Do not raise a number or add a file to the budget unless the owner asks.
