@@ -245,7 +245,7 @@ pub(crate) struct Normaliser<'py> {
     generation: u64,
     kind_values: Vec<(usize, i64, Count<'py>)>,
     counted: FxHashMap<(usize, usize, usize), (Bound<'py, Expr>, Count<'py>, Bound<'py, Expr>)>,
-    clean: FxHashMap<(usize, usize), (Bound<'py, Expr>, Vec<Entry<'py>>)>,
+    clean: FxHashMap<(usize, usize), (Bound<'py, Expr>, Option<Vec<Entry<'py>>>)>,
 }
 
 pub(crate) struct Choice {
@@ -262,7 +262,30 @@ struct Entry<'py> {
 }
 
 fn sort_exprs<'py>(items: &mut [Bound<'py, Expr>]) -> PyResult<()> {
+    if items.len() > 8 && sort_symbols(items)? {
+        return Ok(());
+    }
     sort_by_expr(items, |e| e)
+}
+
+fn sort_symbols<'py>(items: &mut [Bound<'py, Expr>]) -> PyResult<bool> {
+    let kind = items[0].get().kind;
+    let mut names = Vec::with_capacity(items.len());
+    for item in items.iter() {
+        match &item.get().form {
+            Form::Symbol { name } if same_kind(item.get().kind, kind) => names.push(name.bind(item.py()).clone()),
+            _ => return Ok(false),
+        }
+    }
+    let texts = names.iter().map(|n| n.to_cow()).collect::<PyResult<Vec<_>>>()?;
+    if texts.windows(2).all(|w| w[0] <= w[1]) {
+        return Ok(true);
+    }
+    let mut order: Vec<usize> = (0..items.len()).collect();
+    order.sort_by(|&a, &b| texts[a].cmp(&texts[b]));
+    let sorted: Vec<Bound<'py, Expr>> = order.iter().map(|&i| items[i].clone()).collect();
+    items.clone_from_slice(&sorted);
+    Ok(true)
 }
 
 fn sort_by_expr<'py, T>(items: &mut [T], get: impl Fn(&T) -> &Bound<'py, Expr>) -> PyResult<()> {
@@ -536,7 +559,7 @@ impl<'py> Normaliser<'py> {
             Val::Sum(pending) => {
                 let Pending { head, entries, orig, mode, .. } = *pending;
                 let result = self.build_entries(&head, &entries, &orig)?;
-                self.clean.entry((key(&result), mode)).or_insert_with(|| (result.clone(), entries));
+                self.clean.entry((key(&result), mode)).or_insert_with(|| (result.clone(), Some(entries)));
                 Ok(result)
             }
         }
@@ -685,7 +708,8 @@ impl<'py> Normaliser<'py> {
         let result = self.build(head, args, orig)?;
         if props.comm && props.assoc {
             if let Some(repetition) = &props.repetition {
-                self.note_if_clean(&props, repetition, &result)?;
+                let _ = repetition;
+                self.note_if_clean(&result);
             }
         }
         Ok(result)
@@ -822,6 +846,15 @@ impl<'py> Normaliser<'py> {
     }
 
     fn counted_memo(&mut self, arg: &Bound<'py, Expr>, repetition: &Repetition) -> PyResult<(Count<'py>, Bound<'py, Expr>)> {
+        if repetition.written_is_base {
+            return Ok((Count::Int(1), arg.clone()));
+        }
+        let written_head = parts(repetition.written.bind(self.py).get()).map(|(h, _)| h.as_ptr());
+        match parts(arg.get()) {
+            Some((h, _)) if Some(h.as_ptr()) == written_head => {}
+            Some(_) => {}
+            None => return Ok((self.kind_value(repetition.count_kind, 1)?, arg.clone())),
+        }
         let k = (key(arg), repetition as *const Repetition as usize, self.mode);
         if let Some((_, count, base)) = self.counted.get(&k) {
             return Ok((count.clone(), base.clone()));
@@ -867,16 +900,40 @@ impl<'py> Normaliser<'py> {
         Ok(Some(entries))
     }
 
-    fn note_if_clean(&mut self, props: &Props, repetition: &Repetition, result: &Bound<'py, Expr>) -> PyResult<()> {
-        if self.clean.contains_key(&(key(result), self.mode)) {
-            return Ok(());
+    fn note_if_clean(&mut self, result: &Bound<'py, Expr>) {
+        self.clean.entry((key(result), self.mode)).or_insert_with(|| (result.clone(), None));
+    }
+
+    fn is_clean(&mut self, v: &Val<'py>) -> PyResult<bool> {
+        let b = match v {
+            Val::Sum(p) => return Ok(p.mode == self.mode),
+            Val::Done(b) => b,
+        };
+        let k = (key(b), self.mode);
+        match self.clean.get(&k) {
+            None => return Ok(false),
+            Some((_, Some(_))) => return Ok(true),
+            Some((_, None)) => {}
         }
-        let Some((_, rargs)) = parts(result.get()) else { return Ok(()) };
-        let rargs = args_vec(self.py, rargs);
-        if let Some(entries) = self.entries_if_clean(props, repetition, &rargs)? {
-            self.clean.insert((key(result), self.mode), (result.clone(), entries));
+        let (rhead, rargs) = parts(b.get()).unwrap();
+        let props = self.props_of(rhead.bind(self.py))?;
+        let found = match props.as_ref().and_then(|p| p.repetition.as_ref().map(|r| (p, r))) {
+            Some((props, repetition)) => {
+                let rargs = args_vec(self.py, rargs);
+                self.entries_if_clean(props, repetition, &rargs)?
+            }
+            None => None,
+        };
+        match found {
+            Some(entries) => {
+                self.clean.insert(k, (b.clone(), Some(entries)));
+                Ok(true)
+            }
+            None => {
+                self.clean.remove(&k);
+                Ok(false)
+            }
         }
-        Ok(())
     }
 
     fn incremental(
@@ -895,13 +952,9 @@ impl<'py> Normaliser<'py> {
             return Ok(None);
         }
         let mode = self.mode;
-        let is_r = |this: &Self, v: &Val<'py>| match v {
-            Val::Sum(p) => p.mode == mode,
-            Val::Done(b) => this.clean.contains_key(&(key(b), mode)),
-        };
-        let (r_first, ri) = if is_r(self, &vals[0]) {
+        let (r_first, ri) = if self.is_clean(&vals[0])? {
             (true, 0)
-        } else if is_r(self, &vals[1]) {
+        } else if self.is_clean(&vals[1])? {
             (false, 1)
         } else {
             return Ok(None);
@@ -931,8 +984,8 @@ impl<'py> Normaliser<'py> {
             let (r_literals, r_len) = match &vals[ri] {
                 Val::Sum(p) => (p.literals, p.entries.len()),
                 Val::Done(b) => match self.clean.get(&(key(b), mode)) {
-                    Some((_, e)) => (e.iter().filter(|e| is_literal(&e.arg)).count(), e.len()),
-                    None => return Ok(None),
+                    Some((_, Some(e))) => (e.iter().filter(|e| is_literal(&e.arg)).count(), e.len()),
+                    _ => return Ok(None),
                 },
             };
             if t_literal && r_literals == r_len {
@@ -965,8 +1018,8 @@ impl<'py> Normaliser<'py> {
                 Val::Sum(p) if !p.hashes.contains_key(&t_hash) => &[],
                 Val::Sum(p) => &p.entries,
                 Val::Done(b) => match self.clean.get(&(key(b), mode)) {
-                    Some((_, e)) => e,
-                    None => return Ok(None),
+                    Some((_, Some(e))) => e,
+                    _ => return Ok(None),
                 },
             };
             for (j, e) in entries.iter().enumerate() {
@@ -1012,7 +1065,7 @@ impl<'py> Normaliser<'py> {
             Val::Done(b) => self
                 .clean
                 .get(&(key(b), mode))
-                .is_some_and(|(_, e)| e.get(j).is_some_and(|e| e.arg.is(&other_arg))),
+                .is_some_and(|(_, e)| e.as_ref().and_then(|e| e.get(j)).is_some_and(|e| e.arg.is(&other_arg))),
         };
         if !still_there {
             return Ok(None);
@@ -1079,6 +1132,7 @@ impl<'py> Normaliser<'py> {
     fn take_entries(&mut self, vals: &mut Vec<Val<'py>>, ri: usize) -> Option<Taken<'py>> {
         if let Val::Done(b) = &vals[ri] {
             let (_, entries) = self.clean.remove(&(key(b), self.mode))?;
+            let entries = entries?;
             let literals = entries.iter().filter(|e| is_literal(&e.arg)).count();
             let mut hashes = FxHashMap::default();
             for e in &entries {
