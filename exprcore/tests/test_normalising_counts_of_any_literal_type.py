@@ -188,7 +188,7 @@ def test_a_function_that_is_not_commutative_combines_neighbouring_copies(c):
 def test_a_function_that_is_not_commutative_leaves_copies_that_are_not_neighbours_apart(c):
     a, b, _ = c.adds
     e = c.chain(c.scale(a, c.x), c.y, c.scale(b, c.x))
-    assert normalise(e) == e
+    assert normalise(e) == c.chain(c.scale(a, c.x), c.y, normalise(c.scale(b, c.x)))
 
 
 @for_every_count_kind

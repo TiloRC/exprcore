@@ -1,6 +1,6 @@
 import pytest
 
-from exprcore_numbers import Lambda, Mul, NumberKind, Pow
+from exprcore_numbers import IsInteger, Lambda, Mul, NumberKind, Pow
 
 
 def test_a_declared_flag_is_read_from_properties():
@@ -27,6 +27,7 @@ def test_iterating_lists_what_was_declared_in_the_order_declared():
         ("identity_element", NumberKind(1)),
         ("absorbing_element", NumberKind(0)),
         ("repetition", Lambda((count, factor), Pow(factor, count))),
+        ("regrouping", Lambda(count, IsInteger(count))),
     ]
 
 
@@ -67,7 +68,8 @@ def test_properties_cannot_be_replaced():
 def test_repr_shows_the_declared_properties():
     assert repr(Mul.properties) == (
         "Properties(is_associative=True, is_commutative=True, "
-        "identity_element=1, absorbing_element=0, repetition=Lambda(count, factor, Pow(factor, count)))"
+        "identity_element=1, absorbing_element=0, repetition=Lambda(count, factor, Pow(factor, count)), "
+        "regrouping=Lambda(count, IsInteger(count)))"
     )
 
 

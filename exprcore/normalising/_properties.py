@@ -3,13 +3,13 @@
     >>> from exprcore_numbers import Add, Mul, NumberKind, Pow
     >>> from exprcore_numbers.calculus import NumberFunction
     >>> Mul.properties
-    Properties(is_associative=True, is_commutative=True, identity_element=1, absorbing_element=0, repetition=Lambda(count, factor, Pow(factor, count)))
+    Properties(is_associative=True, is_commutative=True, identity_element=1, absorbing_element=0, repetition=Lambda(count, factor, Pow(factor, count)), regrouping=Lambda(count, IsInteger(count)))
     >>> Mul.properties.is_commutative, Mul.properties.identity_element
     (True, 1)
     >>> Pow.properties.is_commutative, Pow.properties.identity_element
     (False, None)
     >>> list(Add.properties)
-    [('is_associative', True), ('is_commutative', True), ('identity_element', 0), ('repetition', Lambda(count, term, Mul(count, term)))]
+    [('is_associative', True), ('is_commutative', True), ('identity_element', 0), ('repetition', Lambda(count, term, Mul(count, term))), ('regrouping', Lambda(count, true))]
     >>> x = NumberKind("x")
     >>> f, square = NumberFunction("f"), Lambda(x, x * x)
     >>> Pow.properties, list(f.properties), square.properties.is_associative
@@ -29,6 +29,7 @@
 """
 
 from exprcore import core
+from exprcore.assumptions import BoolKind, evaluate, false, true
 from exprcore.core import is_lambda
 from exprcore.rewriting import _check_declared_function, flat, rule, unordered
 
@@ -40,6 +41,7 @@ _defaults = {
     "identity_element": None,
     "absorbing_element": None,
     "repetition": None,
+    "regrouping": None,
 }
 _elements = {"identity_element", "absorbing_element"}
 
@@ -63,6 +65,7 @@ class Properties:
 
 
 _properties_of_function = {}
+_functions_with_copies_written_by = {}
 _no_properties = Properties({})
 
 
@@ -132,6 +135,113 @@ def _check_counts_add(F, kind):
         ) from error
 
 
+def _check_regrouping(F, bound):
+    """
+    >>> from exprcore.assumptions import true
+    >>> from exprcore_numbers import Lambda, Many, Mul, NumberKind, declare_function
+    >>> count, term = NumberKind("count"), NumberKind("term")
+    >>> G = declare_function("G", Many(NumberKind), returns=NumberKind, domain=true)
+    >>> scaled, always = Lambda((count, term), Mul(count, term)), Lambda(count, true)
+    >>> _check_regrouping(G, {"is_associative": True, "regrouping": always})
+    Traceback (most recent call last):
+        ...
+    TypeError: the regrouping of G needs a repetition that writes copies as a function of the count and the base
+    >>> _check_regrouping(G, {"repetition": scaled, "regrouping": always})
+    Traceback (most recent call last):
+        ...
+    TypeError: the regrouping of G needs is_associative=True
+    >>> _check_regrouping(G, {"is_associative": True, "repetition": scaled, "regrouping": Lambda(count, count)})
+    Traceback (most recent call last):
+        ...
+    TypeError: the regrouping of G must be a Lambda of a count of NumberKind and a BoolKind condition, got Lambda(count, count)
+    >>> _check_regrouping(G, {"is_associative": True, "repetition": scaled, "regrouping": Lambda(count, count < term)})
+    Traceback (most recent call last):
+        ...
+    TypeError: the regrouping of G must be true or false for the count 1, got Lt(1, term)
+    """
+    condition, template = bound["regrouping"], bound.get("repetition")
+    if template is None or template.args[2] == template.args[1]:
+        raise TypeError(
+            f"the regrouping of {F!r} needs a repetition that writes copies as a function of "
+            f"the count and the base"
+        )
+    if not bound.get("is_associative"):
+        raise TypeError(f"the regrouping of {F!r} needs is_associative=True")
+    kind = template.args[0].kind
+    if not (
+        is_lambda(condition) and len(condition.args) == 2
+        and condition.args[0].kind == kind and condition.args[1].kind == BoolKind
+    ):
+        raise TypeError(
+            f"the regrouping of {F!r} must be a Lambda of a count of {kind!r} and a BoolKind "
+            f"condition, got {condition!r}"
+        )
+    at_one = _condition_at(condition, kind(1))
+    if at_one not in (true, false):
+        raise TypeError(f"the regrouping of {F!r} must be true or false for the count 1, got {at_one!r}")
+
+
+def _condition_at(condition, count):
+    """
+    >>> from exprcore_numbers import Lambda, Lt, NumberKind
+    >>> count = NumberKind("count")
+    >>> _condition_at(Lambda(count, Lt(count, 2)), NumberKind(1)), _condition_at(Lambda(count, Lt(count, 2)), count)
+    (true, Lt(count, 2))
+    """
+    parameter, body = condition.args
+
+    def at(e):
+        if e == parameter:
+            return count
+        if e.is_atom:
+            return e
+        args = [at(arg) for arg in e.args]
+        value = evaluate(e.head, args)
+        return e.head(*args) if value is None else value
+
+    return at(body)
+
+
+def _regroups(properties, count):
+    """Whether the count is one for which properties.regrouping is true.
+
+    >>> from exprcore_numbers import Add, Mul, NumberKind, Rational
+    >>> _regroups(Mul.properties, NumberKind(-1)), _regroups(Mul.properties, Rational(1, 2))
+    (True, False)
+    >>> _regroups(Add.properties, Rational(1, 2)), _regroups(Add.properties, NumberKind("n"))
+    (True, False)
+    """
+    condition = properties.regrouping
+    return condition is not None and count.is_literal and _condition_at(condition, count) == true
+
+
+def _copies_of_a_count(count, inner_count):
+    """The literal that the function for + of the counts writes for count copies of inner_count, if it evaluates to one.
+
+    >>> from exprcore.core import declare_kind
+    >>> from exprcore_numbers import NumberKind, Rational
+    >>> _copies_of_a_count(NumberKind(2), NumberKind(3)), _copies_of_a_count(NumberKind(-1), Rational(1, 2))
+    (6, Rational(-1, 2))
+    >>> Tally = declare_kind("Tally", literals=int)
+    >>> _copies_of_a_count(Tally(2), Tally(3)) is None
+    True
+    """
+    kind = count.kind
+    try:
+        total = kind("a") + kind("b")
+    except TypeError:
+        return None
+    if not isinstance(total, core.Expr) or total.is_atom:
+        return None
+    template = _properties_of(total.head).repetition
+    if template is None or template.args[2].is_atom or {template.args[0].kind, template.args[1].kind} != {kind}:
+        return None
+    written = template.args[2]
+    replacements = {template.args[0]: count, template.args[1]: inner_count}
+    product = evaluate(written.head, [replacements[arg] for arg in written.args])
+    return product if product is not None and product.is_literal and product.kind == kind else None
+
+
 def declare_properties(F, **given):
     """
     >>> from exprcore.assumptions import true
@@ -158,6 +268,11 @@ def declare_properties(F, **given):
     if bound.get("is_commutative"):
         unordered(F)
     has = {name: v for name, v in bound.items() if v is not None and v is not False}
+    if "regrouping" in has:
+        _check_regrouping(F, has)
+    template = has.get("repetition")
+    if template is not None and template.args[2] != template.args[1]:
+        _functions_with_copies_written_by.setdefault(template.args[2].head, []).append(F)
     _properties_of_function[F] = Properties(has)
 
 
