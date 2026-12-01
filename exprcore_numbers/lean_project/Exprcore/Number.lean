@@ -54,3 +54,4 @@ def log : Number → Number := withDomain logDomain Complex.log
 def re (a : Number) : Number := a.map fun z => (z.re : ℂ)
 
 end Exprcore
+
