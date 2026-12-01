@@ -73,7 +73,7 @@ def declare_function(name, *parameters, returns, domain, evaluate=None):
     if symbols:
         parameters = [symbol.kind for symbol in symbols]
     function = core.declare_function(
-        name, *parameters, returns=returns, names=tuple(names), domain=domain, evaluate=evaluate
+        name, *parameters, returns=returns, names=tuple(names)
     )
     if domain is not None:
         _domains[function] = domain

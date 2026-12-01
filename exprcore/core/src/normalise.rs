@@ -1,7 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::cmp;
 use std::collections::HashMap;
-use std::sync::atomic::Ordering;
 
 use pyo3::exceptions::{
     PyIndexError, PyKeyError, PyRecursionError, PyRuntimeError, PyStopIteration, PyTypeError,
@@ -15,10 +14,10 @@ use super::{
     structural_eq, without_python, Expr, Form, KindRef, PROPERTIES,
 };
 
-const HELPER_FRAMES: usize = 5;
-const HOLDS_FRAMES: usize = 2;
-const ASK_FRAMES: usize = 3;
-const ABSORBED_FRAMES: usize = 4;
+const HELPER_FRAMES: usize = 4;
+const HOLDS_FRAMES: usize = 1;
+const ASK_FRAMES: usize = 2;
+const ABSORBED_FRAMES: usize = 2;
 
 fn python_frames() -> usize {
     let mut frames = 0;
@@ -34,8 +33,6 @@ fn python_frames() -> usize {
     }
     frames
 }
-
-pub(crate) static TRUE: PyOnceLock<Py<Expr>> = PyOnceLock::new();
 
 pub(crate) struct Properties {
     is_associative: bool,
@@ -84,22 +81,14 @@ fn guarded<T>(py: Python<'_>, f: impl FnOnce() -> PyResult<T>) -> PyResult<T> {
     result
 }
 
-fn is_lambda(py: Python<'_>, e: &Expr) -> PyResult<bool> {
+fn is_lambda(py: Python<'_>, made: &Bound<'_, PyDict>, e: &Expr) -> PyResult<bool> {
     let Form::Apply { head, .. } = &e.form else {
         return Ok(false);
     };
     let function = head.get();
-    let (Form::Declared { is_lambda, .. }, Some(sig)) = (&function.form, &function.kind.signature)
-    else {
+    let Some(sig) = &function.kind.signature else {
         return Ok(false);
     };
-    if !is_lambda.load(Ordering::Relaxed) {
-        return Ok(false);
-    }
-    let made = py
-        .import("exprcore.core._lambdas")?
-        .getattr("_lambda_functions")?
-        .cast_into::<PyDict>()?;
     let inputs = kind_tuple(py, &sig.inputs)?;
     Ok(made
         .get_item(inputs)?
@@ -146,13 +135,6 @@ fn declared_properties<'py>(py: Python<'py>, head: &E<'py>) -> PyResult<Option<B
     match table {
         Some(table) => table.bind(py).get_item(head),
         None => properties_of.bind(py).call1((head,)).map(Some),
-    }
-}
-
-#[pyfunction(name = "_mark_lambda")]
-pub(crate) fn mark_lambda(function: &Bound<'_, Expr>) {
-    if let Form::Declared { is_lambda, .. } = &function.get().form {
-        is_lambda.store(true, Ordering::Relaxed);
     }
 }
 
@@ -316,47 +298,6 @@ fn properties_from(found: &Bound<'_, PyAny>) -> PyResult<Option<Properties>> {
 struct Choice<'py> {
     properties_of: Bound<'py, PyAny>,
     evaluates: Bound<'py, PyAny>,
-    properties: RefCell<HashMap<usize, Props<'py>>>,
-    evaluated: RefCell<HashMap<usize, bool>>,
-}
-
-impl<'py> Choice<'py> {
-    fn props(&self, head: &E<'py>) -> PyResult<Props<'py>> {
-        let key = match &head.get().form {
-            Form::Declared {
-                declared_before, ..
-            } => Some(*declared_before),
-            _ => None,
-        };
-        if let Some(found) = key.and_then(|key| self.properties.borrow().get(&key).cloned()) {
-            return Ok(found);
-        }
-        let found = match properties_from(&self.properties_of.call1((head,))?)? {
-            Some(found) => found.bind(head.py()),
-            None => Props::default(),
-        };
-        if let Some(key) = key {
-            self.properties.borrow_mut().insert(key, found.clone());
-        }
-        Ok(found)
-    }
-
-    fn evaluates(&self, head: &E<'py>) -> PyResult<bool> {
-        let key = match &head.get().form {
-            Form::Declared {
-                declared_before, ..
-            } => Some(*declared_before),
-            _ => None,
-        };
-        if let Some(found) = key.and_then(|key| self.evaluated.borrow().get(&key).copied()) {
-            return Ok(found);
-        }
-        let found = self.evaluates.call1((head,))?.is_truthy()?;
-        if let Some(key) = key {
-            self.evaluated.borrow_mut().insert(key, found);
-        }
-        Ok(found)
-    }
 }
 
 struct Normaliser<'py> {
@@ -365,9 +306,27 @@ struct Normaliser<'py> {
     py: Python<'py>,
     ask: Option<Bound<'py, PyAny>>,
     true_: Option<E<'py>>,
+    lambdas: Bound<'py, PyDict>,
+    domains: Bound<'py, PyDict>,
+    evaluations: Bound<'py, PyDict>,
+    known: RefCell<HashMap<usize, (Bound<'py, PyAny>, Props<'py>)>>,
     depth: Cell<usize>,
     depth_limit: usize,
+    stack_base: Cell<usize>,
+    stack_budget: Cell<usize>,
 }
+
+struct AssertSend<T>(T);
+
+unsafe impl<T> Send for AssertSend<T> {}
+
+fn stack_address() -> usize {
+    let here = 0u8;
+    std::hint::black_box(&here) as *const u8 as usize
+}
+
+const MAIN_STACK_BUDGET: usize = 4 << 20;
+const STACK_MARGIN: usize = 4 << 20;
 
 impl<'py> Normaliser<'py> {
     fn deeper<T>(&self, f: impl FnOnce() -> PyResult<T>) -> PyResult<T> {
@@ -377,41 +336,80 @@ impl<'py> Normaliser<'py> {
             ));
         }
         self.depth.set(self.depth.get() + 1);
-        let result = guarded(self.py, f);
+        let used = self.stack_base.get().saturating_sub(stack_address());
+        let result = if used > self.stack_budget.get() {
+            self.on_a_bigger_stack(f)
+        } else {
+            guarded(self.py, f)
+        };
         self.depth.set(self.depth.get() - 1);
         result
     }
 
-    fn props(&self, head: &E<'py>) -> PyResult<Props<'py>> {
-        if let (true, Some(choice)) = (self.chosen.get(), &self.choice) {
-            return choice.props(head);
+    fn on_a_bigger_stack<T>(&self, f: impl FnOnce() -> PyResult<T>) -> PyResult<T> {
+        let remaining = self.depth_limit.saturating_sub(self.depth.get());
+        let size = remaining
+            .saturating_mul(2048)
+            .clamp(4 * STACK_MARGIN, 1 << 30);
+        let (base, budget) = (self.stack_base.get(), self.stack_budget.get());
+        let job = AssertSend((self, f));
+        let outcome = self.py.detach(move || {
+            std::thread::scope(|scope| {
+                let spawned =
+                    std::thread::Builder::new()
+                        .stack_size(size)
+                        .spawn_scoped(scope, move || {
+                            let job = job;
+                            let (normaliser, f) = job.0;
+                            Python::attach(|py| {
+                                normaliser.stack_base.set(stack_address());
+                                normaliser.stack_budget.set(size - STACK_MARGIN);
+                                AssertSend(guarded(py, f))
+                            })
+                        });
+                match spawned {
+                    Ok(handle) => Ok(handle.join()),
+                    Err(_) => Err(()),
+                }
+            })
+        });
+        self.stack_base.set(base);
+        self.stack_budget.set(budget);
+        match outcome {
+            Ok(Ok(result)) => result.0,
+            Ok(Err(panic)) => std::panic::resume_unwind(panic),
+            Err(()) => Err(PyRecursionError::new_err(
+                "maximum recursion depth exceeded (no thread for a bigger stack)",
+            )),
         }
-        self.every_property(head)
+    }
+
+    fn props(&self, head: &E<'py>) -> PyResult<Props<'py>> {
+        let declared = match (self.chosen.get(), &self.choice) {
+            (true, Some(choice)) => Some(choice.properties_of.call1((head,))?),
+            _ => declared_properties(self.py, head)?,
+        };
+        let Some(declared) = declared else {
+            return Ok(Props::default());
+        };
+        let key = declared.as_ptr() as usize;
+        if let Some((_, found)) = self.known.borrow().get(&key) {
+            return Ok(found.clone());
+        }
+        let found = match properties_from(&declared)? {
+            Some(found) => found.bind(self.py),
+            None => Props::default(),
+        };
+        self.known
+            .borrow_mut()
+            .insert(key, (declared, found.clone()));
+        Ok(found)
     }
 
     fn evaluates(&self, head: &E<'py>) -> PyResult<bool> {
         match (self.chosen.get(), &self.choice) {
-            (true, Some(choice)) => choice.evaluates(head),
+            (true, Some(choice)) => choice.evaluates.call1((head,))?.is_truthy(),
             _ => Ok(true),
-        }
-    }
-
-    fn every_property(&self, head: &E<'py>) -> PyResult<Props<'py>> {
-        let py = self.py;
-        let cache = match &head.get().form {
-            Form::Declared { properties, .. } => Some(properties),
-            _ => None,
-        };
-        if let Some(found) = cache.and_then(|cache| cache.get(py)) {
-            return Ok(found.bind(py));
-        }
-        let Some(declared) = declared_properties(py, head)? else {
-            return Ok(Props::default());
-        };
-        match (properties_from(&declared)?, cache) {
-            (Some(found), Some(cache)) => Ok(cache.get_or_init(py, || found).bind(py)),
-            (Some(found), None) => Ok(found.bind(py)),
-            (None, _) => Ok(Props::default()),
         }
     }
 
@@ -427,7 +425,7 @@ impl<'py> Normaliser<'py> {
         let Form::Apply { head, args } = &e.get().form else {
             return Ok(e.clone());
         };
-        if is_lambda(py, e.get())? {
+        if is_lambda(py, &self.lambdas, e.get())? {
             return Ok(e.clone());
         }
         self.deeper(|| {
@@ -458,17 +456,16 @@ impl<'py> Normaliser<'py> {
 
     fn evaluate(&self, head: &E<'py>, args: &[E<'py>]) -> PyResult<Option<E<'py>>> {
         let py = self.py;
-        let Form::Declared {
-            evaluate: Some(function),
-            ..
-        } = &head.get().form
-        else {
+        let Some(function) = self.evaluations.get_item(head)? else {
             return Ok(None);
         };
+        if function.is_none() {
+            return Ok(None);
+        }
         if !args.iter().all(is_literal) {
             return Ok(None);
         }
-        let result = function.bind(py).call1(PyTuple::new(py, args)?)?;
+        let result = function.call1(PyTuple::new(py, args)?)?;
         if result.is_none() {
             return Ok(None);
         }
@@ -522,7 +519,7 @@ impl<'py> Normaliser<'py> {
             return Ok(true);
         };
         self.deeper(|| {
-            if is_lambda(py, e.get())? {
+            if is_lambda(py, &self.lambdas, e.get())? {
                 let args = args.bind(py);
                 return self.has_a_value(&args.get_item(args.len() - 1)?.cast_into::<Expr>()?);
             }
@@ -568,13 +565,13 @@ impl<'py> Normaliser<'py> {
             return Err(not_declared()?);
         };
         let function = head.get();
-        let (Form::Declared { domain, names, .. }, Some(sig)) =
-            (&function.form, &function.kind.signature)
+        let (Form::Declared { names, .. }, Some(sig)) = (&function.form, &function.kind.signature)
         else {
             return Err(not_declared()?);
         };
-        let Some(domain) = domain else {
-            return Ok(None);
+        let domain = match self.domains.get_item(head.bind(py))? {
+            Some(domain) if !domain.is_none() => domain.cast_into::<Expr>()?,
+            _ => return Ok(None),
         };
         let args = args.bind(py);
         let mut replacements = Vec::new();
@@ -592,7 +589,7 @@ impl<'py> Normaliser<'py> {
                 ));
             }
         }
-        replaced(py, domain.bind(py), &replacements).map(Some)
+        replaced(py, &domain, &replacements).map(Some)
     }
 
     fn combine_arguments(&self, head: &E<'py>, args: Vec<E<'py>>) -> PyResult<E<'py>> {
@@ -700,13 +697,7 @@ impl<'py> Normaliser<'py> {
         properties: &Props<'py>,
         args: Vec<E<'py>>,
     ) -> PyResult<(Vec<E<'py>>, bool)> {
-        let has_evaluator = matches!(
-            head.get().form,
-            Form::Declared {
-                evaluate: Some(_),
-                ..
-            }
-        );
+        let has_evaluator = self.evaluations.contains(head)?;
         if !properties.is_associative || !has_evaluator {
             return Ok((args, false));
         }
@@ -1014,23 +1005,35 @@ pub(crate) fn normalise_natively<'py>(
         Some(choice) if !choice.is_none() => Some(Choice {
             properties_of: choice.getattr("properties_of")?,
             evaluates: choice.getattr("evaluates")?,
-            properties: RefCell::new(HashMap::new()),
-            evaluated: RefCell::new(HashMap::new()),
         }),
         _ => None,
     };
+    let assumptions = py.import("exprcore.assumptions._domains")?;
     let normaliser = Normaliser {
         chosen: Cell::new(choice.is_some()),
         choice,
         py,
         ask,
-        true_: TRUE.get(py).map(|t| t.bind(py).clone()),
+        true_: py
+            .import("exprcore.assumptions")?
+            .getattr("true")?
+            .cast_into::<Expr>()
+            .ok(),
+        lambdas: py
+            .import("exprcore.core._lambdas")?
+            .getattr("_lambda_functions")?
+            .cast_into::<PyDict>()?,
+        domains: assumptions.getattr("_domains")?.cast_into::<PyDict>()?,
+        evaluations: assumptions.getattr("_evaluations")?.cast_into::<PyDict>()?,
+        known: RefCell::new(HashMap::new()),
         depth: Cell::new(python_frames()),
         depth_limit: py
             .import("sys")?
             .getattr("getrecursionlimit")?
             .call0()?
             .extract()?,
+        stack_base: Cell::new(stack_address()),
+        stack_budget: Cell::new(MAIN_STACK_BUDGET),
     };
     normaliser.walk(e)
 }

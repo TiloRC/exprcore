@@ -332,12 +332,6 @@ fn calling_with_returns(
         .exprs_for_values
         .lock_py_attached(expr.py())
         .unwrap_or_else(PoisonError::into_inner);
-    if value
-        .bind(expr.py())
-        .is(&*pyo3::types::PyBool::new(expr.py(), true))
-    {
-        let _ = normalise::TRUE.set(expr.py(), expr.clone().unbind());
-    }
     pairs.push((value, expr.clone().unbind()));
     Ok(())
 }
@@ -657,10 +651,6 @@ enum Form {
         declared_before: usize,
         names: Option<Py<PyTuple>>,
         symbols: Option<Box<[bool]>>,
-        domain: Option<Py<Expr>>,
-        evaluate: Option<Py<PyAny>>,
-        properties: PyOnceLock<normalise::Properties>,
-        is_lambda: std::sync::atomic::AtomicBool,
     },
     Apply {
         head: Py<Expr>,
@@ -1477,15 +1467,13 @@ impl Expr {
 }
 
 #[pyfunction]
-#[pyo3(signature = (name, *arg_kinds, returns, names=None, domain=None, evaluate=None))]
+#[pyo3(signature = (name, *arg_kinds, returns, names=None))]
 fn declare_function<'py>(
     py: Python<'py>,
     name: Py<PyString>,
     arg_kinds: &Bound<'py, PyTuple>,
     returns: &Bound<'py, PyAny>,
     names: Option<Py<PyTuple>>,
-    domain: Option<Py<Expr>>,
-    evaluate: Option<Py<PyAny>>,
 ) -> PyResult<Bound<'py, Expr>> {
     let returns = match returns.cast_exact::<Kind>() {
         Ok(kind) => kind.get().data,
@@ -1534,7 +1522,7 @@ fn declare_function<'py>(
     new_expr(
         py,
         kind,
-        declared_form(name, declared_before, names, symbols, domain, evaluate),
+        declared_form(name, declared_before, names, symbols),
     )
 }
 
@@ -1543,18 +1531,12 @@ fn declared_form(
     declared_before: usize,
     names: Option<Py<PyTuple>>,
     symbols: Option<Box<[bool]>>,
-    domain: Option<Py<Expr>>,
-    evaluate: Option<Py<PyAny>>,
 ) -> Form {
     Form::Declared {
         name,
         declared_before,
         names,
         symbols,
-        domain,
-        evaluate,
-        properties: PyOnceLock::new(),
-        is_lambda: std::sync::atomic::AtomicBool::new(false),
     }
 }
 
@@ -1566,11 +1548,7 @@ fn declare_constant<'py>(
 ) -> PyResult<Bound<'py, Expr>> {
     let kind = expect_kind(kind)?;
     let declared_before = DECLARED_COUNT.fetch_add(1, Ordering::Relaxed);
-    new_expr(
-        py,
-        kind,
-        declared_form(name, declared_before, None, None, None, None),
-    )
+    new_expr(py, kind, declared_form(name, declared_before, None, None))
 }
 
 #[pyfunction]
@@ -1645,6 +1623,5 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(set_operator, m)?)?;
     m.add_function(wrap_pyfunction!(calling_with_returns, m)?)?;
     m.add_function(wrap_pyfunction!(set_properties, m)?)?;
-    m.add_function(wrap_pyfunction!(normalise::mark_lambda, m)?)?;
     Ok(())
 }
