@@ -13,12 +13,8 @@ p, q = BoolKind("p"), BoolKind("q")
 n = NumberKind
 
 
-def flattening_associative_heads_first(at_node):
-    return bottom_up(at_node, flat=lambda head: head.properties.is_associative)
-
-
 def normalise_flattening_first(e, ask=None):
-    return _normalise_with(flattening_associative_heads_first, e, ask)
+    return _normalise_with(bottom_up, e, ask)
 
 
 def test_both_traversals_remove_an_identity_element_inside_brackets():

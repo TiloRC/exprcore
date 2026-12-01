@@ -1,6 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::cmp;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
 
 use pyo3::exceptions::{PyIndexError, PyKeyError, PyRecursionError, PyTypeError};
@@ -25,7 +25,7 @@ pub(crate) struct Properties {
 
 type E<'py> = Bound<'py, Expr>;
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Props<'py> {
     is_associative: bool,
     is_commutative: bool,
@@ -197,11 +197,11 @@ fn read_properties(py: Python<'_>, head: &E<'_>) -> PyResult<Option<Properties>>
     let Some(properties_of) = PROPERTIES.get(py) else {
         return Ok(None);
     };
-    let declared = properties_of
-        .bind(py)
-        .call1((head,))?
-        .getattr("_declared")?;
-    let declared = declared.cast_into::<PyDict>()?;
+    properties_from(&properties_of.bind(py).call1((head,))?)
+}
+
+fn properties_from(found: &Bound<'_, PyAny>) -> PyResult<Option<Properties>> {
+    let declared = found.getattr("_declared")?.cast_into::<PyDict>()?;
     if declared.is_empty() {
         return Ok(None);
     }
@@ -227,7 +227,55 @@ fn read_properties(py: Python<'_>, head: &E<'_>) -> PyResult<Option<Properties>>
     }))
 }
 
+struct Choice<'py> {
+    properties_of: Bound<'py, PyAny>,
+    evaluates: Bound<'py, PyAny>,
+    properties: RefCell<HashMap<usize, Props<'py>>>,
+    evaluated: RefCell<HashMap<usize, bool>>,
+}
+
+impl<'py> Choice<'py> {
+    fn props(&self, head: &E<'py>) -> PyResult<Props<'py>> {
+        let key = match &head.get().form {
+            Form::Declared {
+                declared_before, ..
+            } => Some(*declared_before),
+            _ => None,
+        };
+        if let Some(found) = key.and_then(|key| self.properties.borrow().get(&key).cloned()) {
+            return Ok(found);
+        }
+        let found = match properties_from(&self.properties_of.call1((head,))?)? {
+            Some(found) => found.bind(head.py()),
+            None => Props::default(),
+        };
+        if let Some(key) = key {
+            self.properties.borrow_mut().insert(key, found.clone());
+        }
+        Ok(found)
+    }
+
+    fn evaluates(&self, head: &E<'py>) -> PyResult<bool> {
+        let key = match &head.get().form {
+            Form::Declared {
+                declared_before, ..
+            } => Some(*declared_before),
+            _ => None,
+        };
+        if let Some(found) = key.and_then(|key| self.evaluated.borrow().get(&key).copied()) {
+            return Ok(found);
+        }
+        let found = self.evaluates.call1((head,))?.is_truthy()?;
+        if let Some(key) = key {
+            self.evaluated.borrow_mut().insert(key, found);
+        }
+        Ok(found)
+    }
+}
+
 struct Normaliser<'py> {
+    choice: Option<Choice<'py>>,
+    chosen: Cell<bool>,
     py: Python<'py>,
     ask: Option<Bound<'py, PyAny>>,
     true_: Option<E<'py>>,
@@ -250,6 +298,20 @@ impl<'py> Normaliser<'py> {
     }
 
     fn props(&self, head: &E<'py>) -> PyResult<Props<'py>> {
+        if let (true, Some(choice)) = (self.chosen.get(), &self.choice) {
+            return choice.props(head);
+        }
+        self.every_property(head)
+    }
+
+    fn evaluates(&self, head: &E<'py>) -> PyResult<bool> {
+        match (self.chosen.get(), &self.choice) {
+            (true, Some(choice)) => choice.evaluates(head),
+            _ => Ok(true),
+        }
+    }
+
+    fn every_property(&self, head: &E<'py>) -> PyResult<Props<'py>> {
         let py = self.py;
         let Form::Declared {
             properties,
@@ -309,7 +371,12 @@ impl<'py> Normaliser<'py> {
     }
 
     fn literal_or_combined(&self, head: &E<'py>, args: Vec<E<'py>>) -> PyResult<E<'py>> {
-        match self.evaluate(head, &args)? {
+        let literal = if self.evaluates(head)? {
+            self.evaluate(head, &args)?
+        } else {
+            None
+        };
+        match literal {
             Some(literal) => Ok(literal),
             None => self.combine_arguments(head, args),
         }
@@ -344,7 +411,10 @@ impl<'py> Normaliser<'py> {
     }
 
     fn holds(&self, condition: &E<'py>) -> PyResult<bool> {
-        let walked = self.walk(condition)?;
+        let chosen = self.chosen.replace(false);
+        let walked = self.walk(condition);
+        self.chosen.set(chosen);
+        let walked = walked?;
         if self.is_true(&walked)? {
             return Ok(true);
         }
@@ -455,6 +525,10 @@ impl<'py> Normaliser<'py> {
             if let Some(identity) = properties.identity_element {
                 return Ok(identity);
             }
+            return match self.evaluate(head, &[])? {
+                Some(literal) => Ok(literal),
+                None => call(head, args),
+            };
         }
         if args.len() == 1 {
             return Ok(args.pop().unwrap());
@@ -819,13 +893,25 @@ fn replaced<'py>(
 }
 
 #[pyfunction(name = "normalise_natively")]
-#[pyo3(signature = (e, ask=None))]
+#[pyo3(signature = (e, ask=None, choice=None))]
 pub(crate) fn normalise_natively<'py>(
     e: &Bound<'py, Expr>,
     ask: Option<Bound<'py, PyAny>>,
+    choice: Option<Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, Expr>> {
     let py = e.py();
+    let choice = match choice {
+        Some(choice) if !choice.is_none() => Some(Choice {
+            properties_of: choice.getattr("properties_of")?,
+            evaluates: choice.getattr("evaluates")?,
+            properties: RefCell::new(HashMap::new()),
+            evaluated: RefCell::new(HashMap::new()),
+        }),
+        _ => None,
+    };
     let normaliser = Normaliser {
+        chosen: Cell::new(choice.is_some()),
+        choice,
         py,
         ask,
         true_: TRUE.get(py).map(|t| t.bind(py).clone()),

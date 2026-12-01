@@ -95,15 +95,22 @@ def _args_if_headed_by(head: Expr, e: Expr) -> list[Expr]:
     return [e] if e.is_atom or e.head != head else list(e.args)
 
 
-def bottom_up_every_node(at_node: Callable[[Expr, list[Expr]], Expr]) -> Callable[[Expr], Expr]:
+def _is_associative(head: Expr) -> bool:
+    return head.properties.is_associative
+
+
+def bottom_up_every_node(
+    at_node: Callable[[Expr, list[Expr]], Expr],
+    flat: Callable[[Expr], bool] = _is_associative,
+) -> Callable[[Expr], Expr]:
     """Return a function walk(e) that calls at_node wherever a constructor would run.
 
     Args:
         at_node: Called as at_node(head, args) for e and for everything inside it that
             has a head, innermost first, skipping lambdas whole. head and args are what
-            walk returned for e.head and each of e.args, except that where
-            head.properties.is_associative an argument with that same head is replaced by
-            its own arguments.
+            walk returned for e.head and each of e.args, except that where flat(head) an
+            argument with that same head is replaced by its own arguments.
+        flat: Called as flat(head).
 
     Returns:
         walk, where walk(e) is what at_node returned for e, or e itself if at_node
@@ -139,7 +146,7 @@ def bottom_up_every_node(at_node: Callable[[Expr, list[Expr]], Expr]) -> Callabl
             return e
         head = walk(e.head)
         args = [walk(arg) for arg in e.args]
-        if head.properties.is_associative:
+        if flat(head):
             args = [inner for arg in args for inner in _args_if_headed_by(head, arg)]
         return at_node(head, args)
 
