@@ -35,7 +35,7 @@ from itertools import groupby
 from operator import add
 from typing import Callable, NamedTuple
 
-from exprcore.assumptions import _has_a_value, _holds, domain_of
+from exprcore.assumptions import _has_a_value, _has_evaluator, _holds, domain_of, evaluate
 from exprcore.core import Expr, _compare_expressions
 
 __all__ = ["combine_arguments"]
@@ -73,6 +73,10 @@ def combine_arguments(
     >>> nothing = lambda condition: False
     >>> combine_arguments(Mul, [y, x, NumberKind(2), NumberKind(1)], nothing, None)
     Mul(2, x, y)
+    >>> combine_arguments(Add, [x, NumberKind(1), NumberKind(2)], nothing, None)
+    Add(3, x)
+    >>> combine_arguments(Add, [x, NumberKind(2), NumberKind(-2)], nothing, None)
+    x
     >>> combine_arguments(Mul, [sin(x), NumberKind(0)], nothing, None)
     0
     >>> combine_arguments(Mul, [log(x), NumberKind(0)], nothing, None)
@@ -85,19 +89,79 @@ def combine_arguments(
     properties = head.properties
     if not properties.is_associative and len(args) != 2:
         return head(*_in_order(head, args))
-    args = _in_order(head, args)
-    absorbing, identity = properties.absorbing_element, properties.identity_element
-    if absorbing is not None and absorbing in args:
-        others = [arg for arg in dict.fromkeys(args) if arg != absorbing]
-        if all(_has_a_value(arg, holds) for arg in others):
-            return absorbing
-    if identity is not None and identity in args and _has_a_value(identity, holds):
-        args = [arg for arg in args if arg != identity]
+    args, literals_folded = _literals_folded(head, _in_order(head, args))
+    if _absorbed(head, args, holds):
+        return properties.absorbing_element
+    args = _without_identity(head, args, holds)
     if properties.repetition is not None:
-        args = _in_order(head, _copies_combined(head, args, holds, normal))
-    if not args and identity is not None:
-        return identity
+        before_copies = args
+        args = _copies_combined_beside_literals(head, args, holds, normal, literals_folded)
+        args, copies_folded = _literals_folded(head, _in_order(head, args))
+        if literals_folded and not copies_folded:
+            args = _in_order(head, _copies_combined(head, args, holds, normal))
+        if args != before_copies and _absorbed(head, args, holds):
+            return properties.absorbing_element
+        args = _without_identity(head, args, holds)
+    if not args and properties.identity_element is not None:
+        return properties.identity_element
     return args[0] if len(args) == 1 else head(*args)
+
+
+def _absorbed(head: Expr, args: list[Expr], holds: Callable) -> bool:
+    absorbing = head.properties.absorbing_element
+    if absorbing is None or absorbing not in args:
+        return False
+    return all(_has_a_value(arg, holds) for arg in dict.fromkeys(args) if arg != absorbing)
+
+
+def _without_identity(head: Expr, args: list[Expr], holds: Callable) -> list[Expr]:
+    identity = head.properties.identity_element
+    if identity is not None and identity in args and _has_a_value(identity, holds):
+        return [arg for arg in args if arg != identity]
+    return args
+
+
+def _literals_folded(head: Expr, args: list[Expr]) -> tuple[list[Expr], bool]:
+    """The arguments with each run of literals replaced by what evaluate returns for it, and whether none was refused.
+
+    >>> from exprcore_numbers import Mul, NumberKind
+    >>> x, large = NumberKind("x"), NumberKind(2**13_000)
+    >>> _literals_folded(Mul, [NumberKind(2), NumberKind(3), x])
+    ([6, x], True)
+    >>> _literals_folded(Mul, [large, large, x]) == ([large, large, x], False)
+    True
+    """
+    if not head.properties.is_associative or not _has_evaluator(head):
+        return args, False
+    folded, all_folded = [], True
+    runs = [args] if head.properties.is_commutative else [list(run) for _, run in groupby(args, key=_is_literal)]
+    for run in runs:
+        literals = [arg for arg in run if arg.is_literal]
+        literal = evaluate(head, literals) if len(literals) > 1 else None
+        if literal is not None and literal.is_literal:
+            folded += [literal, *(arg for arg in run if not arg.is_literal)]
+        else:
+            folded += run
+            all_folded = all_folded and len(literals) < 2
+    return _in_order(head, folded), all_folded
+
+
+def _is_literal(e: Expr) -> bool:
+    return e.is_literal
+
+
+def _copies_combined_beside_literals(
+    head: Expr, args: list[Expr], holds: Callable, normal: Callable, literals_folded: bool,
+) -> list[Expr]:
+    if not literals_folded:
+        return _copies_combined(head, args, holds, normal)
+    if head.properties.is_commutative:
+        others = [arg for arg in args if not arg.is_literal]
+        return [arg for arg in args if arg.is_literal] + _copies_combined(head, others, holds, normal)
+    combined = []
+    for is_literal, run in groupby(args, key=_is_literal):
+        combined += list(run) if is_literal else _copies_combined(head, list(run), holds, normal)
+    return combined
 
 
 def _args_if_headed_by(head: Expr, e: Expr) -> list[Expr]:

@@ -127,20 +127,15 @@ def test_shuffling_commutative_arguments_keeps_the_normal_form(fuzz):
     fuzz.check(anything, lambda e, rng: same_normal_form(e, shuffled(e, rng)))
 
 
-@pytest.mark.xfail(reason="test_number_literals_inside_brackets_are_combined_only_when_every_node_is_handled fails")
 def test_rebracketing_associative_arguments_keeps_the_normal_form(fuzz):
     fuzz.check(total, lambda e, rng: same_normal_form(e, rebracketed(shuffled(e, rng), rng)))
 
 
-@pytest.mark.xfail(reason=(
-    "test_number_literals_inside_brackets_are_combined_only_when_every_node_is_handled and "
-    "test_an_absorbing_element_inside_brackets_erases_more_when_every_node_is_handled fail"
-))
+@pytest.mark.xfail(reason="test_an_absorbing_element_inside_brackets_erases_more_when_every_node_is_handled fails")
 def test_rebracketing_keeps_the_normal_form_with_arguments_without_a_value(fuzz):
     fuzz.check(anything, lambda e, rng: same_normal_form(e, rebracketed(e, rng)))
 
 
-@pytest.mark.xfail(reason="test_a_copy_written_as_a_literal_is_combined_with_the_other_literals_only_by_normalising_again fails")
 def test_normalising_twice_is_normalising_once(fuzz):
     def holds(e, rng):
         once = normalise(e)
