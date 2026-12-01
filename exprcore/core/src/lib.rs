@@ -8,6 +8,8 @@ use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
 use pyo3::sync::{MutexExt, PyOnceLock};
+mod normalise;
+
 use pyo3::types::{PyDict, PyString, PyTuple, PyType};
 
 struct KindData {
@@ -83,25 +85,49 @@ fn new_kind_data(
 impl KindData {
     fn accepts(&self, value: &Bound<'_, PyAny>) -> bool {
         let value_type = value.get_type();
-        self.literals.iter().any(|t| value_type.is(t.bind(value.py())))
+        self.literals
+            .iter()
+            .any(|t| value_type.is(t.bind(value.py())))
     }
 
     fn exprs_for_values(&self, py: Python<'_>) -> Vec<(Py<PyAny>, Py<Expr>)> {
-        let pairs = self.exprs_for_values.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
-        pairs.iter().map(|(value, expr)| (value.clone_ref(py), expr.clone_ref(py))).collect()
+        let pairs = self
+            .exprs_for_values
+            .lock_py_attached(py)
+            .unwrap_or_else(PoisonError::into_inner);
+        pairs
+            .iter()
+            .map(|(value, expr)| (value.clone_ref(py), expr.clone_ref(py)))
+            .collect()
     }
 }
 
 fn literal<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResult<Bound<'py, Expr>> {
-    new_expr(value.py(), kind, Form::Literal { value: value.clone().unbind() })
+    new_expr(
+        value.py(),
+        kind,
+        Form::Literal {
+            value: value.clone().unbind(),
+        },
+    )
 }
 
-fn literal_if_accepted<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResult<Option<Bound<'py, Expr>>> {
+fn literal_if_accepted<'py>(
+    kind: KindRef,
+    value: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, Expr>>> {
     let py = value.py();
     let value_type = value.get_type();
-    let conversions = kind.convert.get(py).map_or(&[][..], |conversions| &conversions[..]);
+    let conversions = kind
+        .convert
+        .get(py)
+        .map_or(&[][..], |conversions| &conversions[..]);
     let Some((_, convert)) = conversions.iter().find(|(t, _)| value_type.is(t.bind(py))) else {
-        return if kind.accepts(value) { literal(kind, value).map(Some) } else { Ok(None) };
+        return if kind.accepts(value) {
+            literal(kind, value).map(Some)
+        } else {
+            Ok(None)
+        };
     };
     let converted = convert.bind(py).call1((value,))?;
     if !kind.accepts(&converted) {
@@ -118,7 +144,9 @@ fn literal_if_accepted<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResul
 }
 
 fn kind_object(py: Python<'_>, data: KindRef) -> PyResult<Py<Kind>> {
-    let object = data.object.get_or_try_init(py, || Py::new(py, Kind { data }))?;
+    let object = data
+        .object
+        .get_or_try_init(py, || Py::new(py, Kind { data }))?;
     Ok(object.clone_ref(py))
 }
 
@@ -143,7 +171,6 @@ impl Kind {
         head: &Bound<'py, PyAny>,
         extra: &Bound<'py, PyTuple>,
     ) -> PyResult<Bound<'py, Expr>> {
-        let py = head.py();
         if !extra.is_empty() {
             return Err(PyTypeError::new_err(format!(
                 "{} takes 1 argument, the name of a leaf, got {}; \
@@ -152,41 +179,7 @@ impl Kind {
                 extra.len() + 1
             )));
         }
-        if let Ok(name) = head.cast::<PyString>() {
-            return new_expr(py, self.data, Form::Symbol { name: name.clone().unbind() });
-        }
-        if let Some(node) = literal_if_accepted(self.data, head)? {
-            return Ok(node);
-        }
-        let exprs_for_values = self.data.exprs_for_values(py);
-        if let Some((_, expr)) = exprs_for_values.iter().find(|(value, _)| value.is(head)) {
-            return Ok(expr.bind(py).clone());
-        }
-        let types = literal_type_names(py, &self.data.literals)?;
-        let mut accepted = vec!["a name (a str)".to_string()];
-        if !types.is_empty() {
-            accepted.push(format!("a literal of type {}", types.join(" or ")));
-        }
-        let conversions = self.data.convert.get(py).map_or(&[][..], |conversions| &conversions[..]);
-        let converted_types: Vec<Py<PyType>> = conversions
-            .iter()
-            .filter(|(t, _)| !self.data.literals.iter().any(|literal| literal.is(t)))
-            .map(|(t, _)| t.clone_ref(py))
-            .collect();
-        if !converted_types.is_empty() {
-            let names = literal_type_names(py, &converted_types)?;
-            accepted.push(format!("a value of type {} to convert", names.join(" or ")));
-        }
-        accepted.extend(exprs_for_values.iter().map(|(value, _)| describe(value.bind(py))));
-        let note = if accepted.len() == 1 { "; it accepts no literals" } else { "" };
-        Err(PyTypeError::new_err(format!(
-            "{} takes {}, got {}: {}{}",
-            self.data.name,
-            accepted.join(" or "),
-            head.get_type().name()?,
-            describe(head),
-            note
-        )))
+        call_kind(self.data, head)
     }
 
     #[getter]
@@ -210,12 +203,20 @@ impl Kind {
 
     #[getter]
     fn inputs<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyTuple>>> {
-        self.data.signature.as_ref().map(|sig| kind_tuple(py, &sig.inputs)).transpose()
+        self.data
+            .signature
+            .as_ref()
+            .map(|sig| kind_tuple(py, &sig.inputs))
+            .transpose()
     }
 
     #[getter]
     fn output(&self, py: Python<'_>) -> PyResult<Option<Py<Kind>>> {
-        self.data.signature.as_ref().map(|sig| kind_object(py, sig.output)).transpose()
+        self.data
+            .signature
+            .as_ref()
+            .map(|sig| kind_object(py, sig.output))
+            .transpose()
     }
 
     #[getter]
@@ -224,8 +225,67 @@ impl Kind {
     }
 }
 
+fn call_kind<'py>(data: KindRef, head: &Bound<'py, PyAny>) -> PyResult<Bound<'py, Expr>> {
+    let py = head.py();
+    if let Ok(name) = head.cast::<PyString>() {
+        return new_expr(
+            py,
+            data,
+            Form::Symbol {
+                name: name.clone().unbind(),
+            },
+        );
+    }
+    if let Some(node) = literal_if_accepted(data, head)? {
+        return Ok(node);
+    }
+    let exprs_for_values = data.exprs_for_values(py);
+    if let Some((_, expr)) = exprs_for_values.iter().find(|(value, _)| value.is(head)) {
+        return Ok(expr.bind(py).clone());
+    }
+    let types = literal_type_names(py, &data.literals)?;
+    let mut accepted = vec!["a name (a str)".to_string()];
+    if !types.is_empty() {
+        accepted.push(format!("a literal of type {}", types.join(" or ")));
+    }
+    let conversions = data
+        .convert
+        .get(py)
+        .map_or(&[][..], |conversions| &conversions[..]);
+    let converted_types: Vec<Py<PyType>> = conversions
+        .iter()
+        .filter(|(t, _)| !data.literals.iter().any(|literal| literal.is(t)))
+        .map(|(t, _)| t.clone_ref(py))
+        .collect();
+    if !converted_types.is_empty() {
+        let names = literal_type_names(py, &converted_types)?;
+        accepted.push(format!("a value of type {} to convert", names.join(" or ")));
+    }
+    accepted.extend(
+        exprs_for_values
+            .iter()
+            .map(|(value, _)| describe(value.bind(py))),
+    );
+    let note = if accepted.len() == 1 {
+        "; it accepts no literals"
+    } else {
+        ""
+    };
+    Err(PyTypeError::new_err(format!(
+        "{} takes {}, got {}: {}{}",
+        data.name,
+        accepted.join(" or "),
+        head.get_type().name()?,
+        describe(head),
+        note
+    )))
+}
+
 fn literal_type_names(py: Python<'_>, types: &[Py<PyType>]) -> PyResult<Vec<String>> {
-    types.iter().map(|t| Ok(t.bind(py).name()?.to_string())).collect()
+    types
+        .iter()
+        .map(|t| Ok(t.bind(py).name()?.to_string()))
+        .collect()
 }
 
 fn literal_types(name: &str, literals: Option<&Bound<'_, PyAny>>) -> PyResult<Box<[Py<PyType>]>> {
@@ -255,12 +315,29 @@ fn literal_types(name: &str, literals: Option<&Bound<'_, PyAny>>) -> PyResult<Bo
 }
 
 #[pyfunction(name = "_calling_with_returns")]
-fn calling_with_returns(kind: &Bound<'_, Kind>, value: Py<PyAny>, expr: &Bound<'_, Expr>) -> PyResult<()> {
+fn calling_with_returns(
+    kind: &Bound<'_, Kind>,
+    value: Py<PyAny>,
+    expr: &Bound<'_, Expr>,
+) -> PyResult<()> {
     let kind = kind.get().data;
     if !same_kind(expr.get().kind, kind) {
-        return Err(PyTypeError::new_err(format!("expected {}, got {}", kind.name, describe(expr))));
+        return Err(PyTypeError::new_err(format!(
+            "expected {}, got {}",
+            kind.name,
+            describe(expr)
+        )));
     }
-    let mut pairs = kind.exprs_for_values.lock_py_attached(expr.py()).unwrap_or_else(PoisonError::into_inner);
+    let mut pairs = kind
+        .exprs_for_values
+        .lock_py_attached(expr.py())
+        .unwrap_or_else(PoisonError::into_inner);
+    if value
+        .bind(expr.py())
+        .is(&*pyo3::types::PyBool::new(expr.py(), true))
+    {
+        let _ = normalise::TRUE.set(expr.py(), expr.clone().unbind());
+    }
     pairs.push((value, expr.clone().unbind()));
     Ok(())
 }
@@ -285,7 +362,8 @@ fn declare_kind(
                 describe(key)
             )));
         }
-        data.literal_sort_key.get_or_init(py, || key.clone().unbind());
+        data.literal_sort_key
+            .get_or_init(py, || key.clone().unbind());
     }
     if let Some(function) = print_literal {
         if !function.is_callable() {
@@ -295,7 +373,8 @@ fn declare_kind(
                 describe(function)
             )));
         }
-        data.print_literal.get_or_init(py, || function.clone().unbind());
+        data.print_literal
+            .get_or_init(py, || function.clone().unbind());
     }
     if let Some(conversions) = convert {
         let conversions = conversion_pairs(&data.name, conversions)?;
@@ -304,7 +383,10 @@ fn declare_kind(
     kind_object(py, data)
 }
 
-fn conversion_pairs(name: &str, conversions: &Bound<'_, PyAny>) -> PyResult<Box<[(Py<PyType>, Py<PyAny>)]>> {
+fn conversion_pairs(
+    name: &str,
+    conversions: &Bound<'_, PyAny>,
+) -> PyResult<Box<[(Py<PyType>, Py<PyAny>)]>> {
     let not_conversions = || {
         PyTypeError::new_err(format!(
             "{name}: convert must be a dict from a type to a function from a value of that type \
@@ -312,10 +394,14 @@ fn conversion_pairs(name: &str, conversions: &Bound<'_, PyAny>) -> PyResult<Box<
             describe(conversions)
         ))
     };
-    let dict = conversions.cast::<PyDict>().map_err(|_| not_conversions())?;
+    let dict = conversions
+        .cast::<PyDict>()
+        .map_err(|_| not_conversions())?;
     let mut pairs = Vec::with_capacity(dict.len());
     for (key, function) in dict.iter() {
-        let Ok(t) = key.cast_into::<PyType>() else { return Err(not_conversions()) };
+        let Ok(t) = key.cast_into::<PyType>() else {
+            return Err(not_conversions());
+        };
         if !function.is_callable() {
             return Err(not_conversions());
         }
@@ -345,7 +431,9 @@ fn function_kind(py: Python<'_>, inputs: &[KindRef], output: KindRef) -> PyResul
     }
     let mut run = None;
     for (position, &input) in inputs.iter().enumerate() {
-        let Some(element) = run_element(py, input) else { continue };
+        let Some(element) = run_element(py, input) else {
+            continue;
+        };
         if position + 1 != inputs.len() {
             return Err(PyTypeError::new_err(format!(
                 "a run can only be the last input, got {} at position {}",
@@ -376,7 +464,11 @@ fn function_kind(py: Python<'_>, inputs: &[KindRef], output: KindRef) -> PyResul
                     function_kind_name(inputs, output),
                     None,
                     Box::new([]),
-                    Some(Signature { inputs: inputs.into(), run_element: run, output }),
+                    Some(Signature {
+                        inputs: inputs.into(),
+                        run_element: run,
+                        output,
+                    }),
                     Box::new([]),
                 );
                 table.insert(key.into_boxed_slice(), data);
@@ -386,7 +478,8 @@ fn function_kind(py: Python<'_>, inputs: &[KindRef], output: KindRef) -> PyResul
     };
     // Made outside the lock, since allocating a Python object can run
     // Python code.
-    data.object.get_or_try_init(py, || Py::new(py, Kind { data }))?;
+    data.object
+        .get_or_try_init(py, || Py::new(py, Kind { data }))?;
     Ok(data)
 }
 
@@ -496,7 +589,11 @@ fn declare_kind_family(name: String, params: Option<isize>) -> PyResult<KindFami
             )));
         }
     };
-    Ok(KindFamily { name, params, instances: Mutex::new(HashMap::new()) })
+    Ok(KindFamily {
+        name,
+        params,
+        instances: Mutex::new(HashMap::new()),
+    })
 }
 
 fn describe(obj: &Bound<'_, PyAny>) -> String {
@@ -525,7 +622,9 @@ struct SymbolMarker {
 impl SymbolMarker {
     #[new]
     fn new(kind: &Bound<'_, PyAny>) -> PyResult<Self> {
-        Ok(SymbolMarker { kind: expect_kind(kind)? })
+        Ok(SymbolMarker {
+            kind: expect_kind(kind)?,
+        })
     }
 
     #[getter]
@@ -547,15 +646,26 @@ struct Expr {
 }
 
 enum Form {
-    Symbol { name: Py<PyString> },
-    Literal { value: Py<PyAny> },
+    Symbol {
+        name: Py<PyString>,
+    },
+    Literal {
+        value: Py<PyAny>,
+    },
     Declared {
         name: Py<PyString>,
         declared_before: usize,
         names: Option<Py<PyTuple>>,
         symbols: Option<Box<[bool]>>,
+        domain: Option<Py<Expr>>,
+        evaluate: Option<Py<PyAny>>,
+        properties: PyOnceLock<normalise::Properties>,
+        is_lambda: std::sync::atomic::AtomicBool,
     },
-    Apply { head: Py<Expr>, args: Py<PyTuple> },
+    Apply {
+        head: Py<Expr>,
+        args: Py<PyTuple>,
+    },
 }
 
 thread_local! {
@@ -684,7 +794,10 @@ fn compare_literals(
         None => (x.clone(), y.clone()),
     };
     let not_ordered = |cause: Option<PyErr>| {
-        let (name, literals) = (&kind.name, format!("its literals {} and {}", describe(x), describe(y)));
+        let (name, literals) = (
+            &kind.name,
+            format!("its literals {} and {}", describe(x), describe(y)),
+        );
         let error = PyValueError::new_err(match key {
             Some(_) => format!("{name}: literal_sort_key does not order {literals}"),
             None => format!("{name}: {literals} are not ordered by <, so declare literal_sort_key"),
@@ -725,8 +838,16 @@ fn compare_without_checking_depth<'py>(
             compare_literals(a.get().kind, x.bind(py), y.bind(py))?
         }
         (
-            Form::Declared { name: x, declared_before: m, .. },
-            Form::Declared { name: y, declared_before: n, .. },
+            Form::Declared {
+                name: x,
+                declared_before: m,
+                ..
+            },
+            Form::Declared {
+                name: y,
+                declared_before: n,
+                ..
+            },
         ) => compare_names(x.bind(py), y.bind(py))?.then(m.cmp(n)),
         (Form::Symbol { name: x }, Form::Symbol { name: y }) => {
             let by_name = compare_names(x.bind(py), y.bind(py))?;
@@ -777,7 +898,9 @@ static DECLARED_COUNT: AtomicUsize = AtomicUsize::new(0);
 fn form_hash(py: Python<'_>, kind: KindRef, form: &Form) -> Option<isize> {
     let parts = match form {
         Form::Symbol { name } => [0, kind.id, name.bind(py).hash().ok()? as usize],
-        Form::Declared { declared_before, .. } => [1, kind.id, *declared_before],
+        Form::Declared {
+            declared_before, ..
+        } => [1, kind.id, *declared_before],
         Form::Literal { value } => [3, kind.id, value.bind(py).hash().ok()? as usize],
         Form::Apply { .. } => unreachable!("apply computes the hash of an application"),
     };
@@ -787,7 +910,15 @@ fn form_hash(py: Python<'_>, kind: KindRef, form: &Form) -> Option<isize> {
 fn new_expr(py: Python<'_>, kind: KindRef, form: Form) -> PyResult<Bound<'_, Expr>> {
     let hash = form_hash(py, kind, &form);
     let is_ground = !matches!(form, Form::Symbol { .. });
-    Bound::new(py, Expr { kind, hash, is_ground, form })
+    Bound::new(
+        py,
+        Expr {
+            kind,
+            hash,
+            is_ground,
+            form,
+        },
+    )
 }
 
 enum Piece<'py> {
@@ -883,7 +1014,10 @@ fn check_symbols(
             continue;
         }
         let arg = args.get_borrowed_item(position)?;
-        if !arg.cast_exact::<Expr>().is_ok_and(|arg| arg.get().is_symbol()) {
+        if !arg
+            .cast_exact::<Expr>()
+            .is_ok_and(|arg| arg.get().is_symbol())
+        {
             let kind = &inputs[position].name;
             return Err(PyTypeError::new_err(format!(
                 "{} expects a {} symbol, got {}: {}",
@@ -923,7 +1057,9 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
         )));
     }
     let mut converted: Option<Vec<Bound<'py, PyAny>>> = None;
-    let mut hash = expr.hash.map(|head_hash| mix(mix(0, 2), head_hash as usize));
+    let mut hash = expr
+        .hash
+        .map(|head_hash| mix(mix(0, 2), head_hash as usize));
     let mut is_ground = expr.is_ground;
     for (position, arg) in args.iter_borrowed().enumerate() {
         let expected = match sig.run_element {
@@ -932,7 +1068,9 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
         };
         match arg.cast_exact::<Expr>() {
             Ok(expr_arg) if same_kind(expr_arg.get().kind, expected) => {
-                hash = hash.zip(expr_arg.get().hash).map(|(h, a)| mix(h, a as usize));
+                hash = hash
+                    .zip(expr_arg.get().hash)
+                    .map(|(h, a)| mix(h, a as usize));
                 is_ground &= expr_arg.get().is_ground;
                 if let Some(converted) = converted.as_mut() {
                     converted.push(arg.to_owned());
@@ -954,7 +1092,11 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
         Some(converted) => PyTuple::new(py, converted)?,
         None => args.clone(),
     };
-    if let Form::Declared { symbols: Some(symbols), .. } = &expr.form {
+    if let Form::Declared {
+        symbols: Some(symbols),
+        ..
+    } = &expr.form
+    {
         check_symbols(py, expr, &sig.inputs, symbols, &args)?;
     }
     Bound::new(
@@ -963,7 +1105,10 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
             kind: sig.output,
             hash: hash.map(|h| h as isize),
             is_ground,
-            form: Form::Apply { head: head.clone().unbind(), args: args.unbind() },
+            form: Form::Apply {
+                head: head.clone().unbind(),
+                args: args.unbind(),
+            },
         },
     )
 }
@@ -1066,14 +1211,19 @@ fn check_no_modulus(modulo: &Bound<'_, PyAny>) -> PyResult<()> {
     if modulo.is_none() {
         Ok(())
     } else {
-        Err(PyTypeError::new_err("pow() with a modulus is not supported"))
+        Err(PyTypeError::new_err(
+            "pow() with a modulus is not supported",
+        ))
     }
 }
 
 #[pymethods]
 impl Expr {
     #[pyo3(signature = (*args))]
-    fn __call__<'py>(slf: &Bound<'py, Self>, args: &Bound<'py, PyTuple>) -> PyResult<Bound<'py, Expr>> {
+    fn __call__<'py>(
+        slf: &Bound<'py, Self>,
+        args: &Bound<'py, PyTuple>,
+    ) -> PyResult<Bound<'py, Expr>> {
         apply(slf, args)
     }
 
@@ -1106,7 +1256,9 @@ impl Expr {
     #[getter]
     fn names<'py>(&self, py: Python<'py>) -> Bound<'py, PyTuple> {
         match &self.form {
-            Form::Declared { names: Some(names), .. } => names.bind(py).clone(),
+            Form::Declared {
+                names: Some(names), ..
+            } => names.bind(py).clone(),
             _ => PyTuple::empty(py),
         }
     }
@@ -1166,35 +1318,59 @@ impl Expr {
         expr_repr(py, self)
     }
 
-    fn __add__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    fn __add__<'py>(
+        slf: &Bound<'py, Self>,
+        other: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         binary(slf, other, Operator::Add)
     }
 
-    fn __radd__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    fn __radd__<'py>(
+        slf: &Bound<'py, Self>,
+        other: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         reflected(slf, other, Operator::Add)
     }
 
-    fn __sub__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    fn __sub__<'py>(
+        slf: &Bound<'py, Self>,
+        other: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         binary(slf, other, Operator::Sub)
     }
 
-    fn __rsub__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    fn __rsub__<'py>(
+        slf: &Bound<'py, Self>,
+        other: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         reflected(slf, other, Operator::Sub)
     }
 
-    fn __mul__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    fn __mul__<'py>(
+        slf: &Bound<'py, Self>,
+        other: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         binary(slf, other, Operator::Mul)
     }
 
-    fn __rmul__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    fn __rmul__<'py>(
+        slf: &Bound<'py, Self>,
+        other: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         reflected(slf, other, Operator::Mul)
     }
 
-    fn __truediv__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    fn __truediv__<'py>(
+        slf: &Bound<'py, Self>,
+        other: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         binary(slf, other, Operator::Div)
     }
 
-    fn __rtruediv__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    fn __rtruediv__<'py>(
+        slf: &Bound<'py, Self>,
+        other: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         reflected(slf, other, Operator::Div)
     }
 
@@ -1244,7 +1420,8 @@ impl Expr {
     }
 
     fn __hash__(&self) -> PyResult<isize> {
-        self.hash.ok_or_else(|| PyTypeError::new_err("unhashable literal in expression"))
+        self.hash
+            .ok_or_else(|| PyTypeError::new_err("unhashable literal in expression"))
     }
 
     fn __getattr__(slf: &Bound<'_, Self>, name: &Bound<'_, PyString>) -> PyResult<Py<PyAny>> {
@@ -1252,8 +1429,12 @@ impl Expr {
         let this = slf.get();
         if let Form::Apply { head, args } = &this.form {
             let head = head.get();
-            if let (Form::Declared { names: Some(names), .. }, Some(sig)) =
-                (&head.form, &head.kind.signature)
+            if let (
+                Form::Declared {
+                    names: Some(names), ..
+                },
+                Some(sig),
+            ) = (&head.form, &head.kind.signature)
             {
                 let args = args.bind(py);
                 for (index, declared) in names.bind(py).iter().enumerate() {
@@ -1279,13 +1460,15 @@ impl Expr {
 }
 
 #[pyfunction]
-#[pyo3(signature = (name, *arg_kinds, returns, names=None))]
+#[pyo3(signature = (name, *arg_kinds, returns, names=None, domain=None, evaluate=None))]
 fn declare_function<'py>(
     py: Python<'py>,
     name: Py<PyString>,
     arg_kinds: &Bound<'py, PyTuple>,
     returns: &Bound<'py, PyAny>,
     names: Option<Py<PyTuple>>,
+    domain: Option<Py<Expr>>,
+    evaluate: Option<Py<PyAny>>,
 ) -> PyResult<Bound<'py, Expr>> {
     let returns = match returns.cast_exact::<Kind>() {
         Ok(kind) => kind.get().data,
@@ -1331,7 +1514,31 @@ fn declare_function<'py>(
     };
     let kind = function_kind(py, &kinds, returns)?;
     let declared_before = DECLARED_COUNT.fetch_add(1, Ordering::Relaxed);
-    new_expr(py, kind, Form::Declared { name, declared_before, names, symbols })
+    new_expr(
+        py,
+        kind,
+        declared_form(name, declared_before, names, symbols, domain, evaluate),
+    )
+}
+
+fn declared_form(
+    name: Py<PyString>,
+    declared_before: usize,
+    names: Option<Py<PyTuple>>,
+    symbols: Option<Box<[bool]>>,
+    domain: Option<Py<Expr>>,
+    evaluate: Option<Py<PyAny>>,
+) -> Form {
+    Form::Declared {
+        name,
+        declared_before,
+        names,
+        symbols,
+        domain,
+        evaluate,
+        properties: PyOnceLock::new(),
+        is_lambda: std::sync::atomic::AtomicBool::new(false),
+    }
 }
 
 #[pyfunction]
@@ -1342,7 +1549,11 @@ fn declare_constant<'py>(
 ) -> PyResult<Bound<'py, Expr>> {
     let kind = expect_kind(kind)?;
     let declared_before = DECLARED_COUNT.fetch_add(1, Ordering::Relaxed);
-    new_expr(py, kind, Form::Declared { name, declared_before, names: None, symbols: None })
+    new_expr(
+        py,
+        kind,
+        declared_form(name, declared_before, None, None, None, None),
+    )
 }
 
 #[pyfunction]
@@ -1354,9 +1565,14 @@ fn set_operator(
 ) -> PyResult<()> {
     let kind = expect_kind(kind)?;
     let Some(operator) = Operator::ALL.into_iter().find(|op| op.symbol() == symbol) else {
-        return Err(PyValueError::new_err(format!("unknown operator {symbol:?}")));
+        return Err(PyValueError::new_err(format!(
+            "unknown operator {symbol:?}"
+        )));
     };
-    if function.cast_exact::<Expr>().is_ok_and(|expr| expr.get().kind.signature.is_none()) {
+    if function
+        .cast_exact::<Expr>()
+        .is_ok_and(|expr| expr.get().kind.signature.is_none())
+    {
         return Err(PyTypeError::new_err(format!(
             "set_operator expects an expression of a function kind, got {}",
             describe(function)
@@ -1368,19 +1584,22 @@ fn set_operator(
             describe(function)
         )));
     }
-    kind.operators[operator as usize].set(py, function.clone().unbind()).map_err(|_| {
-        PyValueError::new_err(format!(
-            "the {symbol} operator is already set for {}",
-            kind.name
-        ))
-    })
+    kind.operators[operator as usize]
+        .set(py, function.clone().unbind())
+        .map_err(|_| {
+            PyValueError::new_err(format!(
+                "the {symbol} operator is already set for {}",
+                kind.name
+            ))
+        })
 }
 
 #[pyfunction(name = "_set_properties")]
-fn set_properties(py: Python<'_>, properties: Py<PyAny>) -> PyResult<()> {
+fn set_properties<'py>(py: Python<'py>, properties: Py<PyAny>) -> PyResult<Bound<'py, PyAny>> {
     PROPERTIES
         .set(py, properties)
-        .map_err(|_| PyValueError::new_err("the properties are already set"))
+        .map_err(|_| PyValueError::new_err("the properties are already set"))?;
+    Ok(wrap_pyfunction!(normalise::normalise_natively, py)?.into_any())
 }
 
 #[pymodule(name = "_compiled")]
@@ -1392,7 +1611,11 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let many = MANY.get_or_try_init(m.py(), || {
         Py::new(
             m.py(),
-            KindFamily { name: "Many".into(), params: Some(1), instances: Mutex::new(HashMap::new()) },
+            KindFamily {
+                name: "Many".into(),
+                params: Some(1),
+                instances: Mutex::new(HashMap::new()),
+            },
         )
     })?;
     m.add("Many", many.clone_ref(m.py()))?;
@@ -1405,5 +1628,6 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(set_operator, m)?)?;
     m.add_function(wrap_pyfunction!(calling_with_returns, m)?)?;
     m.add_function(wrap_pyfunction!(set_properties, m)?)?;
+    m.add_function(wrap_pyfunction!(normalise::mark_lambda, m)?)?;
     Ok(())
 }

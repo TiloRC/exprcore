@@ -165,7 +165,7 @@ def _properties_of(F):
     return _properties_of_function.get(F, _no_properties)
 
 
-core._set_properties(_properties_of)
+_normalise_natively = core._set_properties(_properties_of)
 
 
 def property_rules(F):

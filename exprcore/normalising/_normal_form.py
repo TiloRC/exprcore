@@ -42,6 +42,7 @@ from exprcore.assumptions import _holds, evaluate
 from exprcore.core import Expr
 
 from ._combining import combine_arguments
+from ._properties import _normalise_natively
 from ._traversal import bottom_up_every_node
 
 __all__ = ["normalise"]
@@ -66,7 +67,9 @@ def normalise(e: Expr, ask: Callable[[Expr], bool | None] | None = None) -> Expr
     >>> normalise(log(x) * 0), normalise(log(x) * 0, lambda condition: condition == Ne(x, 0))
     (Mul(0, log(x)), 0)
     """
-    return _normalise_with(bottom_up_every_node, e, ask)
+    if not isinstance(e, Expr):
+        raise TypeError(f"normalise expects an expression, got {e!r}")
+    return _normalise_natively(e, ask or None)
 
 
 def _normalise_with(
