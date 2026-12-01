@@ -15,6 +15,26 @@ use super::{
     structural_eq, without_python, Expr, Form, KindRef, PROPERTIES,
 };
 
+const HELPER_FRAMES: usize = 5;
+const HOLDS_FRAMES: usize = 2;
+const ASK_FRAMES: usize = 3;
+const ABSORBED_FRAMES: usize = 4;
+
+fn python_frames() -> usize {
+    let mut frames = 0;
+    let mut frame = unsafe { pyo3::ffi::PyEval_GetFrame() };
+    if !frame.is_null() {
+        unsafe { pyo3::ffi::Py_INCREF(frame.cast()) };
+    }
+    while !frame.is_null() {
+        frames += 1;
+        let back = unsafe { pyo3::ffi::PyFrame_GetBack(frame) };
+        unsafe { pyo3::ffi::Py_DECREF(frame.cast()) };
+        frame = back;
+    }
+    frames
+}
+
 pub(crate) static TRUE: PyOnceLock<Py<Expr>> = PyOnceLock::new();
 
 pub(crate) struct Properties {
@@ -351,7 +371,7 @@ struct Normaliser<'py> {
 
 impl<'py> Normaliser<'py> {
     fn deeper<T>(&self, f: impl FnOnce() -> PyResult<T>) -> PyResult<T> {
-        if self.depth.get() >= self.depth_limit {
+        if self.depth.get() + 1 + HELPER_FRAMES > self.depth_limit {
             return Err(PyRecursionError::new_err(
                 "maximum recursion depth exceeded",
             ));
@@ -464,13 +484,25 @@ impl<'py> Normaliser<'py> {
         }
     }
 
+    fn above<T>(&self, frames: usize, f: impl FnOnce() -> PyResult<T>) -> PyResult<T> {
+        self.depth.set(self.depth.get() + frames);
+        let result = f();
+        self.depth.set(self.depth.get() - frames);
+        result
+    }
+
     fn holds(&self, condition: &E<'py>) -> PyResult<bool> {
         let chosen = self.chosen.replace(false);
-        let walked = self.walk(condition);
+        let walked = self.above(HOLDS_FRAMES, || self.walk(condition));
         self.chosen.set(chosen);
         let walked = walked?;
         if self.is_true(&walked)? {
             return Ok(true);
+        }
+        if self.depth.get() + ASK_FRAMES > self.depth_limit {
+            return Err(PyRecursionError::new_err(
+                "maximum recursion depth exceeded",
+            ));
         }
         match &self.ask {
             Some(ask) => Ok(ask
@@ -494,6 +526,18 @@ impl<'py> Normaliser<'py> {
                 let args = args.bind(py);
                 return self.has_a_value(&args.get_item(args.len() - 1)?.cast_into::<Expr>()?);
             }
+            self.deeper(|| self.has_a_value_of_application(e, head, args))
+        })
+    }
+
+    fn has_a_value_of_application(
+        &self,
+        e: &E<'py>,
+        head: &Py<Expr>,
+        args: &Py<PyTuple>,
+    ) -> PyResult<bool> {
+        let py = self.py;
+        {
             if !matches!(head.get().form, Form::Declared { .. }) {
                 return Ok(false);
             }
@@ -509,7 +553,7 @@ impl<'py> Normaliser<'py> {
                 }
             }
             self.holds_where(&condition)
-        })
+        }
     }
 
     fn domain_of(&self, e: &E<'py>) -> PyResult<Option<E<'py>>> {
@@ -603,7 +647,9 @@ impl<'py> Normaliser<'py> {
         let mut distinct: Vec<E<'py>> = Vec::new();
         for arg in args {
             let Some(hash) = arg.get().hash else {
-                return Err(PyTypeError::new_err("unhashable literal in expression"));
+                return Err(PyTypeError::new_err(
+                    "cannot use 'exprcore.Expr' as a dict key (unhashable literal in expression)",
+                ));
             };
             let mut seen = false;
             for other in &distinct {
@@ -619,7 +665,7 @@ impl<'py> Normaliser<'py> {
         for arg in &distinct {
             if !eq(arg, absorbing)?
                 && !self
-                    .has_a_value(arg)
+                    .above(ABSORBED_FRAMES, || self.has_a_value(arg))
                     .map_err(|e| outside_a_generator(self.py, e))?
             {
                 return Ok(false);
@@ -759,6 +805,9 @@ impl<'py> Normaliser<'py> {
                     &counted[start].base,
                     &counted[start..end],
                 )?);
+                while end < counted.len() && eq(&counted[start].base, &counted[end].base)? {
+                    end += 1;
+                }
                 start = end;
             }
             if properties.is_commutative || combined.len() == args.len() {
@@ -976,7 +1025,7 @@ pub(crate) fn normalise_natively<'py>(
         py,
         ask,
         true_: TRUE.get(py).map(|t| t.bind(py).clone()),
-        depth: Cell::new(0),
+        depth: Cell::new(python_frames()),
         depth_limit: py
             .import("sys")?
             .getattr("getrecursionlimit")?
