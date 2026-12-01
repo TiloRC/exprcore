@@ -12,7 +12,9 @@ MACHINERY_NAMES = {
     "declare_constant", "declare_function", "declare_kind", "declare_kind_family",
     "set_operator", "Lambda", "is_lambda", "BoolKind", "Many",
 }
-NUMBER_NAMES = {"NumberKind", "Rational", "Add", "Mul", "Pow", "sin", "Lt", "Eq", "pi", "E", "I"}
+NUMBER_NAMES = {
+    "NumberKind", "Rational", "Add", "Mul", "Pow", "sin", "Lt", "Eq", "pi", "E", "I", "Abs", "sign", "im", "conjugate",
+}
 ASSUMPTIONS_NAMES = {
     "BoolKind", "declare_function", "domain", "domain_of", "evaluate", "false", "names_awaiting_a_domain", "true",
 }

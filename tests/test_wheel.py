@@ -33,4 +33,4 @@ def test_the_wheel_holds_the_modules_of_the_packages_the_compiled_module_and_the
     assert len(compiled) == 1
     assert {"METADATA", "WHEEL", "RECORD"} <= dist_info <= {"METADATA", "WHEEL", "RECORD", "sboms/exprcore.cyclonedx.json"}
     assert names - compiled - {DIST_INFO + name for name in dist_info} == modules
-    assert len(modules) == 28
+    assert len(modules) == 29
