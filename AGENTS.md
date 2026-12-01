@@ -125,7 +125,8 @@ of 0.
 
 - The first line of a docstring is not counted. On a public function, neither
   is `Parameters` when it has the parameters in order, each with a type, nor
-  `Returns` when it has one entry.
+  `Returns` when it has one entry. `Args:` and `Returns:` are not counted
+  either until the docstrings that have them are converted.
 - After removing prose, run `python tests/test_prose.py` and commit the
   lower budget.
 - Do not raise a number or add a file to the budget unless the owner asks.

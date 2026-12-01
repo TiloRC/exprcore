@@ -56,26 +56,16 @@ def combine_arguments(
 ) -> Expr:
     """Build head(*args), with the arguments combined as properties_of(head) says.
 
-    Parameters
-    ==========
+    Args:
+        head: A function.
+        args: Its arguments, each already normal. Where properties_of(head).is_associative,
+            none of them has head as its own head.
+        holds: Called as holds(condition). An argument is removed, and copies are combined,
+            only where the conditions that this needs hold.
+        normal: Called as normal(function, arguments) to write combined copies.
+        properties_of: Called as properties_of(function) for the properties to apply.
 
-    head : function
-        A function.
-    args : list of expression
-        Its arguments, each already normal. Where properties_of(head).is_associative,
-        none of them has head as its own head.
-    holds : callable
-        Called as holds(condition). An argument is removed, and copies are combined,
-        only where the conditions that this needs hold.
-    normal : callable
-        Called as normal(function, arguments) to write combined copies.
-    properties_of : callable, optional
-        Called as properties_of(function) for the properties to apply.
-
-    Returns
-    =======
-
-    expression
+    Returns:
         head applied to the arguments that are left. If one is left, that argument.
         If none is left, properties_of(head).identity_element unless that is None.
 

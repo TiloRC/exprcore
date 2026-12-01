@@ -60,31 +60,20 @@ def normalise(
 ) -> Expr:
     """Rewrite e using the properties of the functions in it, such as Add.properties.
 
-    Parameters
-    ==========
+    Args:
+        e: The expression to rewrite.
+        ask: Called as ask(condition). Returns True if condition holds, False if it does
+            not, and None if it cannot tell. Where it returns True, an argument that has a
+            value only if condition holds may be removed.
+        only_properties: The names of the properties to apply, such as "repetition", or
+            ("repetition", Add, Mul) for that property of those functions only.
+        without_properties: The names of the properties not to apply, in the same form.
+        only_functions: The functions whose properties and evaluate to apply, such as Add,
+            or (Mul, "absorbing_element") for that property of that function only.
+        without_functions: The functions whose properties and evaluate not to apply, in the
+            same form.
 
-    e : expression
-        The expression to rewrite.
-    ask : callable, optional
-        Called as ask(condition). Returns True if condition holds, False if it does
-        not, and None if it cannot tell. Where it returns True, an argument that has a
-        value only if condition holds may be removed.
-    only_properties : iterable of str or tuple, optional
-        The names of the properties to apply, such as "repetition", or
-        ("repetition", Add, Mul) for that property of those functions only.
-    without_properties : iterable of str or tuple, optional
-        The names of the properties not to apply, in the same form.
-    only_functions : iterable of function or tuple, optional
-        The functions whose properties and evaluate to apply, such as Add,
-        or (Mul, "absorbing_element") for that property of that function only.
-    without_functions : iterable of function or tuple, optional
-        The functions whose properties and evaluate not to apply, in the
-        same form.
-
-    Returns
-    =======
-
-    expression
+    Returns:
         The rewritten expression.
 
     >>> from exprcore_numbers import Add, Mul, Ne, NumberKind, Pow, log

@@ -44,20 +44,52 @@ def entry_names(headers):
     return [entry.group(1) for entry in found] if all(found) else None
 
 
+def google_entry_names(body):
+    """
+    >>> google_entry_names(["    a: One.", "    *rest: Others,", "        at length."])
+    ['a', 'rest']
+    >>> google_entry_names(["    Not an entry."]) is None
+    True
+    """
+    indent = len(body[0]) - len(body[0].lstrip())
+    names = []
+    for line in body:
+        if len(line) - len(line.lstrip()) == indent:
+            entry = re.match(r"\*{0,2}(\w+): \S", line.strip())
+            if entry is None:
+                return None
+            names.append(entry.group(1))
+    return names
+
+
+def google_section_end(lines, i, parameters):
+    end = i + 1
+    while end < len(lines) and lines[end].startswith(" "):
+        end += 1
+    body = lines[i + 1:end]
+    returns = lines[i] == "Returns:" and body
+    args = lines[i] == "Args:" and body and google_entry_names(body) == parameters
+    return end if returns or args else i
+
+
+def section_end(lines, i, parameters):
+    heading = lines[i] in ("Parameters", "Returns") and lines[i + 1:i + 2] == ["=" * len(lines[i])]
+    headers, end = entries(lines, i + 2) if heading else ([], i)
+    returns = lines[i] == "Returns" and len(headers) == 1
+    named = lines[i] == "Parameters" and headers and entry_names(headers) == parameters
+    return end if returns or named else i
+
+
 def without_sections(doc, parameters):
     lines = doc.splitlines()
     kept = []
     i = 0
     while i < len(lines):
-        heading = lines[i] in ("Parameters", "Returns") and lines[i + 1:i + 2] == ["=" * len(lines[i])]
-        headers, end = entries(lines, i + 2) if heading else ([], i)
-        returns = lines[i] == "Returns" and len(headers) == 1
-        named = lines[i] == "Parameters" and headers and entry_names(headers) == parameters
-        if returns or named:
-            i = end
-        else:
+        end = max(section_end(lines, i, parameters), google_section_end(lines, i, parameters))
+        if end == i:
             kept.append(lines[i])
-            i += 1
+            end = i + 1
+        i = end
     return "\n".join(kept)
 
 
@@ -97,8 +129,16 @@ def docstring_prose(doc, parameters=None):
     2
     >>> docstring_prose("Add.\\n\\nRaises\\n======\\n\\nError\\n    Sometimes.\\n" + example, [])
     5
-    >>> docstring_prose("Add.\\n\\nArgs:\\n    a: One.\\n\\nReturns:\\n    Two.\\n" + example, ["a"])
-    5
+
+    Args: and Returns: are free in the same way.
+
+    >>> google = "Args:\\n    a: One.\\n    b: Other,\\n        at length.\\n\\nReturns:\\n    Both.\\n"
+    >>> docstring_prose("Add." + "\\n\\n" + google + example, ["a", "b"]), docstring_prose("Add." + "\\n\\n" + google + example)
+    (0, 7)
+    >>> docstring_prose("Add." + "\\n\\n" + google + example, ["b", "a"]), docstring_prose("Add." + "\\n\\n" + google + example, ["a"])
+    (5, 5)
+    >>> docstring_prose("Add.\\n\\nRaises:\\n    Error: Sometimes.\\n" + example, [])
+    3
     """
     if parameters is not None:
         doc = without_sections(doc, parameters)
@@ -140,6 +180,10 @@ def python_prose(source):
     >>> documented = '"Add.\\\\n\\\\nParameters\\\\n==========\\\\n\\\\na : int\\\\n    One.\\\\n\\\\nReturns\\\\n=======\\\\n\\\\nint\\\\n    Two."\\n'
     >>> python_prose("def f(a):\\n    " + documented), python_prose("def _f(a):\\n    " + documented)
     (0, 9)
+    >>> python_prose('def f(a):\\n    "Add.\\\\n\\\\nArgs:\\\\n    a: One.\\\\n\\\\nReturns:\\\\n    Two."\\n')
+    0
+    >>> python_prose('def _f(a):\\n    "Add.\\\\n\\\\nArgs:\\\\n    a: One.\\\\n\\\\nReturns:\\\\n    Two."\\n')
+    5
     """
     count = 0
     for token in tokenize.generate_tokens(io.StringIO(source).readline):

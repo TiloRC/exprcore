@@ -125,18 +125,11 @@ def _replace(e, replacements):
 def evaluate(head, args):
     """The expression that head(*args) is equal to, or None to leave head(*args) as written.
 
-    Parameters
-    ==========
+    Args:
+        head: A function.
+        args: Arguments that head accepts. Unless each is a literal, the result is None.
 
-    head : function
-        A function.
-    args : sequence of expression
-        Arguments that head accepts. Unless each is a literal, the result is None.
-
-    Returns
-    =======
-
-    expression or None
+    Returns:
         What the evaluate given to declare_function for head returns when called as
         evaluate(*args). None if head was declared without evaluate.
 

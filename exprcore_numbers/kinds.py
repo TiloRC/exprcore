@@ -31,18 +31,11 @@ NumberKind = declare_kind(
 
 def Rational(numerator, denominator):
     """
-    Parameters
-    ==========
+    Args:
+        numerator: An int.
+        denominator: An int that is not 0.
 
-    numerator : int
-        Any int.
-    denominator : int
-        Not 0.
-
-    Returns
-    =======
-
-    expression
+    Returns:
         The literal of NumberKind whose value is Fraction(numerator, denominator).
 
     >>> Rational(2, 4), Rational(4, 2), Rational(1, -2)
