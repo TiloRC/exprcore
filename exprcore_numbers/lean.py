@@ -179,7 +179,7 @@ def _identifier(name):
         return name
     if "»" in name or any(not c.isprintable() for c in name):
         raise ValueError(f"the symbol name {name!r} cannot be written in Lean")
-    return f"«{name.replace(' ', '_')}»"
+    return name if ' ' in name else f"«{name}»"
 
 
 def _no_definition(e, why=""):

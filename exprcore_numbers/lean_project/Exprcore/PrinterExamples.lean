@@ -15,7 +15,7 @@ noncomputable example (y : ℂ) : Exprcore.Number := Exprcore.apply (fun x => Ex
 noncomputable example (x y : ℂ) (f : ℂ → Exprcore.Number) : Exprcore.Number := Exprcore.Add [Exprcore.apply f (some x), Exprcore.apply (Exprcore.Derivative f) (some y)]
 noncomputable example : ℂ → Exprcore.Number := Exprcore.Derivative (Exprcore.Derivative (fun z => Exprcore.sin (some z)))
 noncomputable example : ℂ → Exprcore.Number := fun y => Exprcore.apply (Exprcore.Derivative (fun x => Exprcore.Mul [some x, some y])) (some y)
-noncomputable example (I pi «fun» «at» «x_1» «θ» : ℂ) : Exprcore.Number := Exprcore.Add [Exprcore.Add [Exprcore.Add [Exprcore.Add [Exprcore.Add [Exprcore.Mul [some I, Exprcore.I], some pi], some «fun»], some «at»], some «x_1»], some «θ»]
+noncomputable example (I pi «fun» «at» x 1 «θ» : ℂ) : Exprcore.Number := Exprcore.Add [Exprcore.Add [Exprcore.Add [Exprcore.Add [Exprcore.Add [Exprcore.Mul [some I, Exprcore.I], some pi], some «fun»], some «at»], some x 1], some «θ»]
 noncomputable example (true Not : Prop) : Exprcore.Boolean := Exprcore.And [some true, some Not, Exprcore.true]
 
 section
@@ -34,7 +34,7 @@ noncomputable example (y : ℂ) : Exprcore.Number := Exprcore.apply (fun x => Ex
 noncomputable example (x y : ℂ) (f : ℂ → Exprcore.Number) : Exprcore.Number := Exprcore.Add [Exprcore.apply f (some x), Exprcore.apply (Exprcore.Derivative f) (some y)]
 noncomputable example : ℂ → Exprcore.Number := Exprcore.Derivative (Exprcore.Derivative (fun z => Exprcore.sin (some z)))
 noncomputable example : ℂ → Exprcore.Number := fun y => Exprcore.apply (Exprcore.Derivative (fun x => Exprcore.Mul [some x, some y])) (some y)
-noncomputable example (I pi «fun» «at» «x_1» «θ» : ℂ) : Exprcore.Number := Exprcore.Add [Exprcore.Add [Exprcore.Add [Exprcore.Add [Exprcore.Add [Exprcore.Mul [some I, Exprcore.I], some pi], some «fun»], some «at»], some «x_1»], some «θ»]
+noncomputable example (I pi «fun» «at» x 1 «θ» : ℂ) : Exprcore.Number := Exprcore.Add [Exprcore.Add [Exprcore.Add [Exprcore.Add [Exprcore.Add [Exprcore.Mul [some I, Exprcore.I], some pi], some «fun»], some «at»], some x 1], some «θ»]
 noncomputable example (true Not : Prop) : Exprcore.Boolean := Exprcore.And [some true, some Not, Exprcore.true]
 
 end
@@ -54,7 +54,7 @@ noncomputable example (y : ℂ) : Exprcore.Number := Exprcore.apply (fun x => Ex
 noncomputable example (x y : ℂ) (f : ℂ → Exprcore.Number) : Exprcore.Number := Exprcore.Add [Exprcore.apply f (some x), Exprcore.apply (Exprcore.Derivative f) (some y)]
 noncomputable example : ℂ → Exprcore.Number := Exprcore.Derivative (Exprcore.Derivative (fun z => Exprcore.sin (some z)))
 noncomputable example : ℂ → Exprcore.Number := fun y => Exprcore.apply (Exprcore.Derivative (fun x => Exprcore.Mul [some x, some y])) (some y)
-noncomputable example (I pi «fun» «at» «x_1» «θ» : ℂ) : Exprcore.Number := Exprcore.Add [Exprcore.Add [Exprcore.Add [Exprcore.Add [Exprcore.Add [Exprcore.Mul [some I, Exprcore.I], some pi], some «fun»], some «at»], some «x_1»], some «θ»]
+noncomputable example (I pi «fun» «at» x 1 «θ» : ℂ) : Exprcore.Number := Exprcore.Add [Exprcore.Add [Exprcore.Add [Exprcore.Add [Exprcore.Add [Exprcore.Mul [some I, Exprcore.I], some pi], some «fun»], some «at»], some x 1], some «θ»]
 noncomputable example (true Not : Prop) : Exprcore.Boolean := Exprcore.And [some true, some Not, Exprcore.true]
 
 end Exprcore
