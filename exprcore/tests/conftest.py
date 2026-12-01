@@ -48,7 +48,7 @@ class Fuzz:
 
     def command(self):
         return (
-            f"PYTHONPATH=python python -m pytest -m fuzz --fuzz-seed={self.seed} "
+            f"PYTHONPATH=. python -m pytest -m fuzz --fuzz-seed={self.seed} "
             f"--fuzz-examples={self.examples} '{self.nodeid}'"
         )
 

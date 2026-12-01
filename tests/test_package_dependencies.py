@@ -5,7 +5,7 @@ from pathlib import Path
 
 from exprcore import core
 
-PYTHON = Path(__file__).resolve().parent.parent / "python"
+ROOT = Path(__file__).resolve().parent.parent
 MODULE_COUNTS = {"exprcore": 15, "exprcore_logic": 1, "exprcore_numbers": 10, "exprcore_matrices": 1}
 LAYERS = ["exprcore.core", "exprcore.assumptions", "exprcore.rewriting", "exprcore.normalising"]
 PACKAGES_ABOVE_EXPRCORE = ["exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
@@ -23,17 +23,25 @@ PRIVATE_NAMES_A_LAYER_GIVES_THE_LAYERS_ABOVE = {
 MAY_IMPORT_CALCULUS = {"exprcore_numbers.lean"}
 
 
+def python_files(folder):
+    for path in sorted(folder.iterdir()):
+        if path.suffix == ".py":
+            yield path
+        elif (path / "__init__.py").is_file():
+            yield from python_files(path)
+
+
 def module_name(path):
-    parts = path.relative_to(PYTHON).with_suffix("").parts
+    parts = path.relative_to(ROOT).with_suffix("").parts
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
 
 def package_of(path):
-    return ".".join(path.relative_to(PYTHON).parts[:-1])
+    return ".".join(path.relative_to(ROOT).parts[:-1])
 
 
 def modules_of(package):
-    return {module_name(path): path for path in (PYTHON / package).rglob("*.py")}
+    return {module_name(path): path for path in python_files(ROOT / package)}
 
 
 def imported_modules(path):
@@ -99,7 +107,7 @@ def test_every_module_of_exprcore_is_in_a_layer_except_the_empty_package():
     modules = set(modules_of("exprcore"))
     assert {module for module in modules if layer_of(module) is None} == {"exprcore"}
     assert set(LAYERS) <= modules
-    assert (PYTHON / "exprcore" / "__init__.py").read_text(encoding="utf-8") == ""
+    assert (ROOT / "exprcore" / "__init__.py").read_text(encoding="utf-8") == ""
     assert core._compiled.__name__ == "exprcore.core._compiled" and not core._compiled.__file__.endswith(".py")
 
 

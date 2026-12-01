@@ -77,17 +77,17 @@ def test_to_lean_rule_refused():
 
 
 def test_generated_lean_file_is_current():
-    script = Path(__file__).resolve().parents[1] / "lean" / "generate_rules.py"
+    script = Path(__file__).resolve().parents[1] / "lean_project" / "generate_rules.py"
     spec = importlib.util.spec_from_file_location("generate_rules", script)
     generate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(generate)
     assert generate.PATH.read_text(encoding="utf-8") == generate.render(), (
-        "lean/Exprcore/ArithmeticRules/Statements.lean is out of date: run "
-        ".venv/bin/python lean/generate_rules.py, then prove any new statement"
+        "exprcore_numbers/lean_project/Exprcore/ArithmeticRules/Statements.lean is out of date: run "
+        ".venv/bin/python exprcore_numbers/lean_project/generate_rules.py, then prove any new statement"
     )
 
 
-LEAN = Path(__file__).resolve().parents[1] / "lean"
+LEAN = Path(__file__).resolve().parents[1] / "lean_project"
 
 
 def test_names_that_are_quoted_or_refused():

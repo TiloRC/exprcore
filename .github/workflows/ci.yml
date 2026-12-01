@@ -20,8 +20,9 @@ jobs:
       - uses: astral-sh/setup-uv@v10.3.3
       - run: uv venv
       - run: uvx maturin develop -r
-      - run: uv pip install pytest
+      - run: uv pip install pytest maturin
       - run: .venv/bin/python -m pytest
+      - run: .venv/bin/python -m pytest -m wheel
 
   lean:
     runs-on: ubuntu-latest
@@ -29,7 +30,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: leanprover/lean-action@v1
         with:
-          lake-package-directory: lean
+          lake-package-directory: exprcore_numbers/lean_project
           auto-config: false
           build: true
           build-args: "--wfail"
@@ -37,4 +38,4 @@ jobs:
       - uses: astral-sh/setup-uv@v10.3.3
       - run: uv venv
       - run: uvx maturin develop -r
-      - run: .venv/bin/python lean/check_printer.py
+      - run: .venv/bin/python exprcore_numbers/lean_project/check_printer.py
