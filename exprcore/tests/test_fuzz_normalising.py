@@ -1,6 +1,6 @@
 from fractions import Fraction
 from functools import cmp_to_key
-from itertools import groupby, product
+from itertools import combinations, groupby, product
 
 import pytest
 
@@ -239,9 +239,6 @@ def number_value(e, at, pair=None):
 
 
 def test_normalising_keeps_the_value_of_a_polynomial(fuzz):
-    def polynomial(rng):
-        return tree(rng, 4, lambda rng: rng.choice([x, y, z, n(0), n(1), n(-1), n(2)]), [Add, Mul])
-
     def holds(e, rng):
         normal = normalise(e)
         for _ in range(3):
@@ -251,6 +248,41 @@ def test_normalising_keeps_the_value_of_a_polynomial(fuzz):
         return True
 
     fuzz.check(polynomial, holds)
+
+
+PROPERTY_NAMES = ["is_associative", "is_commutative", "identity_element", "absorbing_element", "repetition"]
+EVERY_SUBSET = [list(subset) for size in range(6) for subset in combinations(PROPERTY_NAMES, size)]
+
+
+def polynomial(rng):
+    return tree(rng, 4, lambda rng: rng.choice([x, y, z, n(0), n(1), n(-1), n(2)]), [Add, Mul])
+
+
+def test_every_subset_of_properties_keeps_the_value_of_a_polynomial_and_normalising_twice_changes_nothing(fuzz):
+    def holds(e, rng):
+        at = {s: Fraction(rng.randint(-9, 9), rng.randint(1, 4)) for s in (x, y, z)}
+        for names in EVERY_SUBSET:
+            once = normalise(e, only_properties=names)
+            twice = normalise(once, only_properties=names)
+            if twice != once:
+                return f"with {names}, {once!r} normalises again to {twice!r}"
+            if number_value(once, at) != number_value(e, at):
+                return f"with {names}, normalises to {once!r}, which differs at {at}"
+        return True
+
+    fuzz.check(polynomial, holds)
+
+
+def test_every_subset_of_properties_normalises_anything_once_for_all(fuzz):
+    def holds(e, rng):
+        for names in EVERY_SUBSET:
+            once = normalise(e, only_properties=names)
+            twice = normalise(once, only_properties=names)
+            if twice != once:
+                return f"with {names}, {once!r} normalises again to {twice!r}"
+        return True
+
+    fuzz.check(anything, holds)
 
 
 def pair_table(rng, size=5):
