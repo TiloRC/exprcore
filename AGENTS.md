@@ -109,6 +109,24 @@ def rewrite(e, rules, ask=None):
     """
 ```
 
+## Writing a user-facing docstring
+
+Write it in its own commit, once the function's behaviour is settled. To check
+that commit, `pytest tests/test_doctests.py tests/test_prose.py` is enough.
+
+Before writing, put in the pull request description, for each docstring:
+
+- who calls this function and what they already know,
+- what they would get wrong from the name and signature alone,
+- the one example that shows that.
+
+Then have a new subagent read only the docstring, not the code, and say what
+it would pass for each parameter and what it expects back. Rewrite until its
+answer is right, and say in the pull request that this was done. Use the most
+capable model available for this step.
+
+If the signature already says everything, write no docstring.
+
 ## Comments
 
 None, in Python, Rust, Lean, TOML and YAML.
