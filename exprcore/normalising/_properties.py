@@ -247,12 +247,14 @@ def declare_properties(
         is_commutative: True where the arguments may be written in any order. They all
             have one kind.
         is_idempotent: True where F(x, x) is x. Not given with repetition.
-        identity_element: The e where F(x, e) and F(e, x) are x, as 0 is in a sum. Not
-            applied yet as F(x, e) with a symbol x, for an e that is removed at that
-            position only, as Pow(x, 1) is x.
-        absorbing_element: The z where F(x, z) and F(z, x) are z, as 0 is in a product,
-            only where x has a value. Not applied yet as F(z, x) with a symbol x, for a
-            z that is the result at that position only, as Pow(1, x) is 1.
+        identity_element: A value e, for F(x, e) and F(e, x) both being x, as 0 is in a
+            sum. Or F applied to a symbol and e, for e being an identity only where it
+            stands: Pow(x, 1) says Pow(x, 1) is x and says nothing of Pow(1, x). Not
+            applied yet in that form.
+        absorbing_element: A value z, for F(x, z) and F(z, x) both being z where x has a
+            value, as 0 is in a product. Or F applied to a symbol and z, for z absorbing
+            only where it stands: Pow(1, x) says Pow(1, x) is 1 and says nothing of
+            Pow(x, 1). Not applied yet in that form.
         repetition: What F(x, x) is written as, with a symbol x and the literal 2, such
             as Pow(x, 2). Other counts are written in the place of 2 and have its kind.
             One copy is x and no copies are identity_element. Not applied yet to written
