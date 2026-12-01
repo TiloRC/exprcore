@@ -91,6 +91,8 @@ def normalise(
     >>> normalise(Add(Mul(2, 3), Mul(x, 0)), without_functions=[(Mul, "absorbing_element")])
     Add(6, Mul(0, x))
     """
+    if only_properties is None and without_properties is None and only_functions is None and without_functions is None:
+        return _normalise(e, ask)
     choice = _choice(only_properties, without_properties, only_functions, without_functions)
     return _normalise(e, ask, None if choice is None else _native_choice(choice))
 

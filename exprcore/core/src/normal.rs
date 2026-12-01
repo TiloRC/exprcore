@@ -1766,6 +1766,9 @@ pub(crate) fn normalise_py<'py>(
         Some(c) if !c.is_none() => Some(native_choice(&c)?),
         _ => None,
     };
+    if !matches!(e.get().form, Form::Apply { .. }) {
+        return Ok(e.clone());
+    }
     let mut normaliser = Normaliser::new(e.py(), ask, choice)?;
     normaliser.walk(e)
 }
