@@ -12,7 +12,7 @@
     >>> normalise(sin(x) * 0), normalise(log(x) * 0)
     (0, Mul(0, log(x)))
     >>> normalise(NumberKind(3) / 2 + 1), normalise(Pow(2, 3) < 9), normalise(x + 1 + 2)
-    (Rational(5, 2), true, Add(1, 2, x))
+    (Rational(5, 2), true, Add(3, x))
 
 A kind declared with convert={int: complex} calls complex on an int wherever the kind is given an int.
 
@@ -36,18 +36,28 @@ normalise adds counts with their own +, assumed to commute and associate, and wr
 
 from __future__ import annotations
 
-from typing import Callable
+from typing import Callable, Iterable
 
 from exprcore.assumptions import _holds, evaluate
 from exprcore.core import Expr, _normalise
 
+from ._choosing import _Choice, _choice
 from ._combining import combine_arguments
+from ._properties import _properties_of
 from ._traversal import bottom_up_every_node
 
 __all__ = ["normalise"]
 
 
-def normalise(e: Expr, ask: Callable[[Expr], bool | None] | None = None) -> Expr:
+def normalise(
+    e: Expr,
+    ask: Callable[[Expr], bool | None] | None = None,
+    *,
+    only_properties: Iterable | None = None,
+    without_properties: Iterable | None = None,
+    only_functions: Iterable | None = None,
+    without_functions: Iterable | None = None,
+) -> Expr:
     """Rewrite e using the properties of the functions in it, such as Add.properties.
 
     Args:
@@ -55,43 +65,76 @@ def normalise(e: Expr, ask: Callable[[Expr], bool | None] | None = None) -> Expr
         ask: Called as ask(condition). Returns True if condition holds, False if it does
             not, and None if it cannot tell. Where it returns True, an argument that has a
             value only if condition holds may be removed.
+        only_properties: The names of the properties to apply, such as "repetition", or
+            ("repetition", Add, Mul) for that property of those functions only.
+        without_properties: The names of the properties not to apply, in the same form.
+        only_functions: The functions whose properties and evaluate to apply, such as Add,
+            or (Mul, "absorbing_element") for that property of that function only.
+        without_functions: The functions whose properties and evaluate not to apply, in the
+            same form.
 
     Returns:
         The rewritten expression.
 
-    >>> from exprcore_numbers import Ne, NumberKind, log
+    >>> from exprcore_numbers import Add, Mul, Ne, NumberKind, Pow, log
     >>> x, y = NumberKind("x"), NumberKind("y")
     >>> normalise((y + 0) + (x + y) * 1)
     Add(x, Mul(2, y))
     >>> normalise(log(x) * 0), normalise(log(x) * 0, lambda condition: condition == Ne(x, 0))
     (Mul(0, log(x)), 0)
+    >>> normalise(Add(y, x, x, 0), only_properties=["is_associative", "identity_element"])
+    Add(y, x, x)
+    >>> normalise(Add(y, x, x, 0), without_properties=["repetition"])
+    Add(x, x, y)
+    >>> normalise(Mul(y, Mul(x, x), 2, 3), only_functions=[Mul], without_properties=["is_commutative"])
+    Mul(y, Pow(x, 2), 6)
+    >>> normalise(Add(Mul(2, 3), Mul(x, 0)), without_functions=[(Mul, "absorbing_element")])
+    Add(6, Mul(0, x))
     """
-    return _normalise(e, ask)
+    choice = _choice(only_properties, without_properties, only_functions, without_functions)
+    return _normalise(e, ask, None if choice is None else _native_choice(choice))
 
 
 def _normalise_with(
-    traversal: Callable, e: Expr, ask: Callable[[Expr], bool | None] | None = None,
+    traversal: Callable, e: Expr, ask: Callable[[Expr], bool | None] | None = None, choice: _Choice | None = None,
 ) -> Expr:
     """
     >>> from exprcore.normalising import bottom_up
     >>> from exprcore_numbers import NumberKind
     >>> x, y = NumberKind("x"), NumberKind("y")
-    >>> is_associative = lambda head: head.properties.is_associative
-    >>> flattening_first = lambda at_node: bottom_up(at_node, flat=is_associative)
-    >>> _normalise_with(flattening_first, (y + 0) + x)
+    >>> _normalise_with(bottom_up, (y + 0) + x)
     Add(x, y)
     """
     if not isinstance(e, Expr):
         raise TypeError(f"normalise expects an expression, got {e!r}")
     ask = ask or (lambda condition: False)
 
-    def literal_or_combined(head: Expr, args: list[Expr]) -> Expr:
-        literal = evaluate(head, args)
-        return combine_arguments(head, args, holds, literal_or_combined) if literal is None else literal
+    def walk_applying(properties_of: Callable, evaluates: Callable) -> Callable:
+        def literal_or_combined(head: Expr, args: list[Expr]) -> Expr:
+            literal = evaluate(head, args) if evaluates(head) else None
+            if literal is None:
+                return combine_arguments(head, args, holds, literal_or_combined, properties_of)
+            return literal
 
-    walk = traversal(literal_or_combined)
+        return traversal(literal_or_combined, lambda head: properties_of(head).is_associative)
+
+    walk_with_every_property = walk_applying(_properties_of, _every_function)
+    walk = walk_with_every_property if choice is None else walk_applying(choice.properties_of, choice.evaluates)
 
     def holds(condition: Expr) -> bool:
-        return _holds(walk(condition), ask)
+        return _holds(walk_with_every_property(condition), ask)
 
     return walk(e)
+
+
+def _every_function(head: Expr) -> bool:
+    return True
+
+
+def _native_choice(choice: _Choice) -> tuple:
+    def axis(chosen):
+        if chosen is None:
+            return None
+        return chosen.keep, [(key, None if inner is None else list(inner)) for key, inner in chosen.items.items()]
+
+    return axis(choice.properties), axis(choice.functions)

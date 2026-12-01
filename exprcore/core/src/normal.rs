@@ -19,7 +19,7 @@ pub(crate) struct Props {
     comm: bool,
     identity: Option<Py<Expr>>,
     absorbing: Option<Py<Expr>>,
-    repetition: Option<Repetition>,
+    repetition: Option<Arc<Repetition>>,
 }
 
 pub(crate) struct Domain {
@@ -138,12 +138,12 @@ pub(crate) fn register_properties(
                 Some((_, wargs)) => structural_eq(&args_vec(py, wargs)[0], count)?,
                 None => false,
             };
-            Some(Repetition {
+            Some(Arc::new(Repetition {
                 written: written.clone().unbind(),
                 written_is_base,
                 count_kind: count.get().kind,
                 count_first,
-            })
+            }))
         }
     };
     let props = Props { _function: f.clone().unbind(), assoc, comm, identity, absorbing, repetition };
@@ -213,13 +213,23 @@ pub(crate) struct Normaliser<'py> {
     domains: Arc<FxHashMap<usize, Arc<Domain>>>,
     evaluations: Arc<FxHashMap<usize, Arc<(Py<Expr>, Py<PyAny>)>>>,
     lambdas: Arc<FxHashMap<usize, Arc<Py<Expr>>>>,
-    memo: FxHashMap<usize, (Bound<'py, Expr>, Bound<'py, Expr>)>,
+    memo: [FxHashMap<usize, (Bound<'py, Expr>, Bound<'py, Expr>)>; 2],
+    mode: usize,
+    choice: Option<Choice>,
+    chosen: FxHashMap<usize, Option<Arc<Props>>>,
     holds_cache: FxHashMap<isize, Vec<(Bound<'py, Expr>, bool)>>,
     generation: u64,
     kind_values: Vec<(usize, i64, Count<'py>)>,
-    counted: FxHashMap<(usize, usize), (Bound<'py, Expr>, Count<'py>, Bound<'py, Expr>)>,
-    clean: FxHashMap<usize, (Bound<'py, Expr>, Vec<(Bound<'py, Expr>, isize)>)>,
+    counted: FxHashMap<(usize, usize, usize), (Bound<'py, Expr>, Count<'py>, Bound<'py, Expr>)>,
+    clean: FxHashMap<(usize, usize), (Bound<'py, Expr>, Vec<(Bound<'py, Expr>, isize)>)>,
 }
+
+pub(crate) struct Choice {
+    properties: Option<(bool, Vec<(String, Option<Vec<Py<Expr>>>)>)>,
+    functions: Option<(bool, Vec<(Py<Expr>, Option<Vec<String>>)>)>,
+}
+
+const NAMES: [&str; 5] = ["is_associative", "is_commutative", "identity_element", "absorbing_element", "repetition"];
 
 struct Entry<'py> {
     arg: Bound<'py, Expr>,
@@ -260,7 +270,7 @@ fn sort_by_expr<'py, T>(items: &mut [T], get: impl Fn(&T) -> &Bound<'py, Expr>) 
 }
 
 impl<'py> Normaliser<'py> {
-    pub(crate) fn new(py: Python<'py>, ask: Option<Bound<'py, PyAny>>) -> PyResult<Self> {
+    pub(crate) fn new(py: Python<'py>, ask: Option<Bound<'py, PyAny>>, choice: Option<Choice>) -> PyResult<Self> {
         let truth = TRUE
             .get(py)
             .ok_or_else(|| PyValueError::new_err("normalise is not set up"))?
@@ -274,7 +284,10 @@ impl<'py> Normaliser<'py> {
             domains: snapshot(&DOMAINS, py),
             evaluations: snapshot(&EVALUATIONS, py),
             lambdas: snapshot(&LAMBDAS, py),
-            memo: FxHashMap::default(),
+            memo: [FxHashMap::default(), FxHashMap::default()],
+            mode: usize::from(choice.is_some()),
+            choice,
+            chosen: FxHashMap::default(),
             holds_cache: FxHashMap::default(),
             generation: 0,
             kind_values: Vec::new(),
@@ -285,11 +298,99 @@ impl<'py> Normaliser<'py> {
 
     fn user_code_ran(&mut self) {
         self.generation += 1;
-        self.memo.clear();
+        self.memo[0].clear();
+        self.memo[1].clear();
     }
 
-    fn props_of(&self, head: &Bound<'py, Expr>) -> Option<&Arc<Props>> {
-        self.props.get(&key(head))
+    fn props_of(&mut self, head: &Bound<'py, Expr>) -> PyResult<Option<Arc<Props>>> {
+        let every = self.props.get(&key(head)).cloned();
+        if self.mode == 0 {
+            return Ok(every);
+        }
+        if let Some(chosen) = self.chosen.get(&key(head)) {
+            return Ok(chosen.clone());
+        }
+        let chosen = match every {
+            None => None,
+            Some(p) => {
+                let mut allowed = [false; 5];
+                for (i, name) in NAMES.iter().enumerate() {
+                    allowed[i] = self.allows(head, name)?;
+                }
+                let py = self.py;
+                let q = Props {
+                    _function: p._function.clone_ref(py),
+                    assoc: p.assoc && allowed[0],
+                    comm: p.comm && allowed[1],
+                    identity: p.identity.as_ref().filter(|_| allowed[2]).map(|e| e.clone_ref(py)),
+                    absorbing: p.absorbing.as_ref().filter(|_| allowed[3]).map(|e| e.clone_ref(py)),
+                    repetition: p.repetition.as_ref().filter(|_| allowed[4]).cloned(),
+                };
+                if !q.assoc && !q.comm && q.identity.is_none() && q.absorbing.is_none() && q.repetition.is_none() {
+                    None
+                } else {
+                    Some(Arc::new(q))
+                }
+            }
+        };
+        self.chosen.insert(key(head), chosen.clone());
+        Ok(chosen)
+    }
+
+    fn allows(&self, function: &Bound<'py, Expr>, name: &str) -> PyResult<bool> {
+        let py = self.py;
+        let choice = self.choice.as_ref().unwrap();
+        if let Some((keep, items)) = &choice.properties {
+            let mut mentioned = false;
+            if let Some((_, narrowed)) = items.iter().find(|(n, _)| n == name) {
+                mentioned = match narrowed {
+                    None => true,
+                    Some(functions) => {
+                        let mut found = false;
+                        for f in functions {
+                            if structural_eq(f.bind(py), function)? {
+                                found = true;
+                                break;
+                            }
+                        }
+                        found
+                    }
+                };
+            }
+            if mentioned != *keep {
+                return Ok(false);
+            }
+        }
+        if let Some((keep, items)) = &choice.functions {
+            let mut mentioned = false;
+            for (f, narrowed) in items {
+                if structural_eq(f.bind(py), function)? {
+                    mentioned = match narrowed {
+                        None => true,
+                        Some(names) => names.iter().any(|n| n == name),
+                    };
+                    break;
+                }
+            }
+            if mentioned != *keep {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn evaluates(&self, function: &Bound<'py, Expr>) -> PyResult<bool> {
+        if self.mode == 0 {
+            return Ok(true);
+        }
+        let Some((keep, items)) = &self.choice.as_ref().unwrap().functions else { return Ok(true) };
+        let py = self.py;
+        for (f, narrowed) in items {
+            if structural_eq(f.bind(py), function)? {
+                return Ok(if *keep { true } else { narrowed.is_some() });
+            }
+        }
+        Ok(!*keep)
     }
 
     fn is_lambda(&self, e: &Expr) -> bool {
@@ -304,7 +405,7 @@ impl<'py> Normaliser<'py> {
         if !matches!(inner.form, Form::Apply { .. }) || self.is_lambda(inner) {
             return Some(e.clone());
         }
-        self.memo.get(&key(e)).map(|(_, v)| v.clone())
+        self.memo[self.mode].get(&key(e)).map(|(_, v)| v.clone())
     }
 
     fn new_frame(&self, node: Bound<'py, Expr>) -> Frame<'py> {
@@ -342,7 +443,7 @@ impl<'py> Normaliser<'py> {
                     let frame = stack.pop().unwrap();
                     let value = self.finish(&frame)?;
                     if frame.generation == self.generation {
-                        self.memo.insert(key(&frame.node), (frame.node.clone(), value.clone()));
+                        self.memo[self.mode].insert(key(&frame.node), (frame.node.clone(), value.clone()));
                     }
                     if stack.is_empty() {
                         return Ok(value);
@@ -387,7 +488,7 @@ impl<'py> Normaliser<'py> {
     fn finish(&mut self, frame: &Frame<'py>) -> PyResult<Bound<'py, Expr>> {
         let head = frame.head.clone().unwrap();
         let mut args = frame.args.clone();
-        if self.props_of(&head).is_some_and(|p| p.assoc) {
+        if self.props_of(&head)?.is_some_and(|p| p.assoc) {
             if let Some(done) = self.incremental(&head, &args, &frame.node)? {
                 return Ok(done);
             }
@@ -402,8 +503,10 @@ impl<'py> Normaliser<'py> {
         args: Vec<Bound<'py, Expr>>,
         orig: Option<&Bound<'py, Expr>>,
     ) -> PyResult<Bound<'py, Expr>> {
-        if let Some(literal) = self.evaluate(head, &args)? {
-            return Ok(literal);
+        if self.evaluates(head)? {
+            if let Some(literal) = self.evaluate(head, &args)? {
+                return Ok(literal);
+            }
         }
         self.combine(head, args, orig)
     }
@@ -465,7 +568,7 @@ impl<'py> Normaliser<'py> {
         orig: Option<&Bound<'py, Expr>>,
     ) -> PyResult<Bound<'py, Expr>> {
         let py = self.py;
-        let Some(props) = self.props_of(head).cloned() else {
+        let Some(props) = self.props_of(head)? else {
             return self.build(head, args, orig);
         };
         if props.comm {
@@ -474,55 +577,38 @@ impl<'py> Normaliser<'py> {
         if !props.assoc && args.len() != 2 {
             return self.build(head, args, orig);
         }
-        if let Some(absorbing) = &props.absorbing {
-            let absorbing = absorbing.bind(py);
-            if contains(&args, absorbing)? {
-                let mut others: Vec<Bound<'py, Expr>> = Vec::new();
-                for arg in &args {
-                    if arg.get().hash.is_none() {
-                        return Err(PyTypeError::new_err("unhashable literal in expression"));
-                    }
-                    if !contains(&others, arg)? {
-                        others.push(arg.clone());
-                    }
-                }
-                let mut all = true;
-                for other in &others {
-                    if structural_eq(other, absorbing)? {
-                        continue;
-                    }
-                    if !self.has_value(other)? {
-                        all = false;
-                        break;
-                    }
-                }
-                if all {
-                    return Ok(absorbing.clone());
-                }
-            }
+        let (mut args, literals_folded) = self.literals_folded(head, &props, args)?;
+        if self.absorbed(&props, &args)? {
+            return Ok(props.absorbing.as_ref().unwrap().bind(py).clone());
         }
-        if let Some(identity) = &props.identity {
-            let identity = identity.bind(py);
-            if contains(&args, identity)? && self.has_value(identity)? {
-                let mut kept = Vec::with_capacity(args.len());
-                for arg in args {
-                    if !structural_eq(&arg, identity)? {
-                        kept.push(arg);
-                    }
-                }
-                args = kept;
-            }
-        }
+        args = self.without_identity(&props, args)?;
         if let Some(repetition) = &props.repetition {
-            args = self.copies_combined(&props, repetition, args)?;
+            let before = args.clone();
+            args = self.copies_combined_beside_literals(&props, repetition, args, literals_folded)?;
             if props.comm {
                 sort_exprs(&mut args)?;
             }
+            let (folded, copies_folded) = self.literals_folded(head, &props, args)?;
+            args = folded;
+            if literals_folded && !copies_folded {
+                args = self.copies_combined(&props, repetition, args)?;
+                if props.comm {
+                    sort_exprs(&mut args)?;
+                }
+            }
+            if !same_list(&args, &before)? && self.absorbed(&props, &args)? {
+                return Ok(props.absorbing.as_ref().unwrap().bind(py).clone());
+            }
+            args = self.without_identity(&props, args)?;
         }
         if args.is_empty() {
             if let Some(identity) = &props.identity {
                 return Ok(identity.bind(py).clone());
             }
+            if let Some(literal) = self.evaluate(head, &[])? {
+                return Ok(literal);
+            }
+            return self.build(head, args, orig);
         }
         if args.len() == 1 {
             return Ok(args.pop().unwrap());
@@ -536,8 +622,138 @@ impl<'py> Normaliser<'py> {
         Ok(result)
     }
 
+    fn absorbed(&mut self, props: &Props, args: &[Bound<'py, Expr>]) -> PyResult<bool> {
+        let py = self.py;
+        let Some(absorbing) = &props.absorbing else { return Ok(false) };
+        let absorbing = absorbing.bind(py).clone();
+        if !contains(args, &absorbing)? {
+            return Ok(false);
+        }
+        let mut others: Vec<Bound<'py, Expr>> = Vec::new();
+        for arg in args {
+            if arg.get().hash.is_none() {
+                return Err(PyTypeError::new_err("unhashable literal in expression"));
+            }
+            if !contains(&others, arg)? {
+                others.push(arg.clone());
+            }
+        }
+        for other in &others {
+            if structural_eq(other, &absorbing)? {
+                continue;
+            }
+            if !self.has_value(other)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn without_identity(&mut self, props: &Props, args: Vec<Bound<'py, Expr>>) -> PyResult<Vec<Bound<'py, Expr>>> {
+        let py = self.py;
+        let Some(identity) = &props.identity else { return Ok(args) };
+        let identity = identity.bind(py).clone();
+        if !(contains(&args, &identity)? && self.has_value(&identity)?) {
+            return Ok(args);
+        }
+        let mut kept = Vec::with_capacity(args.len());
+        for arg in args {
+            if !structural_eq(&arg, &identity)? {
+                kept.push(arg);
+            }
+        }
+        Ok(kept)
+    }
+
+    fn literals_folded(
+        &mut self,
+        head: &Bound<'py, Expr>,
+        props: &Props,
+        args: Vec<Bound<'py, Expr>>,
+    ) -> PyResult<(Vec<Bound<'py, Expr>>, bool)> {
+        if !props.assoc || !self.evaluations.contains_key(&key(head)) {
+            return Ok((args, false));
+        }
+        let mut runs: Vec<Vec<Bound<'py, Expr>>> = Vec::new();
+        if props.comm {
+            runs.push(args);
+        } else {
+            let mut last: Option<bool> = None;
+            for arg in args {
+                let literal = is_literal(&arg);
+                if last == Some(literal) {
+                    runs.last_mut().unwrap().push(arg);
+                } else {
+                    runs.push(vec![arg]);
+                    last = Some(literal);
+                }
+            }
+        }
+        let mut folded = Vec::new();
+        let mut all_folded = true;
+        for run in runs {
+            let literals: Vec<Bound<'py, Expr>> = run.iter().filter(|a| is_literal(a)).cloned().collect();
+            let literal = if literals.len() > 1 { self.evaluate(head, &literals)? } else { None };
+            match literal {
+                Some(literal) if is_literal(&literal) => {
+                    folded.push(literal);
+                    folded.extend(run.into_iter().filter(|a| !is_literal(a)));
+                }
+                _ => {
+                    all_folded = all_folded && literals.len() < 2;
+                    folded.extend(run);
+                }
+            }
+        }
+        if props.comm {
+            sort_exprs(&mut folded)?;
+        }
+        Ok((folded, all_folded))
+    }
+
+    fn copies_combined_beside_literals(
+        &mut self,
+        props: &Props,
+        repetition: &Repetition,
+        args: Vec<Bound<'py, Expr>>,
+        literals_folded: bool,
+    ) -> PyResult<Vec<Bound<'py, Expr>>> {
+        if !literals_folded {
+            return self.copies_combined(props, repetition, args);
+        }
+        if props.comm {
+            let (mut literals, others): (Vec<_>, Vec<_>) = args.into_iter().partition(is_literal);
+            literals.extend(self.copies_combined(props, repetition, others)?);
+            return Ok(literals);
+        }
+        let mut combined = Vec::new();
+        let mut run: Vec<Bound<'py, Expr>> = Vec::new();
+        let mut run_literal = false;
+        for arg in args {
+            let literal = is_literal(&arg);
+            if !run.is_empty() && literal != run_literal {
+                let done = std::mem::take(&mut run);
+                if run_literal {
+                    combined.extend(done);
+                } else {
+                    combined.extend(self.copies_combined(props, repetition, done)?);
+                }
+            }
+            run_literal = literal;
+            run.push(arg);
+        }
+        if !run.is_empty() {
+            if run_literal {
+                combined.extend(run);
+            } else {
+                combined.extend(self.copies_combined(props, repetition, run)?);
+            }
+        }
+        Ok(combined)
+    }
+
     fn counted_memo(&mut self, arg: &Bound<'py, Expr>, repetition: &Repetition) -> PyResult<(Count<'py>, Bound<'py, Expr>)> {
-        let k = (key(arg), repetition.written.as_ptr() as usize);
+        let k = (key(arg), repetition.written.as_ptr() as usize, self.mode);
         if let Some((_, count, base)) = self.counted.get(&k) {
             return Ok((count.clone(), base.clone()));
         }
@@ -583,14 +799,14 @@ impl<'py> Normaliser<'py> {
     }
 
     fn note_if_clean(&mut self, props: &Props, repetition: &Repetition, result: &Bound<'py, Expr>) -> PyResult<()> {
-        if self.clean.contains_key(&key(result)) {
+        if self.clean.contains_key(&(key(result), self.mode)) {
             return Ok(());
         }
         let Some((_, rargs)) = parts(result.get()) else { return Ok(()) };
         let rargs = args_vec(self.py, rargs);
         if let Some(entries) = self.entries_if_clean(props, repetition, &rargs)? {
             let bases = entries.into_iter().map(|e| (e.base, e.hash)).collect();
-            self.clean.insert(key(result), (result.clone(), bases));
+            self.clean.insert((key(result), self.mode), (result.clone(), bases));
         }
         Ok(())
     }
@@ -605,14 +821,14 @@ impl<'py> Normaliser<'py> {
         if args.len() != 2 {
             return Ok(None);
         }
-        let Some(props) = self.props_of(head).cloned() else { return Ok(None) };
+        let Some(props) = self.props_of(head)? else { return Ok(None) };
         let Some(repetition) = &props.repetition else { return Ok(None) };
         if !(props.comm && props.assoc) {
             return Ok(None);
         }
-        let (r_first, r, t) = if self.clean.contains_key(&key(&args[0])) {
+        let (r_first, r, t) = if self.clean.contains_key(&(key(&args[0]), self.mode)) {
             (true, &args[0], &args[1])
-        } else if self.clean.contains_key(&key(&args[1])) {
+        } else if self.clean.contains_key(&(key(&args[1]), self.mode)) {
             (false, &args[1], &args[0])
         } else {
             return Ok(None);
@@ -634,6 +850,11 @@ impl<'py> Normaliser<'py> {
         {
             return Ok(None);
         }
+        let folds = self.evaluations.contains_key(&key(head));
+        let r_literals = if folds { rargs.iter().filter(|a| is_literal(a)).count() } else { 0 };
+        if r_literals > 1 || (folds && t_literal && r_literals > 0) {
+            return Ok(None);
+        }
         if let Some(absorbing) = &props.absorbing {
             if structural_eq(t, absorbing.bind(py))? {
                 return Ok(None);
@@ -650,10 +871,15 @@ impl<'py> Normaliser<'py> {
         }
         let (t_count, t_base) = self.counted_memo(t, repetition)?;
         let Some(t_hash) = t_base.get().hash else { return Ok(None) };
-        let bases = self.clean.get(&key(r)).unwrap().1.clone();
+        let bases = self.clean.get(&(key(r), self.mode)).unwrap().1.clone();
         let mut matched = None;
+        let mut collides = false;
         for (j, (base, hash)) in bases.iter().enumerate() {
             if *hash == t_hash && structural_eq(base, &t_base)? {
+                if folds && (t_literal || is_literal(&rargs[j])) {
+                    collides = true;
+                    continue;
+                }
                 matched = Some(j);
                 break;
             }
@@ -669,6 +895,9 @@ impl<'py> Normaliser<'py> {
                 entries.insert(position, Entry { arg: t.clone(), base: t_base, hash: t_hash });
             }
             Some(j) => {
+                if self.ask.is_some() {
+                    return Ok(None);
+                }
                 let other = entries.remove(j);
                 let (o_count, _) = self.counted_memo(&other.arg, repetition)?;
                 let order = compare_checked(&other.arg, t)?;
@@ -678,6 +907,11 @@ impl<'py> Normaliser<'py> {
                 let members = if other_first { [o, n] } else { [n, o] };
                 let mut out = Vec::new();
                 self.combined(repetition, &members, &mut out)?;
+                for w in &out {
+                    if is_literal(w) || self.excluded(&props, w)? {
+                        return Ok(None);
+                    }
+                }
                 let mut clean = true;
                 for w in out {
                     let position = insertion_point(&entries, &w, true)?;
@@ -714,18 +948,18 @@ impl<'py> Normaliser<'py> {
                 }
                 let args: Vec<Bound<'py, Expr>> = entries.iter().map(|e| e.arg.clone()).collect();
                 let result = self.build(head, args, Some(orig))?;
-                if clean && !self.clean.contains_key(&key(&result)) {
+                if clean && !self.clean.contains_key(&(key(&result), self.mode)) {
                     let bases = entries.into_iter().map(|e| (e.base, e.hash)).collect();
-                    self.clean.insert(key(&result), (result.clone(), bases));
+                    self.clean.insert((key(&result), self.mode), (result.clone(), bases));
                 }
                 return Ok(Some(result));
             }
         }
         let args: Vec<Bound<'py, Expr>> = entries.iter().map(|e| e.arg.clone()).collect();
         let result = self.build(head, args, Some(orig))?;
-        if !self.clean.contains_key(&key(&result)) {
+        if !collides && !self.clean.contains_key(&(key(&result), self.mode)) {
             let bases = entries.into_iter().map(|e| (e.base, e.hash)).collect();
-            self.clean.insert(key(&result), (result.clone(), bases));
+            self.clean.insert((key(&result), self.mode), (result.clone(), bases));
         }
         Ok(Some(result))
     }
@@ -776,7 +1010,7 @@ impl<'py> Normaliser<'py> {
             return Ok((one, arg.clone()));
         }
         let fargs = args_vec(py, aargs);
-        let fprops = self.props_of(whead).cloned();
+        let fprops = self.props_of(whead)?;
         let (fcomm, fassoc) = fprops.map_or((false, false), |p| (p.comm, p.assoc));
         let is_count = |a: &Bound<'py, Expr>| {
             matches!(a.get().form, Form::Literal { .. }) && same_kind(a.get().kind, repetition.count_kind)
@@ -937,7 +1171,7 @@ impl<'py> Normaliser<'py> {
         let (head, cargs) = parts(copy.get()).unwrap();
         let head = head.bind(self.py).clone();
         let mut args = args_vec(self.py, cargs);
-        if self.props_of(&head).is_some_and(|p| p.assoc) {
+        if self.props_of(&head)?.is_some_and(|p| p.assoc) {
             args = self.flattened(&head, args)?;
         }
         self.at_node(&head, args, Some(&copy))
@@ -997,7 +1231,10 @@ impl<'py> Normaliser<'py> {
                 }
             }
         }
-        let walked = self.walk(condition)?;
+        let mode = std::mem::replace(&mut self.mode, 0);
+        let walked = self.walk(condition);
+        self.mode = mode;
+        let walked = walked?;
         let result = if walked.is(&self.truth) {
             true
         } else if let Some(ask) = self.ask.clone() {
@@ -1064,6 +1301,22 @@ fn insertion_point<'py>(entries: &[Entry<'py>], t: &Bound<'py, Expr>, r_first: b
     Ok(lo)
 }
 
+fn is_literal(e: &Bound<'_, Expr>) -> bool {
+    matches!(e.get().form, Form::Literal { .. })
+}
+
+fn same_list<'py>(a: &[Bound<'py, Expr>], b: &[Bound<'py, Expr>]) -> PyResult<bool> {
+    if a.len() != b.len() {
+        return Ok(false);
+    }
+    for (x, y) in a.iter().zip(b) {
+        if !structural_eq(x, y)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 fn contains<'py>(items: &[Bound<'py, Expr>], x: &Bound<'py, Expr>) -> PyResult<bool> {
     for item in items {
         if structural_eq(item, x)? {
@@ -1073,9 +1326,39 @@ fn contains<'py>(items: &[Bound<'py, Expr>], x: &Bound<'py, Expr>) -> PyResult<b
     Ok(false)
 }
 
+fn native_choice(choice: &Bound<'_, PyAny>) -> PyResult<Choice> {
+    let (properties, functions): (Option<Bound<'_, PyAny>>, Option<Bound<'_, PyAny>>) = choice.extract()?;
+    let properties = match properties {
+        None => None,
+        Some(axis) => {
+            let (keep, items): (bool, Vec<(String, Option<Vec<Py<Expr>>>)>) = axis.extract()?;
+            Some((keep, items))
+        }
+    };
+    let functions = match functions {
+        None => None,
+        Some(axis) => {
+            let (keep, items): (bool, Vec<(Bound<'_, PyAny>, Option<Vec<String>>)>) = axis.extract()?;
+            let mut out = Vec::new();
+            for (f, names) in items {
+                match f.cast_into::<Expr>() {
+                    Ok(f) => out.push((f.unbind(), names)),
+                    Err(_) => continue,
+                }
+            }
+            Some((keep, out))
+        }
+    };
+    Ok(Choice { properties, functions })
+}
+
 #[pyfunction(name = "_normalise")]
-#[pyo3(signature = (e, ask=None))]
-pub(crate) fn normalise_py<'py>(e: &Bound<'py, PyAny>, ask: Option<Bound<'py, PyAny>>) -> PyResult<Bound<'py, Expr>> {
+#[pyo3(signature = (e, ask=None, choice=None))]
+pub(crate) fn normalise_py<'py>(
+    e: &Bound<'py, PyAny>,
+    ask: Option<Bound<'py, PyAny>>,
+    choice: Option<Bound<'py, PyAny>>,
+) -> PyResult<Bound<'py, Expr>> {
     let Ok(e) = e.cast_exact::<Expr>() else {
         return Err(PyTypeError::new_err(format!("normalise expects an expression, got {}", e.repr()?)));
     };
@@ -1083,6 +1366,10 @@ pub(crate) fn normalise_py<'py>(e: &Bound<'py, PyAny>, ask: Option<Bound<'py, Py
         Some(a) if a.is_truthy()? => Some(a),
         _ => None,
     };
-    let mut normaliser = Normaliser::new(e.py(), ask)?;
+    let choice = match choice {
+        Some(c) if !c.is_none() => Some(native_choice(&c)?),
+        _ => None,
+    };
+    let mut normaliser = Normaliser::new(e.py(), ask, choice)?;
     normaliser.walk(e)
 }
