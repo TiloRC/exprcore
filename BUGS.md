@@ -1270,7 +1270,7 @@ print(declare_properties(Lambda(x, x).head, is_commutative=True))
 - Class: (a) rewrite bug. `declare_properties(F, ...)`, `evaluate(head, args)`, `declare_kind(name, literals, literal_sort_key, ...)` and the others take these names and positions in the reference; callers may use them.
 - Rewrites: blind-solo (partly fixed), blind (open; found here).
 - First found: blind-solo-48 and 49 on c307ab7.
-- Fix: blind-solo claimed 48 and part of 49 fixed in 9ce0247; confirmed for what was claimed; blind d3fc119 still refuses `declare_properties(F=...)`.
+- Fix: blind-solo claimed 48 and part of 49 fixed in 9ce0247: 48 is fixed, but 9ce0247 still refuses a third positional argument of `declare_kind`; blind d3fc119 refuses both `declare_properties(F=...)` and that positional argument.
 - Test: exprcore/tests/test_regressions_from_the_rust_rewrites.py::test_declare_properties_takes_the_function_as_a_keyword_argument, exprcore/tests/test_regressions_from_the_rust_rewrites.py::test_evaluate_takes_its_arguments_as_keywords, exprcore/tests/test_regressions_from_the_rust_rewrites.py::test_declare_kind_takes_its_literal_sort_key_as_the_third_positional_argument.
 
 ```python
