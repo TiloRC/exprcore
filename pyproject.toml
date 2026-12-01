@@ -6,6 +6,8 @@ build-backend = "maturin"
 name = "exprcore"
 version = "0.1.0"
 requires-python = ">=3.9"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
 
 [tool.maturin]
 manifest-path = "exprcore/core/Cargo.toml"
