@@ -1,15 +1,17 @@
 use std::cell::{Cell, RefCell};
 use std::cmp;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 
-use pyo3::exceptions::{PyIndexError, PyKeyError, PyRecursionError, PyTypeError};
+use pyo3::exceptions::{
+    PyIndexError, PyKeyError, PyRecursionError, PyRuntimeError, PyStopIteration, PyTypeError,
+};
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
-use pyo3::types::{PyDict, PyInt, PyString, PyTuple};
+use pyo3::types::{PyDict, PyInt, PyList, PyString, PyTuple};
 
 use super::{
-    apply, call_kind, compare_expressions, different_kinds_are_not_ordered, same_kind,
+    apply, call_kind, compare_expressions, different_kinds_are_not_ordered, kind_tuple, same_kind,
     structural_eq, Expr, Form, KindRef, PROPERTIES,
 };
 
@@ -62,12 +64,68 @@ fn guarded<T>(py: Python<'_>, f: impl FnOnce() -> PyResult<T>) -> PyResult<T> {
     result
 }
 
-fn is_lambda(e: &Expr) -> bool {
-    match &e.form {
-        Form::Apply { head, .. } => {
-            matches!(&head.get().form, Form::Declared { is_lambda, .. } if is_lambda.load(Ordering::Relaxed))
-        }
-        _ => false,
+fn is_lambda(py: Python<'_>, e: &Expr) -> PyResult<bool> {
+    let Form::Apply { head, .. } = &e.form else {
+        return Ok(false);
+    };
+    let function = head.get();
+    let (Form::Declared { is_lambda, .. }, Some(sig)) = (&function.form, &function.kind.signature)
+    else {
+        return Ok(false);
+    };
+    if !is_lambda.load(Ordering::Relaxed) {
+        return Ok(false);
+    }
+    let made = py
+        .import("exprcore.core._lambdas")?
+        .getattr("_lambda_functions")?
+        .cast_into::<PyDict>()?;
+    let inputs = kind_tuple(py, &sig.inputs)?;
+    Ok(made
+        .get_item(inputs)?
+        .is_some_and(|found| found.is(head.bind(py))))
+}
+
+fn outside_a_generator(py: Python<'_>, error: PyErr) -> PyErr {
+    if !error.is_instance_of::<PyStopIteration>(py) {
+        return error;
+    }
+    let raised = PyRuntimeError::new_err("generator raised StopIteration");
+    raised.set_cause(py, Some(error));
+    raised
+}
+
+#[pyclass(frozen)]
+struct SortKey {
+    expr: Py<Expr>,
+    index: usize,
+}
+
+#[pymethods]
+impl SortKey {
+    fn __lt__(&self, other: &Bound<'_, SortKey>) -> PyResult<bool> {
+        let py = other.py();
+        less(self.expr.bind(py), other.get().expr.bind(py))
+    }
+}
+
+static PROPERTY_TABLE: PyOnceLock<Option<Py<PyDict>>> = PyOnceLock::new();
+
+fn declared_properties<'py>(py: Python<'py>, head: &E<'py>) -> PyResult<Option<Bound<'py, PyAny>>> {
+    let Some(properties_of) = PROPERTIES.get(py) else {
+        return Ok(None);
+    };
+    let table = PROPERTY_TABLE.get_or_init(py, || {
+        properties_of
+            .bind(py)
+            .getattr("__globals__")
+            .and_then(|globals| globals.get_item("_properties_of_function"))
+            .and_then(|table| Ok(table.cast_into::<PyDict>()?.unbind()))
+            .ok()
+    });
+    match table {
+        Some(table) => table.bind(py).get_item(head),
+        None => properties_of.bind(py).call1((head,)).map(Some),
     }
 }
 
@@ -154,28 +212,30 @@ fn less(a: &E<'_>, b: &E<'_>) -> PyResult<bool> {
     Ok(compare_expressions(a, b)? == cmp::Ordering::Less)
 }
 
-fn sorted_by<'py, T>(mut items: Vec<T>, key: &impl Fn(&T) -> &E<'py>) -> PyResult<Vec<T>> {
+fn sorted_by<'py, T>(items: Vec<T>, key: &impl Fn(&T) -> &E<'py>) -> PyResult<Vec<T>> {
     if items.len() < 2 {
         return Ok(items);
     }
-    let right = items.split_off(items.len() / 2);
-    let (left, right) = (sorted_by(items, key)?, sorted_by(right, key)?);
-    let mut merged = Vec::with_capacity(left.len() + right.len());
-    let (mut left, mut right) = (left.into_iter().peekable(), right.into_iter().peekable());
-    while let (Some(a), Some(b)) = (left.peek(), right.peek()) {
-        let take_right = less(key(b), key(a))?;
-        merged.push(
-            if take_right {
-                right.next()
-            } else {
-                left.next()
-            }
-            .unwrap(),
-        );
+    let py = key(&items[0]).py();
+    let mut keys = Vec::with_capacity(items.len());
+    for (index, item) in items.iter().enumerate() {
+        keys.push(Bound::new(
+            py,
+            SortKey {
+                expr: key(item).clone().unbind(),
+                index,
+            },
+        )?);
     }
-    merged.extend(left);
-    merged.extend(right);
-    Ok(merged)
+    let keys = PyList::new(py, keys)?;
+    keys.sort()?;
+    let mut items: Vec<Option<T>> = items.into_iter().map(Some).collect();
+    let mut sorted = Vec::with_capacity(items.len());
+    for k in keys.iter() {
+        let index = k.cast_into::<SortKey>()?.get().index;
+        sorted.push(items[index].take().unwrap());
+    }
+    Ok(sorted)
 }
 
 fn args_if_headed_by<'py>(
@@ -191,13 +251,6 @@ fn args_if_headed_by<'py>(
         }
     }
     Ok(flat)
-}
-
-fn read_properties(py: Python<'_>, head: &E<'_>) -> PyResult<Option<Properties>> {
-    let Some(properties_of) = PROPERTIES.get(py) else {
-        return Ok(None);
-    };
-    properties_from(&properties_of.bind(py).call1((head,))?)
 }
 
 fn properties_from(found: &Bound<'_, PyAny>) -> PyResult<Option<Properties>> {
@@ -279,7 +332,6 @@ struct Normaliser<'py> {
     py: Python<'py>,
     ask: Option<Bound<'py, PyAny>>,
     true_: Option<E<'py>>,
-    without_properties: RefCell<HashSet<usize>>,
     depth: Cell<usize>,
     depth_limit: usize,
 }
@@ -313,31 +365,20 @@ impl<'py> Normaliser<'py> {
 
     fn every_property(&self, head: &E<'py>) -> PyResult<Props<'py>> {
         let py = self.py;
-        let Form::Declared {
-            properties,
-            declared_before,
-            ..
-        } = &head.get().form
-        else {
-            if head.get().hash.is_none() {
-                return Err(PyTypeError::new_err("unhashable literal in expression"));
-            }
-            return Ok(Props::default());
+        let cache = match &head.get().form {
+            Form::Declared { properties, .. } => Some(properties),
+            _ => None,
         };
-        if let Some(found) = properties.get(py) {
+        if let Some(found) = cache.and_then(|cache| cache.get(py)) {
             return Ok(found.bind(py));
         }
-        if self.without_properties.borrow().contains(declared_before) {
+        let Some(declared) = declared_properties(py, head)? else {
             return Ok(Props::default());
-        }
-        match read_properties(py, head)? {
-            Some(found) => Ok(properties.get_or_init(py, || found).bind(py)),
-            None => {
-                self.without_properties
-                    .borrow_mut()
-                    .insert(*declared_before);
-                Ok(Props::default())
-            }
+        };
+        match (properties_from(&declared)?, cache) {
+            (Some(found), Some(cache)) => Ok(cache.get_or_init(py, || found).bind(py)),
+            (Some(found), None) => Ok(found.bind(py)),
+            (None, _) => Ok(Props::default()),
         }
     }
 
@@ -353,7 +394,7 @@ impl<'py> Normaliser<'py> {
         let Form::Apply { head, args } = &e.get().form else {
             return Ok(e.clone());
         };
-        if is_lambda(e.get()) {
+        if is_lambda(py, e.get())? {
             return Ok(e.clone());
         }
         self.deeper(|| {
@@ -436,7 +477,7 @@ impl<'py> Normaliser<'py> {
             return Ok(true);
         };
         self.deeper(|| {
-            if is_lambda(e.get()) {
+            if is_lambda(py, e.get())? {
                 let args = args.bind(py);
                 return self.has_a_value(&args.get_item(args.len() - 1)?.cast_into::<Expr>()?);
             }
@@ -447,7 +488,10 @@ impl<'py> Normaliser<'py> {
                 return Ok(false);
             };
             for arg in args.bind(py).iter() {
-                if !self.has_a_value(&arg.cast_into::<Expr>()?)? {
+                let has = self
+                    .has_a_value(&arg.cast_into::<Expr>()?)
+                    .map_err(|e| outside_a_generator(py, e))?;
+                if !has {
                     return Ok(false);
                 }
             }
@@ -560,7 +604,11 @@ impl<'py> Normaliser<'py> {
             }
         }
         for arg in &distinct {
-            if !eq(arg, absorbing)? && !self.has_a_value(arg)? {
+            if !eq(arg, absorbing)?
+                && !self
+                    .has_a_value(arg)
+                    .map_err(|e| outside_a_generator(self.py, e))?
+            {
                 return Ok(false);
             }
         }
@@ -915,7 +963,6 @@ pub(crate) fn normalise_natively<'py>(
         py,
         ask,
         true_: TRUE.get(py).map(|t| t.bind(py).clone()),
-        without_properties: RefCell::new(HashSet::new()),
         depth: Cell::new(0),
         depth_limit: py
             .import("sys")?
