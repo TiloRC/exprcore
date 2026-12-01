@@ -15,8 +15,8 @@ on:
     paths:
       - .github/workflows/fuzz.yml
       - pyproject.toml
-      - tests/conftest.py
-      - tests/test_fuzz_*.py
+      - exprcore/tests/conftest.py
+      - exprcore/tests/test_fuzz_*.py
 
 permissions:
   contents: read
