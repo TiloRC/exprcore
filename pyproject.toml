@@ -8,19 +8,10 @@ version = "0.1.0"
 requires-python = ">=3.9"
 
 [tool.maturin]
-manifest-path = "exprcore/Cargo.toml"
-python-source = "."
-python-packages = ["exprcore_numbers", "exprcore_matrices"]
-module-name = "exprcore._core"
-exclude = [
-    { path = "exprcore/Cargo.*", format = "wheel" },
-    { path = "exprcore/src/**/*", format = "wheel" },
-    { path = "exprcore/target/**/*", format = "wheel" },
-    { path = "*/tests/**/*", format = "wheel" },
-    { path = "exprcore_numbers/lean/**/*", format = "wheel" },
-]
+python-source = "python"
+python-packages = ["exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
+module-name = "exprcore.core._compiled"
 
 [tool.pytest.ini_options]
-testpaths = ["exprcore/tests", "exprcore_numbers/tests", "exprcore_matrices/tests"]
 markers = ["fuzz"]
 addopts = "-m 'not fuzz'"
