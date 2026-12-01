@@ -29,7 +29,7 @@
 """
 
 from exprcore import core
-from exprcore.core import is_lambda
+from exprcore.core import _register_properties, is_lambda
 from exprcore.rewriting import _check_declared_function, flat, rule, unordered
 
 __all__ = ["declare_properties", "property_rules"]
@@ -159,6 +159,10 @@ def declare_properties(F, **given):
         unordered(F)
     has = {name: v for name, v in bound.items() if v is not None and v is not False}
     _properties_of_function[F] = Properties(has)
+    _register_properties(
+        F, bool(has.get("is_associative")), bool(has.get("is_commutative")),
+        has.get("identity_element"), has.get("absorbing_element"), has.get("repetition"),
+    )
 
 
 def _properties_of(F):

@@ -10,10 +10,14 @@ MODULE_COUNTS = {"exprcore": 15, "exprcore_logic": 1, "exprcore_numbers": 10, "e
 LAYERS = ["exprcore.core", "exprcore.assumptions", "exprcore.rewriting", "exprcore.normalising"]
 PACKAGES_ABOVE_EXPRCORE = ["exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
 HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE = {
-    "exprcore.assumptions._booleans": {"_calling_with_returns"},
-    "exprcore.normalising._properties": {"_set_properties"},
+    "exprcore.assumptions._booleans": {"_calling_with_returns", "_register_true"},
+    "exprcore.assumptions._domains": {"_register_domain", "_register_evaluation"},
+    "exprcore.normalising._properties": {"_register_properties", "_set_properties"},
 }
-PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {"exprcore.normalising._combining": {"_compare_expressions"}}
+PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {
+    "exprcore.normalising._combining": {"_compare_expressions"},
+    "exprcore.normalising._normal_form": {"_normalise"},
+}
 PRIVATE_NAMES_A_LAYER_GIVES_THE_LAYERS_ABOVE = {
     "exprcore.assumptions": {"_has_a_value", "_holds"},
     "exprcore.rewriting": {"_check_declared_function"},

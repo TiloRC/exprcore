@@ -33,7 +33,7 @@ A function declared with evaluate is evaluated where every argument is a literal
 """
 
 from exprcore import core
-from exprcore.core import Expr
+from exprcore.core import Expr, _register_domain, _register_evaluation
 
 from ._booleans import BoolKind
 
@@ -77,8 +77,10 @@ def declare_function(name, *parameters, returns, domain, evaluate=None):
     )
     if domain is not None:
         _domains[function] = domain
+        _register_domain(function, domain)
     if evaluate is not None:
         _evaluations[function] = evaluate
+        _register_evaluation(function, evaluate)
     return function
 
 

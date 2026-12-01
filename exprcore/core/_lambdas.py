@@ -18,7 +18,7 @@ The arguments of a lambda are its variables and then its body.
     ((x,), Mul(x, x), True)
 """
 
-from ._compiled import Expr, FunctionKind, Symbol, declare_function
+from ._compiled import Expr, FunctionKind, Symbol, _register_lambda_function, declare_function
 
 __all__ = ["Lambda", "is_lambda"]
 
@@ -34,6 +34,7 @@ def _lambda_function(variable_kinds, body_kind):
             body_kind,
             returns=FunctionKind(variable_kinds, body_kind),
         )
+        _register_lambda_function(_lambda_functions[key])
     return _lambda_functions[key]
 
 

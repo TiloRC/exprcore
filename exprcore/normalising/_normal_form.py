@@ -39,7 +39,7 @@ from __future__ import annotations
 from typing import Callable
 
 from exprcore.assumptions import _holds, evaluate
-from exprcore.core import Expr
+from exprcore.core import Expr, _normalise
 
 from ._combining import combine_arguments
 from ._traversal import bottom_up_every_node
@@ -66,7 +66,7 @@ def normalise(e: Expr, ask: Callable[[Expr], bool | None] | None = None) -> Expr
     >>> normalise(log(x) * 0), normalise(log(x) * 0, lambda condition: condition == Ne(x, 0))
     (Mul(0, log(x)), 0)
     """
-    return _normalise_with(bottom_up_every_node, e, ask)
+    return _normalise(e, ask)
 
 
 def _normalise_with(

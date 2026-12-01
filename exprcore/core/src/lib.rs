@@ -8,7 +8,12 @@ use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
 use pyo3::sync::{MutexExt, PyOnceLock};
-use pyo3::types::{PyDict, PyString, PyTuple, PyType};
+use pyo3::types::{PyDict, PyInt, PyString, PyTuple, PyType};
+
+mod normal;
+
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 struct KindData {
     id: usize,
@@ -675,6 +680,14 @@ fn compare_literals(
     y: &Bound<'_, PyAny>,
 ) -> PyResult<cmp::Ordering> {
     let py = x.py();
+    if kind.literal_sort_key.get(py).is_none()
+        && x.is_exact_instance_of::<PyInt>()
+        && y.is_exact_instance_of::<PyInt>()
+    {
+        if let (Ok(a), Ok(b)) = (x.extract::<i64>(), y.extract::<i64>()) {
+            return Ok(a.cmp(&b));
+        }
+    }
     if is_same_value(x, y)? {
         return Ok(cmp::Ordering::Equal);
     }
@@ -1405,5 +1418,11 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(set_operator, m)?)?;
     m.add_function(wrap_pyfunction!(calling_with_returns, m)?)?;
     m.add_function(wrap_pyfunction!(set_properties, m)?)?;
+    m.add_function(wrap_pyfunction!(normal::register_true, m)?)?;
+    m.add_function(wrap_pyfunction!(normal::register_lambda_function, m)?)?;
+    m.add_function(wrap_pyfunction!(normal::register_evaluation, m)?)?;
+    m.add_function(wrap_pyfunction!(normal::register_domain, m)?)?;
+    m.add_function(wrap_pyfunction!(normal::register_properties, m)?)?;
+    m.add_function(wrap_pyfunction!(normal::normalise_py, m)?)?;
     Ok(())
 }
