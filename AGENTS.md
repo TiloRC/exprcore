@@ -19,8 +19,8 @@ def domain_of(e):
     """
 
 
-def _has_a_value(e, known):
-    """Whether e is known to have a value, given the conditions that known says hold.
+def _has_a_value(e, ask):
+    """Whether e is known to have a value, given the conditions for which ask returns True.
 
     >>> _has_a_value(log(x), lambda condition: condition == Ne(x, 0))
     True
@@ -45,26 +45,27 @@ returns, in Google style, between the first line and the examples.
 - `Returns:` has one entry.
 - No types: the signature has them.
 - No other section and no other paragraph.
-- Use what a reader can type and check, such as `e.head` or `known(condition)`,
+- Use what a reader can type and check, such as `e.head` or `ask(condition)`,
   not a term that needs a definition.
 - Leave out what an example shows and what reading the code answers.
 
 Good:
 
 ```python
-def rewrite(e, rules, known=None):
+def rewrite(e, rules, ask=None):
     """Apply the rules to e until none applies.
 
     Args:
         e: The expression to rewrite.
         rules: The rules to try, in order.
-        known: Called as known(condition). A rule with a condition applies
-            only where this returns True.
+        ask: Called as ask(condition). Returns True if condition holds, False
+            if it does not, and None if it cannot tell. A rule that needs
+            condition applies only where ask returns True.
 
     Returns:
         The rewritten expression.
 
-    >>> rewrite(x / x, rules, known=lambda condition: True)
+    >>> rewrite(x / x, rules, ask=lambda condition: True)
     1
     """
 ```
@@ -72,7 +73,7 @@ def rewrite(e, rules, known=None):
 Bad:
 
 ```python
-def rewrite(e, rules, known=None):
+def rewrite(e, rules, ask=None):
     """Apply the rules to e until none applies.
 
     The engine walks the expression bottom-up and restarts after each
@@ -108,3 +109,9 @@ of 0.
 - After removing prose, run `python tests/test_prose.py` and commit the
   lower budget.
 - Do not raise a number or add a file to the budget unless the owner asks.
+
+## Layers
+
+`exprcore.core`, then `exprcore.assumptions`, then `exprcore.rewriting`, then `exprcore.normalising`: each imports only from the ones before it.
+`exprcore_logic`, `exprcore_numbers` and `exprcore_matrices` import from exprcore, and exprcore imports none of them.
+`tests/test_package_dependencies.py` checks this and lists each exception.
