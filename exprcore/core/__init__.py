@@ -11,6 +11,7 @@ from ._compiled import (
     _register_evaluation,
     _register_properties,
     _register_true,
+    _reset_native_table,
     _compare_expressions,
     _set_properties,
     declare_constant,

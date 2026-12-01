@@ -35,7 +35,7 @@ static PROPS: LazyLock<Table<Arc<Props>>> = LazyLock::new(Default::default);
 static DOMAINS: LazyLock<Table<Arc<Domain>>> = LazyLock::new(Default::default);
 static EVALUATIONS: LazyLock<Table<Arc<(Py<Expr>, Py<PyAny>)>>> = LazyLock::new(Default::default);
 static LAMBDAS: LazyLock<Table<Arc<Py<Expr>>>> = LazyLock::new(Default::default);
-static TRUE: PyOnceLock<Py<Expr>> = PyOnceLock::new();
+static TRUE: Mutex<Option<Py<Expr>>> = Mutex::new(None);
 
 fn key(e: &Bound<'_, Expr>) -> usize {
     e.as_ptr() as usize
@@ -46,9 +46,24 @@ static VERSION: AtomicUsize = AtomicUsize::new(0);
 fn insert<T: Clone>(table: &Table<T>, py: Python<'_>, k: usize, value: T) {
     VERSION.fetch_add(1, Ordering::Relaxed);
     let mut guard = table.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
-    let mut map = (**guard).clone();
-    map.insert(k, value);
-    *guard = Arc::new(map);
+    Arc::make_mut(&mut *guard).insert(k, value);
+}
+
+fn clear<T: Clone>(table: &Table<T>, py: Python<'_>) {
+    VERSION.fetch_add(1, Ordering::Relaxed);
+    *table.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner) = Arc::default();
+}
+
+#[pyfunction(name = "_reset_native_table")]
+pub(crate) fn reset_native_table(py: Python<'_>, name: &str) -> PyResult<()> {
+    match name {
+        "properties" => clear(&PROPS, py),
+        "domains" => clear(&DOMAINS, py),
+        "evaluations" => clear(&EVALUATIONS, py),
+        "lambdas" => clear(&LAMBDAS, py),
+        _ => return Err(PyValueError::new_err(format!("no native table {name}"))),
+    }
+    Ok(())
 }
 
 fn snapshot<T>(table: &Table<T>, py: Python<'_>) -> Arc<FxHashMap<usize, T>> {
@@ -73,7 +88,7 @@ fn signature_output(e: &Expr) -> Option<KindRef> {
 
 #[pyfunction(name = "_register_true")]
 pub(crate) fn register_true(py: Python<'_>, t: Py<Expr>) -> PyResult<()> {
-    let _ = TRUE.set(py, t);
+    *TRUE.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner) = Some(t);
     Ok(())
 }
 
@@ -246,6 +261,7 @@ pub(crate) struct Normaliser<'py> {
     kind_values: Vec<(usize, i64, Count<'py>)>,
     counted: FxHashMap<(usize, usize, usize), (Bound<'py, Expr>, Count<'py>, Bound<'py, Expr>)>,
     clean: FxHashMap<(usize, usize), (Bound<'py, Expr>, Option<Vec<Entry<'py>>>)>,
+    evaluated: FxHashMap<u64, Vec<(Bound<'py, Expr>, Vec<Bound<'py, Expr>>, Option<Bound<'py, Expr>>)>>,
 }
 
 pub(crate) struct Choice {
@@ -320,7 +336,9 @@ impl<'py> Normaliser<'py> {
     pub(crate) fn new(py: Python<'py>, ask: Option<Bound<'py, PyAny>>, choice: Option<Choice>) -> PyResult<Self> {
         let version = VERSION.load(Ordering::Relaxed);
         let truth = TRUE
-            .get(py)
+            .lock_py_attached(py)
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
             .ok_or_else(|| PyValueError::new_err("normalise is not set up"))?
             .bind(py)
             .clone();
@@ -342,6 +360,7 @@ impl<'py> Normaliser<'py> {
             kind_values: Vec::new(),
             counted: FxHashMap::default(),
             clean: FxHashMap::default(),
+            evaluated: FxHashMap::default(),
         })
     }
 
@@ -608,16 +627,50 @@ impl<'py> Normaliser<'py> {
         if !args.iter().all(|a| matches!(a.get().form, Form::Literal { .. })) {
             return Ok(None);
         }
+        let mut cache_key = if args.iter().all(is_plain) { Some(mix(0, key(head))) } else { None };
+        for a in args {
+            cache_key = match (cache_key, a.get().hash) {
+                (Some(h), Some(ah)) => Some(mix(h, ah as usize)),
+                _ => None,
+            };
+        }
+        if let Some(h) = cache_key {
+            if let Some(seen) = self.evaluated.get(&h) {
+                for (f, fargs, result) in seen {
+                    if f.is(head) && fargs.len() == args.len() {
+                        let mut same = true;
+                        for (x, y) in fargs.iter().zip(args) {
+                            if !structural_eq(x, y)? {
+                                same = false;
+                                break;
+                            }
+                        }
+                        if same {
+                            return Ok(result.clone());
+                        }
+                    }
+                }
+            }
+        }
         let function = function.clone_ref(py);
         let result = function.bind(py).call1(PyTuple::new(py, args)?);
         self.refresh();
         let result = result?;
+        let remember = |this: &mut Self, value: Option<Bound<'py, Expr>>| {
+            if let Some(h) = cache_key {
+                this.evaluated.entry(h).or_default().push((head.clone(), args.to_vec(), value));
+            }
+        };
         if result.is_none() {
+            remember(self, None);
             return Ok(None);
         }
         let output = signature_output(head.get());
         match result.cast_exact::<Expr>() {
-            Ok(e) if output.is_some_and(|o| same_kind(e.get().kind, o)) => Ok(Some(e.clone())),
+            Ok(e) if output.is_some_and(|o| same_kind(e.get().kind, o)) => {
+                remember(self, Some(e.clone()));
+                Ok(Some(e.clone()))
+            }
             _ => {
                 let output = match output {
                     Some(o) => kind_object(py, o)?.bind(py).repr()?.to_string(),
@@ -723,19 +776,29 @@ impl<'py> Normaliser<'py> {
             return Ok(false);
         }
         let mut others: Vec<Bound<'py, Expr>> = Vec::new();
+        let mut seen: FxHashMap<isize, Vec<usize>> = FxHashMap::default();
         for arg in args {
-            if arg.get().hash.is_none() {
+            let Some(hash) = arg.get().hash else {
                 return Err(PyTypeError::new_err("cannot use 'exprcore.Expr' as a dict key (unhashable literal in expression)"));
+            };
+            let same_hash = seen.entry(hash).or_default();
+            let mut found = false;
+            for &i in same_hash.iter() {
+                if structural_eq(&others[i], arg)? {
+                    found = true;
+                    break;
+                }
             }
-            if !contains(&others, arg)? {
+            if !found {
+                same_hash.push(others.len());
                 others.push(arg.clone());
             }
         }
         for other in &others {
-            if structural_eq(other, &absorbing)? {
+            if structural_eq(other, &absorbing).map_err(|e| in_generator(py, e))? {
                 continue;
             }
-            if !self.has_value(other)? {
+            if !self.has_value(other).map_err(|e| in_generator(py, e))? {
                 return Ok(false);
             }
         }
@@ -880,6 +943,9 @@ impl<'py> Normaliser<'py> {
         repetition: &Repetition,
         args: &[Bound<'py, Expr>],
     ) -> PyResult<Option<Vec<Entry<'py>>>> {
+        if !elements_plain(self.py, props) || !args.iter().all(is_plain) {
+            return Ok(None);
+        }
         let mut entries = Vec::with_capacity(args.len());
         for arg in args {
             if self.excluded(props, arg)? {
@@ -966,6 +1032,9 @@ impl<'py> Normaliser<'py> {
         }
         let Val::Done(t) = &vals[ti] else { unreachable!() };
         let t = t.clone();
+        if !is_plain(&t) || !elements_plain(py, &props) {
+            return Ok(None);
+        }
         let rhead_ok = match &vals[ri] {
             Val::Sum(p) => p.head.is(head),
             Val::Done(b) => parts(b.get()).is_some_and(|(h, _)| h.is(head)),
@@ -1056,7 +1125,7 @@ impl<'py> Normaliser<'py> {
         let mut out = Vec::new();
         self.combined(repetition, &members, &mut out)?;
         for w in &out {
-            if is_literal(w) || self.excluded(&props, w)? {
+            if is_literal(w) || !is_plain(w) || self.excluded(&props, w)? {
                 return Ok(None);
             }
         }
@@ -1464,7 +1533,7 @@ impl<'py> Normaliser<'py> {
         let Some(domain) = self.domains.get(&(head.as_ptr() as usize)).cloned() else { return Ok(false) };
         let condition = self.domain_of(&domain, e)?;
         for arg in args_vec(py, args) {
-            if !self.has_value(&arg)? {
+            if !self.has_value(&arg).map_err(|e| in_generator(py, e))? {
                 return Ok(false);
             }
         }
@@ -1491,6 +1560,56 @@ fn insertion_point<'py>(entries: &[Entry<'py>], t: &Bound<'py, Expr>, r_first: b
         }
     }
     Ok(lo)
+}
+
+fn in_generator(py: Python<'_>, error: PyErr) -> PyErr {
+    if !error.is_instance_of::<pyo3::exceptions::PyStopIteration>(py) {
+        return error;
+    }
+    let replaced = pyo3::exceptions::PyRuntimeError::new_err("generator raised StopIteration");
+    replaced.set_cause(py, Some(error));
+    replaced
+}
+
+static FRACTION: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+
+fn plain_value(value: &Bound<'_, PyAny>) -> bool {
+    let py = value.py();
+    if value.is_exact_instance_of::<PyInt>()
+        || value.is_exact_instance_of::<PyString>()
+        || value.is_exact_instance_of::<pyo3::types::PyFloat>()
+        || value.is_exact_instance_of::<PyBool>()
+    {
+        return true;
+    }
+    let fraction = FRACTION.get_or_init(py, || {
+        py.import("fractions").and_then(|m| m.getattr("Fraction")).map(|f| f.unbind()).unwrap_or_else(|_| py.None())
+    });
+    value.get_type().is(fraction.bind(py))
+}
+
+fn is_plain(e: &Bound<'_, Expr>) -> bool {
+    let py = e.py();
+    let mut pending = vec![e.clone()];
+    while let Some(e) = pending.pop() {
+        match &e.get().form {
+            Form::Literal { value } => {
+                if e.get().kind.literal_sort_key.get(py).is_some() || !plain_value(value.bind(py)) {
+                    return false;
+                }
+            }
+            Form::Apply { head, args } => {
+                pending.push(head.bind(py).clone());
+                pending.extend(args_vec(py, args));
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
+fn elements_plain(py: Python<'_>, props: &Props) -> bool {
+    [&props.absorbing, &props.identity].into_iter().flatten().all(|e| is_plain(e.bind(py)))
 }
 
 fn is_literal(e: &Bound<'_, Expr>) -> bool {

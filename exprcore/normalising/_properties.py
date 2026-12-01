@@ -29,7 +29,7 @@
 """
 
 from exprcore import core
-from exprcore.core import _register_properties, is_lambda
+from exprcore.core import _register_properties, _reset_native_table, is_lambda
 from exprcore.rewriting import _check_declared_function, flat, rule, unordered
 
 __all__ = ["declare_properties", "property_rules"]
@@ -63,6 +63,7 @@ class Properties:
 
 
 _properties_of_function = {}
+_reset_native_table("properties")
 _no_properties = Properties({})
 
 

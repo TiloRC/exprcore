@@ -33,7 +33,7 @@ A function declared with evaluate is evaluated where every argument is a literal
 """
 
 from exprcore import core
-from exprcore.core import Expr, _register_domain, _register_evaluation
+from exprcore.core import Expr, _register_domain, _register_evaluation, _reset_native_table
 
 from ._booleans import BoolKind
 
@@ -41,6 +41,8 @@ __all__ = ["declare_function", "domain", "domain_of", "evaluate", "names_awaitin
 
 _domains = {}
 _evaluations = {}
+_reset_native_table("domains")
+_reset_native_table("evaluations")
 
 names_awaiting_a_domain = set()
 

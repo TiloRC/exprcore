@@ -1419,6 +1419,7 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(calling_with_returns, m)?)?;
     m.add_function(wrap_pyfunction!(set_properties, m)?)?;
     m.add_function(wrap_pyfunction!(normal::register_true, m)?)?;
+    m.add_function(wrap_pyfunction!(normal::reset_native_table, m)?)?;
     m.add_function(wrap_pyfunction!(normal::register_lambda_function, m)?)?;
     m.add_function(wrap_pyfunction!(normal::register_evaluation, m)?)?;
     m.add_function(wrap_pyfunction!(normal::register_domain, m)?)?;

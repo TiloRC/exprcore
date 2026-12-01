@@ -11,8 +11,8 @@ LAYERS = ["exprcore.core", "exprcore.assumptions", "exprcore.rewriting", "exprco
 PACKAGES_ABOVE_EXPRCORE = ["exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
 HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE = {
     "exprcore.assumptions._booleans": {"_calling_with_returns", "_register_true"},
-    "exprcore.assumptions._domains": {"_register_domain", "_register_evaluation"},
-    "exprcore.normalising._properties": {"_register_properties", "_set_properties"},
+    "exprcore.assumptions._domains": {"_register_domain", "_register_evaluation", "_reset_native_table"},
+    "exprcore.normalising._properties": {"_register_properties", "_reset_native_table", "_set_properties"},
 }
 PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {
     "exprcore.normalising._combining": {"_compare_expressions"},

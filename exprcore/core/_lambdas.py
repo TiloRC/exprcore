@@ -18,11 +18,12 @@ The arguments of a lambda are its variables and then its body.
     ((x,), Mul(x, x), True)
 """
 
-from ._compiled import Expr, FunctionKind, Symbol, _register_lambda_function, declare_function
+from ._compiled import Expr, FunctionKind, Symbol, _register_lambda_function, _reset_native_table, declare_function
 
 __all__ = ["Lambda", "is_lambda"]
 
 _lambda_functions = {}
+_reset_native_table("lambdas")
 
 
 def _lambda_function(variable_kinds, body_kind):
