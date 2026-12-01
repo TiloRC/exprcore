@@ -12,7 +12,7 @@ use pyo3::types::{PyDict, PyInt, PyList, PyString, PyTuple};
 
 use super::{
     apply, call_kind, compare_expressions, different_kinds_are_not_ordered, kind_tuple, same_kind,
-    structural_eq, Expr, Form, KindRef, PROPERTIES,
+    structural_eq, without_python, Expr, Form, KindRef, PROPERTIES,
 };
 
 pub(crate) static TRUE: PyOnceLock<Py<Expr>> = PyOnceLock::new();
@@ -215,6 +215,19 @@ fn less(a: &E<'_>, b: &E<'_>) -> PyResult<bool> {
 fn sorted_by<'py, T>(items: Vec<T>, key: &impl Fn(&T) -> &E<'py>) -> PyResult<Vec<T>> {
     if items.len() < 2 {
         return Ok(items);
+    }
+    let (in_order, wanted_python) = without_python(|| {
+        for pair in items.windows(2) {
+            if less(key(&pair[1]), key(&pair[0]))? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    });
+    match in_order {
+        Ok(true) => return Ok(items),
+        Err(error) if !wanted_python => return Err(error),
+        _ => {}
     }
     let py = key(&items[0]).py();
     let mut keys = Vec::with_capacity(items.len());

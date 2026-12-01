@@ -671,6 +671,16 @@ enum Form {
 thread_local! {
     static DROPPING: Cell<bool> = const { Cell::new(false) };
     static DEFERRED: RefCell<Vec<Form>> = const { RefCell::new(Vec::new()) };
+    static WITHOUT_PYTHON: Cell<bool> = const { Cell::new(false) };
+    static WANTED_PYTHON: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(crate) fn without_python<R>(f: impl FnOnce() -> R) -> (R, bool) {
+    let (outer, outer_wanted) = (WITHOUT_PYTHON.replace(true), WANTED_PYTHON.replace(false));
+    let result = f();
+    let wanted = WANTED_PYTHON.replace(outer_wanted);
+    WITHOUT_PYTHON.set(outer);
+    (result, wanted)
 }
 
 impl Drop for Expr {
@@ -766,13 +776,16 @@ fn compare(slf: &Bound<'_, Expr>, other: &Bound<'_, PyAny>, op: CompareOp) -> Py
 }
 
 fn different_kinds_are_not_ordered(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> PyErr {
-    PyTypeError::new_err(format!(
+    let outer = WITHOUT_PYTHON.replace(false);
+    let message = format!(
         "{} of kind {} and {} of kind {} have different kinds and are not ordered",
         describe(a),
         a.get().kind.name,
         describe(b),
         b.get().kind.name
-    ))
+    );
+    WITHOUT_PYTHON.set(outer);
+    PyTypeError::new_err(message)
 }
 
 fn compare_names(a: &Bound<'_, PyString>, b: &Bound<'_, PyString>) -> PyResult<cmp::Ordering> {
@@ -785,6 +798,10 @@ fn compare_literals(
     y: &Bound<'_, PyAny>,
 ) -> PyResult<cmp::Ordering> {
     let py = x.py();
+    if WITHOUT_PYTHON.get() {
+        WANTED_PYTHON.set(true);
+        return Err(PyValueError::new_err(()));
+    }
     if is_same_value(x, y)? {
         return Ok(cmp::Ordering::Equal);
     }
