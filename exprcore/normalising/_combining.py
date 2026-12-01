@@ -38,7 +38,7 @@ from typing import Callable, NamedTuple
 from exprcore.assumptions import _has_a_value, _has_evaluator, _holds, domain_of, evaluate
 from exprcore.core import Expr, _compare_expressions
 
-from ._properties import _properties_of
+from ._properties import _copies_of_a_count, _functions_with_copies_written_by, _properties_of, _regroups
 
 __all__ = ["combine_arguments"]
 
@@ -89,6 +89,13 @@ def combine_arguments(
     >>> combine_arguments(And, [p, p], nothing, None)
     p
     """
+    combined = _arguments_combined(head, args, holds, normal, properties_of)
+    if not combined.is_atom and properties_of(combined.head).is_associative:
+        return combined
+    return _standing_alone(combined, holds, normal, properties_of)
+
+
+def _arguments_combined(head: Expr, args: list[Expr], holds: Callable, normal: Callable, properties_of: Callable) -> Expr:
     properties = properties_of(head)
     if not properties.is_associative and len(args) != 2:
         return head(*_in_order(properties, args))
@@ -106,6 +113,10 @@ def combine_arguments(
         if args != before_copies and _absorbed(properties, args, holds):
             return properties.absorbing_element
         args = _without_identity(properties, args, holds)
+        written = [arg for arg in args if arg not in before_copies and _args_if_headed_by(head, arg) != [arg]]
+        if properties.is_associative and written:
+            args = [inner for arg in args for inner in (_args_if_headed_by(head, arg) if arg in written else [arg])]
+            return _arguments_combined(head, args, holds, normal, properties_of)
     if not args:
         return _nothing_left(head, properties)
     return args[0] if len(args) == 1 else head(*args)
@@ -266,9 +277,91 @@ def _combined(copies: _Combining, base: Expr, same_base: list[_Copies]) -> list[
     return [_written(copies, count, base), *left_alone]
 
 
-def _defined_at(template: Expr, count: object, base: Expr, holds: Callable) -> bool:
-    condition = domain_of(_written_as_is(template, count, base))
+def _standing_alone(e: Expr, holds: Callable, normal: Callable, properties_of: Callable) -> Expr:
+    """e, read as copies written for a function whose repetition writes them with e.head.
+
+    >>> from exprcore.normalising import normalise
+    >>> from exprcore_numbers import Add, Mul, Ne, NumberKind, Pow, Rational, log
+    >>> x, y, half = NumberKind("x"), NumberKind("y"), Rational(1, 2)
+    >>> x_is_not_zero = lambda condition: condition == Ne(x, 0)
+    >>> normalise(Pow(log(x), 1)), normalise(Pow(x, 0)), normalise(Pow(x, 0), x_is_not_zero), normalise(Pow(0, 0))
+    (log(x), Pow(x, 0), 1, Pow(0, 0))
+    >>> normalise(Pow(Pow(x, 3), -2)), normalise(Pow(Mul(x, y), -1))
+    (Pow(x, -6), Mul(Pow(x, -1), Pow(y, -1)))
+    >>> normalise(Mul(2, Add(x, y))), normalise(Mul(x, Add(x, y))), normalise(Mul(2, x, Add(x, y)))
+    (Add(Mul(2, x), Mul(2, y)), Mul(x, Add(x, y)), Mul(2, x, Add(x, y)))
+    >>> normalise(Pow(Pow(x, 2), half)), normalise(Pow(Mul(x, y), half))
+    (Pow(Pow(x, 2), Rational(1, 2)), Pow(Mul(x, y), Rational(1, 2)))
+    >>> normalise(Pow(Pow(x, -1), -1)), normalise(Pow(Pow(x, -1), -1), x_is_not_zero)
+    (Pow(Pow(x, -1), -1), x)
+    >>> normalise(Mul(2, Add(x, y)), without_properties=["regrouping"])
+    Mul(2, Add(x, y))
+    """
+    if e.is_atom:
+        return e
+    for function in _functions_with_copies_written_by.get(e.head, ()):
+        properties = properties_of(function)
+        template = properties.repetition
+        if template is None or template.args[2].is_atom or template.args[2].head != e.head:
+            continue
+        count, base = _count_and_base(e, template, properties_of)
+        if base == e:
+            continue
+        read = _copies_read(_Combining(properties, properties_of, holds, normal), function, count, base, e)
+        if read != e:
+            return _standing_alone(read, holds, normal, properties_of)
+    return e
+
+
+def _copies_read(copies: _Combining, function: Expr, count: object, base: Expr, e: Expr) -> Expr:
+    properties, holds = copies.properties, copies.holds
+    template = properties.repetition
+    kind = template.args[0].kind
+    if count == kind(1).value:
+        return base
+    if count == kind(0).value and properties.identity_element is not None and _has_a_value(e, holds):
+        return properties.identity_element
+    if base.is_atom or not properties.is_associative or not _regroups(properties, kind(count)):
+        return e
+    if base.head == function:
+        if properties.is_commutative and _domain_holds(base, holds):
+            pieces = [_written(copies, count, inner) for inner in base.args]
+            return copies.normal(function, [inner for piece in pieces for inner in _args_if_headed_by(function, piece)])
+        return e
+    inner_count, inner_base = _count_and_base(base, template, copies.properties_of)
+    product = None if inner_base == base else _copies_of_a_count(kind(count), kind(inner_count))
+    if product is not None and _domain_holds(base, holds):
+        return _written(copies, product.value, inner_base)
+    return e
+
+
+def _brackets_closed(head: Expr, args: list[Expr], holds: Callable, normal: Callable, properties_of: Callable) -> list[Expr]:
+    """The arguments, each one whose head is associative read as _standing_alone reads it.
+
+    >>> from exprcore.normalising import normalise
+    >>> from exprcore_numbers import Add, Mul, NumberKind, sin
+    >>> x, y, z = NumberKind("x"), NumberKind("y"), NumberKind("z")
+    >>> normalise(sin(Mul(2, Add(x, y)))), normalise(Mul(Mul(2, Add(x, y)), z))
+    (sin(Add(Mul(2, x), Mul(2, y))), Mul(2, z, Add(x, y)))
+    """
+    flat = properties_of(head).is_associative
+    closed = []
+    for arg in args:
+        if arg.is_atom or arg.head == head or not properties_of(arg.head).is_associative:
+            closed.append(arg)
+        else:
+            read = _standing_alone(arg, holds, normal, properties_of)
+            closed += _args_if_headed_by(head, read) if flat else [read]
+    return closed
+
+
+def _domain_holds(e: Expr, holds: Callable) -> bool:
+    condition = domain_of(e)
     return condition is not None and _holds(condition, holds)
+
+
+def _defined_at(template: Expr, count: object, base: Expr, holds: Callable) -> bool:
+    return _domain_holds(_written_as_is(template, count, base), holds)
 
 
 def _written_as_is(template: Expr, count: object, base: Expr) -> Expr:

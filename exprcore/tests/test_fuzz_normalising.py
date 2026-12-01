@@ -8,7 +8,9 @@ from exprcore.assumptions import _has_a_value, evaluate, false, true
 from exprcore.core import _compare_expressions
 from exprcore.normalising import bottom_up_every_node, declare_properties, normalise
 from exprcore_logic import And, Not, Or
-from exprcore_numbers import Add, BoolKind, Lambda, Lt, Many, Mul, Ne, NumberKind, Pow, declare_function, log, sin
+from exprcore_numbers import (
+    Add, BoolKind, Eq, Gt, IsInteger, Lambda, Lt, Many, Mul, Ne, NumberKind, Pow, declare_function, log, re, sin,
+)
 
 pytestmark = pytest.mark.fuzz
 
@@ -250,8 +252,10 @@ def test_normalising_keeps_the_value_of_a_polynomial(fuzz):
     fuzz.check(polynomial, holds)
 
 
-PROPERTY_NAMES = ["is_associative", "is_commutative", "identity_element", "absorbing_element", "repetition"]
-EVERY_SUBSET = [list(subset) for size in range(6) for subset in combinations(PROPERTY_NAMES, size)]
+PROPERTY_NAMES = [
+    "is_associative", "is_commutative", "identity_element", "absorbing_element", "repetition", "regrouping",
+]
+EVERY_SUBSET = [list(subset) for size in range(7) for subset in combinations(PROPERTY_NAMES, size)]
 
 
 def polynomial(rng):
@@ -397,7 +401,97 @@ def anything_but_add_and_mul(rng):
 def test_normalise_gives_what_the_step_loop_of_main_gives_without_add_and_mul(fuzz):
     def holds(e, rng):
         ask = rng.choice([None, lambda condition: condition == Ne(x, 0), lambda condition: True])
-        expected, got = normalise_with_the_step_loop_of_main(e, ask), normalise(e, ask)
+        expected = normalise_with_the_step_loop_of_main(e, ask)
+        got = normalise(e, ask, without_properties=[("repetition", Mul)])
         return got == expected or f"normalises to {got!r}, the step loop of main gives {expected!r}"
 
     fuzz.check(anything_but_add_and_mul, holds)
+
+
+def powers(rng, depth=4, exponents=(-2, -1, -1, 0, 1, 2, 3)):
+    if depth == 0 or rng.random() < 0.25:
+        return rng.choice([x, y, z, x, y, n(0), n(1), n(-1), n(2)])
+    f = rng.choice([Add, Mul, Mul, Pow, Pow])
+    if f == Pow:
+        return Pow(powers(rng, depth - 1, exponents), rng.choice(exponents))
+    return f(*(powers(rng, depth - 1, exponents) for _ in range(rng.choice([1, 2, 2, 3]))))
+
+
+def powers_with_a_value(rng):
+    return powers(rng, exponents=(1, 2, 3))
+
+
+def value_where_defined(e, at):
+    if e.is_literal:
+        return Fraction(e.value)
+    if e.is_symbol:
+        return at[e]
+    args = [value_where_defined(arg, at) for arg in e.args]
+    if None in args:
+        return None
+    if e.head == Add:
+        return sum(args, Fraction(0))
+    if e.head == Mul:
+        product_ = Fraction(1)
+        for arg in args:
+            product_ *= arg
+        return product_
+    if e.head == re:
+        return args[0]
+    if e.head == Pow and args[1].denominator == 1 and (args[0] != 0 or args[1] > 0):
+        return args[0] ** int(args[1])
+    return None
+
+
+def truth_where_defined(condition, at):
+    if condition == true or condition == false:
+        return condition == true
+    if condition.head in (And, Or):
+        args = [truth_where_defined(arg, at) for arg in condition.args]
+        return None if None in args else (all if condition.head == And else any)(args)
+    args = [value_where_defined(arg, at) for arg in condition.args]
+    if None in args:
+        return None
+    if condition.head == IsInteger:
+        return args[0].denominator == 1
+    compare = {Ne: lambda a, b: a != b, Eq: lambda a, b: a == b, Gt: lambda a, b: a > b, Lt: lambda a, b: a < b}
+    return compare[condition.head](*args)
+
+
+def some_point(rng):
+    return {s: rng.choice([0, 0, 1, -1, 2, -3, Fraction(1, 2)]) + Fraction(0) for s in (x, y, z)}
+
+
+def test_normalising_nested_powers_keeps_the_value_and_where_it_is_defined(fuzz):
+    def holds(e, rng):
+        normal = normalise(e)
+        twice = normalise(normal)
+        if twice != normal:
+            return f"{normal!r} normalises again to {twice!r}"
+        for _ in range(4):
+            at = some_point(rng)
+            if value_where_defined(normal, at) != value_where_defined(e, at):
+                return f"normalises to {normal!r}, which differs at {at}"
+        return True
+
+    fuzz.check(powers, holds)
+
+
+def test_normalising_nested_powers_with_what_holds_at_a_point_keeps_the_value_at_that_point(fuzz):
+    def holds(e, rng):
+        for _ in range(4):
+            at = some_point(rng)
+            ask = lambda condition: truth_where_defined(condition, at)
+            normal = normalise(e, ask)
+            twice = normalise(normal, ask)
+            if twice != normal:
+                return f"where {at}, {normal!r} normalises again to {twice!r}"
+            if value_where_defined(normal, at) != value_where_defined(e, at):
+                return f"where {at}, normalises to {normal!r}, which differs"
+        return True
+
+    fuzz.check(powers, holds)
+
+
+def test_rebracketing_and_shuffling_nested_powers_with_a_value_keeps_the_normal_form(fuzz):
+    fuzz.check(powers_with_a_value, lambda e, rng: same_normal_form(e, rebracketed(shuffled(e, rng), rng)))

@@ -9,7 +9,7 @@
     >>> choice.properties_of(Mul), choice.evaluates(Mul), choice.evaluates(Add)
     (Properties(), False, True)
     >>> choice.properties_of(Add)
-    Properties(is_associative=True, is_commutative=True, repetition=Lambda(count, term, Mul(count, term)))
+    Properties(is_associative=True, is_commutative=True, repetition=Lambda(count, term, Mul(count, term)), regrouping=Lambda(count, true))
     >>> _choice() is None
     True
 """
@@ -73,7 +73,7 @@ def _choice(
     >>> _choice(only_properties=["associative"])
     Traceback (most recent call last):
         ...
-    ValueError: 'associative' is not a property: the properties are is_associative, is_commutative, identity_element, absorbing_element, repetition
+    ValueError: 'associative' is not a property: the properties are is_associative, is_commutative, identity_element, absorbing_element, repetition, regrouping
     >>> _choice(without_functions=[(Add, "absorbing_element")])
     Traceback (most recent call last):
         ...

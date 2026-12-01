@@ -15,7 +15,7 @@ from exprcore_logic import Or
 
 from ._numbers import add_literals, multiply_literals, raise_literal_to_power
 from .kinds import NumberKind
-from .relational import Gt, Ne, re
+from .relational import Gt, IsInteger, Ne, re
 
 __all__ = ["Add", "Mul", "Pow", "NegativeOne"]
 
@@ -31,11 +31,11 @@ Pow = declare_function(
 )
 declare_properties(
     Add, is_associative=True, is_commutative=True, identity_element=0,
-    repetition=Lambda((count, term), Mul(count, term)),
+    repetition=Lambda((count, term), Mul(count, term)), regrouping=Lambda(count, true),
 )
 declare_properties(
     Mul, is_associative=True, is_commutative=True, identity_element=1, absorbing_element=0,
-    repetition=Lambda((count, factor), Pow(factor, count)),
+    repetition=Lambda((count, factor), Pow(factor, count)), regrouping=Lambda(count, IsInteger(count)),
 )
 
 NegativeOne = NumberKind(-1)

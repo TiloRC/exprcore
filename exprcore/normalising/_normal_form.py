@@ -5,8 +5,8 @@
     >>> from exprcore_logic import And, Not, Or
     >>> from exprcore_numbers import BoolKind, NumberKind, Pow, log, sin
     >>> x, y, p, q = NumberKind("x"), NumberKind("y"), BoolKind("p"), BoolKind("q")
-    >>> normalise(y + (x + 0) + x * 1), normalise(Pow(y * (2 * x) * 1, 1))
-    (Add(y, Mul(2, x)), Pow(Mul(2, x, y), 1))
+    >>> normalise(y + (x + 0) + x * 1), normalise(Pow(y * (2 * x) * 1, y))
+    (Add(y, Mul(2, x)), Pow(Mul(2, x, y), y))
     >>> normalise(And(q, Or(p, false), q, true)), normalise(Not(Not(p)))
     (And(p, q), Not(Not(p)))
     >>> normalise(sin(x) * 0), normalise(log(x) * 0)
@@ -42,7 +42,7 @@ from exprcore.assumptions import _holds, evaluate
 from exprcore.core import Expr
 
 from ._choosing import _Choice, _choice
-from ._combining import combine_arguments
+from ._combining import _brackets_closed, _standing_alone, combine_arguments
 from ._properties import _properties_of
 from ._traversal import bottom_up_every_node
 
@@ -88,7 +88,7 @@ def normalise(
     Add(x, x, y)
     >>> normalise(Mul(y, Mul(x, x), 2, 3), only_functions=[Mul], without_properties=["is_commutative"])
     Mul(y, Pow(x, 2), 6)
-    >>> normalise(Add(Mul(2, 3), Mul(x, 0)), without_functions=[(Mul, "absorbing_element")])
+    >>> normalise(Add(Mul(2, 3), Mul(x, 0)), without_functions=[(Mul, "absorbing_element"), (Add, "repetition")])
     Add(6, Mul(0, x))
     """
     choice = _choice(only_properties, without_properties, only_functions, without_functions)
@@ -111,18 +111,24 @@ def _normalise_with(
 
     def walk_applying(properties_of: Callable, evaluates: Callable) -> Callable:
         def literal_or_combined(head: Expr, args: list[Expr]) -> Expr:
+            args = _brackets_closed(head, args, holds, literal_or_combined, properties_of)
             literal = evaluate(head, args) if evaluates(head) else None
             if literal is None:
                 return combine_arguments(head, args, holds, literal_or_combined, properties_of)
             return literal
 
-        return traversal(literal_or_combined, lambda head: properties_of(head).is_associative)
+        walk = traversal(literal_or_combined, lambda head: properties_of(head).is_associative)
+        return lambda e: _standing_alone(walk(e), holds, literal_or_combined, properties_of)
 
     walk_with_every_property = walk_applying(_properties_of, _every_function)
     walk = walk_with_every_property if choice is None else walk_applying(choice.properties_of, choice.evaluates)
 
+    answers: dict[Expr, bool] = {}
+
     def holds(condition: Expr) -> bool:
-        return _holds(walk_with_every_property(condition), ask)
+        if condition not in answers:
+            answers[condition] = _holds(walk_with_every_property(condition), ask)
+        return answers[condition]
 
     return walk(e)
 

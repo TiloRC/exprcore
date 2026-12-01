@@ -33,7 +33,7 @@ def test_a_function_not_among_only_functions_is_neither_combined_nor_evaluated()
 
 def test_both_axes_filter_together():
     e = Add(y, Add(x, 1), 2, Mul(1, x))
-    assert normalise(e, only_functions=[Add], without_properties=["is_commutative"]) == Add(y, x, 3, Mul(1, x))
+    assert normalise(e, only_functions=[Add], without_properties=["is_commutative"]) == Add(y, x, 3, x)
 
 
 def test_without_is_commutative_the_arguments_keep_their_order():
@@ -80,7 +80,8 @@ def test_a_function_narrowed_to_one_property_is_still_evaluated():
 
 
 def test_a_function_left_out_for_one_property_keeps_the_others():
-    assert normalise(Mul(x, 1, 0), without_functions=[(Mul, "absorbing_element")]) == Mul(0, x)
+    assert normalise(Mul(x, 1, 0), without_functions=[(Mul, "absorbing_element"), (Add, "repetition")]) == Mul(0, x)
+    assert normalise(Mul(x, 1, 0), without_functions=[(Mul, "absorbing_element")]) == NumberKind(0)
 
 
 def test_a_condition_given_to_ask_is_normalised_with_every_property():

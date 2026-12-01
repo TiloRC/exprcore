@@ -6,7 +6,7 @@ import pytest
 from exprcore.assumptions import true
 from exprcore.normalising import declare_properties, property_rules
 from exprcore.rewriting import is_flat, is_unordered, rule
-from exprcore_numbers import Add, Lambda, Many, Mul, NumberKind, Pow, declare_function, exp, log, pi
+from exprcore_numbers import Add, IsInteger, Lambda, Many, Mul, NumberKind, Pow, declare_function, exp, log, pi
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.calculus import Derivative, NumberFunction
 from exprcore_numbers.relational import Ne
@@ -89,7 +89,8 @@ def test_import_exprcore_numbers_alone_declares_add_and_mul():
         "count, factor = exprcore_numbers.NumberKind('count'), exprcore_numbers.NumberKind('factor')\n"
         "assert dict(exprcore_numbers.Mul.properties) == {'is_associative': True, 'is_commutative': True,"
         " 'identity_element': one, 'absorbing_element': zero,"
-        " 'repetition': exprcore_numbers.Lambda((count, factor), exprcore_numbers.Pow(factor, count))}\n"
+        " 'repetition': exprcore_numbers.Lambda((count, factor), exprcore_numbers.Pow(factor, count)),"
+        " 'regrouping': exprcore_numbers.Lambda(count, exprcore_numbers.IsInteger(count))}\n"
         "assert dict(exprcore_numbers.Pow.properties) == {}\n"
         "import exprcore_numbers.arithmetic_rules\n"
         "assert len(exprcore_numbers.arithmetic_rules.rules) == 9\n"
@@ -101,12 +102,13 @@ def test_properties_in_the_order_declared():
     count, term, factor = NumberKind("count"), NumberKind("term"), NumberKind("factor")
     assert list(Add.properties) == [
         ("is_associative", True), ("is_commutative", True), ("identity_element", NumberKind(0)),
-        ("repetition", Lambda((count, term), count * term)),
+        ("repetition", Lambda((count, term), count * term)), ("regrouping", Lambda(count, true)),
     ]
     assert list(Mul.properties) == [
         ("is_associative", True), ("is_commutative", True),
         ("identity_element", NumberKind(1)), ("absorbing_element", NumberKind(0)),
         ("repetition", Lambda((count, factor), factor ** count)),
+        ("regrouping", Lambda(count, IsInteger(count))),
     ]
     assert Mul.properties.identity_element.kind is NumberKind
     Q = declare_function("Q", Many(NumberKind), returns=NumberKind, domain=true)
@@ -138,7 +140,7 @@ def test_properties_are_read_only():
             F.properties.repetition = None
         with pytest.raises(AttributeError):
             F.properties = {}
-    assert len(list(Mul.properties)) == 5 and dict(Pow.properties) == {}
+    assert len(list(Mul.properties)) == 6 and dict(Pow.properties) == {}
     assert Pow.properties.repetition is None
     assert Mul.properties.identity_element == NumberKind(1)
 

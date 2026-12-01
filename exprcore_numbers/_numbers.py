@@ -23,7 +23,7 @@ from exprcore.assumptions import false, true
 from .kinds import NumberKind
 
 __all__ = [
-    "MAX_BITS", "add_literals", "compare_literals_with", "keep_literal", "multiply_literals",
+    "MAX_BITS", "add_literals", "compare_literals_with", "is_integer_literal", "keep_literal", "multiply_literals",
     "raise_literal_to_power",
 ]
 
@@ -68,6 +68,16 @@ def raise_literal_to_power(base, exponent):
 
 def keep_literal(x):
     return x
+
+
+def is_integer_literal(x):
+    """
+    >>> from exprcore.assumptions import evaluate
+    >>> from exprcore_numbers import IsInteger, NumberKind, Rational
+    >>> evaluate(IsInteger, [NumberKind(-3)]), evaluate(IsInteger, [Rational(1, 2)])
+    (true, false)
+    """
+    return true if x.value.denominator == 1 else false
 
 
 def compare_literals_with(comparison):
