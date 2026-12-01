@@ -53,6 +53,7 @@ class _Copies(NamedTuple):
 
 def combine_arguments(
     head: Expr, args: list[Expr], holds: Callable, normal: Callable, properties_of: Callable = _properties_of,
+    evaluates: Callable = _has_evaluator,
 ) -> Expr:
     """Build head(*args), with the arguments combined as properties_of(head) says.
 
@@ -64,6 +65,8 @@ def combine_arguments(
             only where the conditions that this needs hold.
         normal: Called as normal(function, arguments) to write combined copies.
         properties_of: Called as properties_of(function) for the properties to apply.
+        evaluates: Called as evaluates(head). Literals among args are given to evaluate
+            only where it returns true.
 
     Returns:
         head applied to the arguments that are left. If one is left, that argument.
@@ -88,11 +91,13 @@ def combine_arguments(
     (0, sin(x))
     >>> combine_arguments(And, [p, p], nothing, None)
     p
+    >>> combine_arguments(Add, [x, NumberKind(1), NumberKind(2)], nothing, None, evaluates=lambda head: False)
+    Add(1, 2, x)
     """
-    properties = properties_of(head)
+    properties, evaluated = properties_of(head), evaluates(head)
     if not properties.is_associative and len(args) != 2:
         return head(*_in_order(properties, args))
-    args, literals_folded = _literals_folded(head, properties, _in_order(properties, args))
+    args, literals_folded = _literals_folded(head, properties, _in_order(properties, args), evaluated)
     if _absorbed(properties, args, holds):
         return properties.absorbing_element
     args = _without_identity(properties, args, holds)
@@ -100,18 +105,18 @@ def combine_arguments(
         before_copies = args
         copies = _Combining(properties, properties_of, holds, normal)
         args = _copies_combined_beside_literals(copies, args, literals_folded)
-        args, copies_folded = _literals_folded(head, properties, _in_order(properties, args))
+        args, copies_folded = _literals_folded(head, properties, _in_order(properties, args), evaluated)
         if literals_folded and not copies_folded:
             args = _in_order(properties, _copies_combined(copies, args))
         if args != before_copies and _absorbed(properties, args, holds):
             return properties.absorbing_element
         args = _without_identity(properties, args, holds)
     if not args:
-        return _nothing_left(head, properties)
+        return _nothing_left(head, properties, evaluated)
     return args[0] if len(args) == 1 else head(*args)
 
 
-def _nothing_left(head: Expr, properties) -> Expr:
+def _nothing_left(head: Expr, properties, evaluated: bool = True) -> Expr:
     """
     >>> from exprcore.normalising._properties import Properties
     >>> from exprcore_numbers import Add
@@ -120,7 +125,7 @@ def _nothing_left(head: Expr, properties) -> Expr:
     """
     if properties.identity_element is not None:
         return properties.identity_element
-    literal = evaluate(head, [])
+    literal = evaluate(head, []) if evaluated else None
     return head() if literal is None else literal
 
 
@@ -145,7 +150,7 @@ def _without_identity(properties, args: list[Expr], holds: Callable) -> list[Exp
     return args
 
 
-def _literals_folded(head: Expr, properties, args: list[Expr]) -> tuple[list[Expr], bool]:
+def _literals_folded(head: Expr, properties, args: list[Expr], evaluated: bool = True) -> tuple[list[Expr], bool]:
     """The arguments with each run of literals replaced by what evaluate returns for it, and whether none was refused.
 
     >>> from exprcore_numbers import Mul, NumberKind
@@ -154,9 +159,13 @@ def _literals_folded(head: Expr, properties, args: list[Expr]) -> tuple[list[Exp
     ([6, x], True)
     >>> _literals_folded(Mul, Mul.properties, [large, large, x]) == ([large, large, x], False)
     True
+    >>> _literals_folded(Mul, Mul.properties, [NumberKind(2), NumberKind(3), x], evaluated=False)
+    ([2, 3, x], True)
     """
     if not properties.is_associative or not _has_evaluator(head):
         return args, False
+    if not evaluated:
+        return args, True
     folded, all_folded = [], True
     runs = [args] if properties.is_commutative else [list(run) for _, run in groupby(args, key=_is_literal)]
     for run in runs:
@@ -203,7 +212,7 @@ def _copies_combined(copies: _Combining, args: list[Expr]) -> list[Expr]:
         combined = []
         for base, same_base in groupby(counted, key=lambda copies: copies.base):
             combined += _combined(copies, base, list(same_base))
-        if commutative or len(combined) == len(args):
+        if len(combined) == len(args):
             return combined
         args = combined
 
@@ -223,7 +232,7 @@ def _count_and_base(arg: Expr, template: Expr, properties_of: Callable) -> tuple
     if written == base:
         return 1, arg
     one = count.kind(1).value
-    if arg.is_atom or arg.head != written.head:
+    if arg.is_atom or arg.head != written.head or not arg.args:
         return one, arg
     function, args = written.head, list(arg.args)
     properties = properties_of(function)

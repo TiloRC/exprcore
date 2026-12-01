@@ -251,7 +251,7 @@ def test_normalising_keeps_the_value_of_a_polynomial(fuzz):
 
 
 PROPERTY_NAMES = ["is_associative", "is_commutative", "identity_element", "absorbing_element", "repetition"]
-EVERY_SUBSET = [list(subset) for size in range(6) for subset in combinations(PROPERTY_NAMES, size)]
+EVERY_SUBSET = [list(subset) for size in range(7) for subset in combinations([*PROPERTY_NAMES, "evaluate"], size)]
 
 
 def polynomial(rng):

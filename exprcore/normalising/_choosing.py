@@ -10,6 +10,12 @@
     (Properties(), False, True)
     >>> choice.properties_of(Add)
     Properties(is_associative=True, is_commutative=True, repetition=Lambda(count, term, Mul(count, term)))
+    >>> choice = _choice(only_properties=["is_associative", ("evaluate", Add)])
+    >>> choice.properties_of(Add), choice.evaluates(Add), choice.evaluates(Mul)
+    (Properties(is_associative=True), True, False)
+    >>> choice = _choice(only_functions=[(Add, "evaluate"), Mul])
+    >>> choice.properties_of(Add), choice.evaluates(Add), choice.evaluates(Mul)
+    (Properties(), True, True)
     >>> _choice() is None
     True
 """
@@ -18,6 +24,7 @@ from __future__ import annotations
 
 from typing import Callable, NamedTuple
 
+from exprcore.assumptions import _has_evaluator
 from exprcore.core import Expr
 
 from ._properties import Properties, _defaults
@@ -25,6 +32,7 @@ from ._properties import Properties, _defaults
 __all__ = []
 
 _whole = None
+_names = (*_defaults, "evaluate")
 _missing = object()
 
 
@@ -55,17 +63,14 @@ class _Choice(NamedTuple):
         return self.chosen[function]
 
     def evaluates(self, function: Expr) -> bool:
-        if self.functions is None:
-            return True
-        narrowed = self.functions.items.get(function, _missing)
-        return narrowed is not _missing if self.functions.keep else narrowed is not _whole
+        return self.allows(function, "evaluate")
 
 
 def _choice(
     only_properties=None, without_properties=None, only_functions=None, without_functions=None,
 ) -> _Choice | None:
     """
-    >>> from exprcore_numbers import Add, Pow
+    >>> from exprcore_numbers import Add, Pow, log
     >>> _choice(only_properties=["is_associative"], without_properties=["repetition"])
     Traceback (most recent call last):
         ...
@@ -73,7 +78,7 @@ def _choice(
     >>> _choice(only_properties=["associative"])
     Traceback (most recent call last):
         ...
-    ValueError: 'associative' is not a property: the properties are is_associative, is_commutative, identity_element, absorbing_element, repetition
+    ValueError: 'associative' is not a property or evaluate: the names are is_associative, is_commutative, identity_element, absorbing_element, repetition, evaluate
     >>> _choice(without_functions=[(Add, "absorbing_element")])
     Traceback (most recent call last):
         ...
@@ -82,6 +87,10 @@ def _choice(
     Traceback (most recent call last):
         ...
     ValueError: Pow does not declare repetition
+    >>> _choice(without_properties=[("evaluate", log)])
+    Traceback (most recent call last):
+        ...
+    ValueError: log does not declare evaluate
     """
     properties = _axis("properties", only_properties, without_properties, _property_item)
     functions = _axis("functions", only_functions, without_functions, _function_item)
@@ -119,10 +128,10 @@ def _function_item(item) -> tuple[Expr, frozenset | None]:
 
 
 def _check_property_name(name) -> None:
-    if name not in _defaults:
-        raise ValueError(f"{name!r} is not a property: the properties are {', '.join(_defaults)}")
+    if name not in _names:
+        raise ValueError(f"{name!r} is not a property or evaluate: the names are {', '.join(_names)}")
 
 
 def _check_declared(function: Expr, name: str) -> None:
-    if name not in dict(function.properties):
+    if not (_has_evaluator(function) if name == "evaluate" else name in dict(function.properties)):
         raise ValueError(f"{function!r} does not declare {name}")
