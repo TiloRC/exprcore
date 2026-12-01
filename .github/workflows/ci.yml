@@ -20,8 +20,9 @@ jobs:
       - uses: astral-sh/setup-uv@v10.3.3
       - run: uv venv
       - run: uvx maturin develop -r
-      - run: uv pip install pytest
+      - run: uv pip install pytest maturin
       - run: .venv/bin/python -m pytest
+      - run: .venv/bin/python -m pytest -m wheel
 
   lean:
     runs-on: ubuntu-latest
