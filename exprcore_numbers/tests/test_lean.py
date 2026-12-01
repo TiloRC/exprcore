@@ -76,14 +76,27 @@ def test_to_lean_rule_refused():
         to_lean_rule(rule(x + 0, x, name="add zero"))
 
 
-def test_generated_lean_file_is_current():
-    script = Path(__file__).resolve().parents[1] / "lean_project" / "generate_rules.py"
-    spec = importlib.util.spec_from_file_location("generate_rules", script)
+def generator(name):
+    script = Path(__file__).resolve().parents[1] / "lean_project" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, script)
     generate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(generate)
+    return generate
+
+
+def test_generated_lean_file_is_current():
+    generate = generator("generate_rules")
     assert generate.PATH.read_text(encoding="utf-8") == generate.render(), (
         "exprcore_numbers/lean_project/Exprcore/ArithmeticRules/Statements.lean is out of date: run "
         ".venv/bin/python exprcore_numbers/lean_project/generate_rules.py, then prove any new statement"
+    )
+
+
+def test_generated_lean_examples_are_current():
+    generate = generator("generate_examples")
+    assert generate.PATH.read_text(encoding="utf-8") == generate.render(), (
+        "exprcore_numbers/lean_project/Exprcore/PrinterExamples.lean is out of date: run "
+        ".venv/bin/python exprcore_numbers/lean_project/generate_examples.py"
     )
 
 
