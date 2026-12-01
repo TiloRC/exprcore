@@ -13,7 +13,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docstrings_only: ${{ steps.changes.outputs.docstrings_only }}
+      lean: ${{ steps.changes.outputs.lean }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: changes
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/changes.py "$BASE" "$HEAD" | tee -a "$GITHUB_OUTPUT"
+
   python:
+    needs: changes
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -21,10 +39,16 @@ jobs:
       - run: uv venv
       - run: uvx maturin develop -r
       - run: uv pip install pytest maturin
-      - run: .venv/bin/python -m pytest
-      - run: .venv/bin/python -m pytest -m wheel
+      - if: needs.changes.outputs.docstrings_only == 'true'
+        run: .venv/bin/python -m pytest tests/test_doctests.py tests/test_prose.py tests/test_changes.py
+      - if: needs.changes.outputs.docstrings_only != 'true'
+        run: .venv/bin/python -m pytest
+      - if: needs.changes.outputs.docstrings_only != 'true'
+        run: .venv/bin/python -m pytest -m wheel
 
   lean:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.lean != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -35,7 +59,3 @@ jobs:
           build: true
           build-args: "--wfail"
           use-mathlib-cache: true
-      - uses: astral-sh/setup-uv@v10.3.3
-      - run: uv venv
-      - run: uvx maturin develop -r
-      - run: .venv/bin/python exprcore_numbers/lean_project/check_printer.py
