@@ -8,7 +8,7 @@ use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
 use pyo3::sync::{MutexExt, PyOnceLock};
-use pyo3::types::{PyInt, PyString, PyTuple, PyType};
+use pyo3::types::{PyDict, PyString, PyTuple, PyType};
 
 struct KindData {
     id: usize,
@@ -20,7 +20,8 @@ struct KindData {
     signature: Option<Signature>,
     literals: Box<[Py<PyType>]>,
     literal_sort_key: PyOnceLock<Py<PyAny>>,
-    convert_int: PyOnceLock<Py<PyAny>>,
+    print_literal: PyOnceLock<Py<PyAny>>,
+    convert: PyOnceLock<Box<[(Py<PyType>, Py<PyAny>)]>>,
     exprs_for_values: Mutex<Vec<(Py<PyAny>, Py<Expr>)>>,
 }
 
@@ -73,7 +74,8 @@ fn new_kind_data(
         signature,
         literals,
         literal_sort_key: PyOnceLock::new(),
-        convert_int: PyOnceLock::new(),
+        print_literal: PyOnceLock::new(),
+        convert: PyOnceLock::new(),
         exprs_for_values: Mutex::new(Vec::new()),
     }))
 }
@@ -90,41 +92,22 @@ impl KindData {
     }
 }
 
-static FRACTION: PyOnceLock<Py<PyType>> = PyOnceLock::new();
-
-fn integer_if_denominator_is_one<'py>(
-    kind: KindRef,
-    value: &Bound<'py, PyAny>,
-) -> PyResult<Bound<'py, PyAny>> {
-    let fraction = FRACTION.import(value.py(), "fractions", "Fraction")?;
-    if value.get_type().is(fraction) && value.getattr("denominator")?.eq(1)? {
-        let numerator = value.getattr("numerator")?;
-        if kind.accepts(&numerator) {
-            return Ok(numerator);
-        }
-    }
-    Ok(value.clone())
-}
-
 fn literal<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResult<Bound<'py, Expr>> {
-    let value = integer_if_denominator_is_one(kind, value)?;
-    new_expr(value.py(), kind, Form::Literal { value: value.unbind() })
+    new_expr(value.py(), kind, Form::Literal { value: value.clone().unbind() })
 }
 
 fn literal_if_accepted<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResult<Option<Bound<'py, Expr>>> {
-    if kind.accepts(value) {
-        return literal(kind, value).map(Some);
-    }
     let py = value.py();
-    let Some(convert_int) = kind.convert_int.get(py) else { return Ok(None) };
-    if !value.is_exact_instance_of::<PyInt>() {
-        return Ok(None);
-    }
-    let converted = convert_int.bind(py).call1((value,))?;
+    let value_type = value.get_type();
+    let conversions = kind.convert.get(py).map_or(&[][..], |conversions| &conversions[..]);
+    let Some((_, convert)) = conversions.iter().find(|(t, _)| value_type.is(t.bind(py))) else {
+        return if kind.accepts(value) { literal(kind, value).map(Some) } else { Ok(None) };
+    };
+    let converted = convert.bind(py).call1((value,))?;
     if !kind.accepts(&converted) {
         let types = literal_type_names(py, &kind.literals)?;
         return Err(PyTypeError::new_err(format!(
-            "{}: convert_int turned {} into {}, which is not a literal of type {}",
+            "{}: convert turned {} into {}, which is not a literal of type {}",
             kind.name,
             describe(value),
             describe(&converted),
@@ -184,8 +167,15 @@ impl Kind {
         if !types.is_empty() {
             accepted.push(format!("a literal of type {}", types.join(" or ")));
         }
-        if self.data.convert_int.get(py).is_some() {
-            accepted.push("an int".to_string());
+        let conversions = self.data.convert.get(py).map_or(&[][..], |conversions| &conversions[..]);
+        let converted_types: Vec<Py<PyType>> = conversions
+            .iter()
+            .filter(|(t, _)| !self.data.literals.iter().any(|literal| literal.is(t)))
+            .map(|(t, _)| t.clone_ref(py))
+            .collect();
+        if !converted_types.is_empty() {
+            let names = literal_type_names(py, &converted_types)?;
+            accepted.push(format!("a value of type {} to convert", names.join(" or ")));
         }
         accepted.extend(exprs_for_values.iter().map(|(value, _)| describe(value.bind(py))));
         let note = if accepted.len() == 1 { "; it accepts no literals" } else { "" };
@@ -276,13 +266,14 @@ fn calling_with_returns(kind: &Bound<'_, Kind>, value: Py<PyAny>, expr: &Bound<'
 }
 
 #[pyfunction]
-#[pyo3(signature = (name, literals=None, literal_sort_key=None, convert_int=None))]
+#[pyo3(signature = (name, literals=None, literal_sort_key=None, convert=None, print_literal=None))]
 fn declare_kind(
     py: Python<'_>,
     name: String,
     literals: Option<&Bound<'_, PyAny>>,
     literal_sort_key: Option<&Bound<'_, PyAny>>,
-    convert_int: Option<&Bound<'_, PyAny>>,
+    convert: Option<&Bound<'_, PyAny>>,
+    print_literal: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<Py<Kind>> {
     let literals = literal_types(&name, literals)?;
     let data = new_kind_data(name, None, Box::new([]), None, literals);
@@ -296,17 +287,41 @@ fn declare_kind(
         }
         data.literal_sort_key.get_or_init(py, || key.clone().unbind());
     }
-    if let Some(function) = convert_int {
+    if let Some(function) = print_literal {
         if !function.is_callable() {
             return Err(PyTypeError::new_err(format!(
-                "{}: convert_int must be a function from an int to the value of a literal, got {}",
+                "{}: print_literal must be a function from the value of a literal to a str, got {}",
                 data.name,
                 describe(function)
             )));
         }
-        data.convert_int.get_or_init(py, || function.clone().unbind());
+        data.print_literal.get_or_init(py, || function.clone().unbind());
+    }
+    if let Some(conversions) = convert {
+        let conversions = conversion_pairs(&data.name, conversions)?;
+        data.convert.get_or_init(py, || conversions);
     }
     kind_object(py, data)
+}
+
+fn conversion_pairs(name: &str, conversions: &Bound<'_, PyAny>) -> PyResult<Box<[(Py<PyType>, Py<PyAny>)]>> {
+    let not_conversions = || {
+        PyTypeError::new_err(format!(
+            "{name}: convert must be a dict from a type to a function from a value of that type \
+             to the value of a literal, got {}",
+            describe(conversions)
+        ))
+    };
+    let dict = conversions.cast::<PyDict>().map_err(|_| not_conversions())?;
+    let mut pairs = Vec::with_capacity(dict.len());
+    for (key, function) in dict.iter() {
+        let Ok(t) = key.cast_into::<PyType>() else { return Err(not_conversions()) };
+        if !function.is_callable() {
+            return Err(not_conversions());
+        }
+        pairs.push((t.unbind(), function.unbind()));
+    }
+    Ok(pairs.into_boxed_slice())
 }
 
 static FUNCTION_KINDS: LazyLock<Mutex<HashMap<Box<[usize]>, KindRef>>> =
@@ -780,22 +795,21 @@ enum Piece<'py> {
     Expr(Bound<'py, Expr>),
 }
 
-static KIND_PRINTING_RATIONAL: AtomicUsize = AtomicUsize::new(usize::MAX);
-
-#[pyfunction(name = "_print_fractions_as_rational")]
-fn print_fractions_as_rational(kind: &Bound<'_, PyAny>) -> PyResult<()> {
-    KIND_PRINTING_RATIONAL.store(expect_kind(kind)?.id, Ordering::Relaxed);
-    Ok(())
-}
-
 fn literal_repr(kind: KindRef, value: &Bound<'_, PyAny>) -> PyResult<String> {
-    let fraction = FRACTION.import(value.py(), "fractions", "Fraction")?;
-    if kind.id == KIND_PRINTING_RATIONAL.load(Ordering::Relaxed) && value.get_type().is(fraction) {
-        let numerator = value.getattr("numerator")?.repr()?;
-        let denominator = value.getattr("denominator")?.repr()?;
-        return Ok(format!("Rational({numerator}, {denominator})"));
+    let py = value.py();
+    let Some(function) = kind.print_literal.get(py) else {
+        return Ok(value.repr()?.to_cow()?.into_owned());
+    };
+    let text = function.bind(py).call1((value,))?;
+    match text.cast_exact::<PyString>() {
+        Ok(text) => Ok(text.to_cow()?.into_owned()),
+        Err(_) => Err(PyTypeError::new_err(format!(
+            "{}: print_literal turned {} into {}, which is not a str",
+            kind.name,
+            describe(value),
+            describe(&text)
+        ))),
     }
-    Ok(value.repr()?.to_cow()?.into_owned())
 }
 
 fn expr_repr(py: Python<'_>, root: &Expr) -> PyResult<String> {
@@ -1389,7 +1403,6 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(declare_function, m)?)?;
     m.add_function(wrap_pyfunction!(declare_constant, m)?)?;
     m.add_function(wrap_pyfunction!(set_operator, m)?)?;
-    m.add_function(wrap_pyfunction!(print_fractions_as_rational, m)?)?;
     m.add_function(wrap_pyfunction!(calling_with_returns, m)?)?;
     m.add_function(wrap_pyfunction!(set_properties, m)?)?;
     Ok(())

@@ -9,11 +9,9 @@ ROOT = Path(__file__).resolve().parent.parent
 MODULE_COUNTS = {"exprcore": 15, "exprcore_logic": 1, "exprcore_numbers": 10, "exprcore_matrices": 1}
 LAYERS = ["exprcore.core", "exprcore.assumptions", "exprcore.rewriting", "exprcore.normalising"]
 PACKAGES_ABOVE_EXPRCORE = ["exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
-THE_NORMALISING_LAYER_STILL_IMPORTS = {"exprcore.normalising.normal_form": {"exprcore_numbers._numbers"}}
 HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE = {
     "exprcore.assumptions._booleans": {"_calling_with_returns"},
     "exprcore.normalising._properties": {"_set_properties"},
-    "exprcore_numbers.kinds": {"_print_fractions_as_rational"},
 }
 PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {"exprcore.normalising._combining": {"_compare_expressions"}}
 PRIVATE_NAMES_A_LAYER_GIVES_THE_LAYERS_ABOVE = {
@@ -121,20 +119,35 @@ def test_each_layer_imports_only_from_the_layers_before_it():
         assert {layer_of(imported) for imported in imported} <= set(allowed), module
 
 
-def test_exprcore_imports_no_package_above_it_except_the_number_evaluator():
-    found = {}
+def test_exprcore_imports_no_package_above_it():
     for package in PACKAGES_ABOVE_EXPRCORE:
-        for module, imported in imports_inside(package, "exprcore").items():
-            found.setdefault(module, set()).update(imported)
-    assert found == THE_NORMALISING_LAYER_STILL_IMPORTS
+        assert imports_inside(package, "exprcore") == {}, package
     code = (
         "import importlib, pkgutil, sys, exprcore\n"
-        f"listed = {sorted(THE_NORMALISING_LAYER_STILL_IMPORTS)}\n"
         "for info in pkgutil.walk_packages(exprcore.__path__, 'exprcore.'):\n"
-        "    if info.name not in listed:\n"
-        "        importlib.import_module(info.name)"
+        "    importlib.import_module(info.name)"
     )
     assert loaded_after(code) == ["exprcore"]
+
+
+def test_importing_the_normalising_layer_alone_loads_no_other_package():
+    assert loaded_after("import sys, exprcore.normalising") == ["exprcore"]
+
+
+def test_exprcore_normalises_with_the_packages_above_it_made_unimportable():
+    code = (
+        "import sys\n"
+        "sys.modules['exprcore_logic'] = sys.modules['exprcore_numbers'] = sys.modules['exprcore_matrices'] = None\n"
+        "from exprcore.assumptions import BoolKind, declare_function, true\n"
+        "from exprcore.core import Many\n"
+        "from exprcore.normalising import declare_properties, normalise\n"
+        "Both = declare_function('Both', Many(BoolKind), returns=BoolKind, domain=true)\n"
+        "declare_properties(Both, is_associative=True, is_commutative=True, identity_element=true)\n"
+        "p = BoolKind('p')\n"
+        "print(normalise(Both(p, true, p)))"
+    )
+    run = subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True)
+    assert run.stdout == "Both(p, p)\n"
 
 
 def test_importing_the_core_loads_no_other_module_of_exprcore_and_no_other_package():

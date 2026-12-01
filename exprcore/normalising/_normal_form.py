@@ -1,7 +1,7 @@
 """normalise applies the properties of each head to its arguments, from the leaves up.
 
     >>> from exprcore.assumptions import false, true
-    >>> from exprcore.normalising.normal_form import normalise
+    >>> from exprcore.normalising import normalise
     >>> from exprcore_logic import And, Not, Or
     >>> from exprcore_numbers import BoolKind, NumberKind, Pow, log, sin
     >>> x, y, p, q = NumberKind("x"), NumberKind("y"), BoolKind("p"), BoolKind("q")
@@ -14,14 +14,14 @@
     >>> normalise(NumberKind(3) / 2 + 1), normalise(Pow(2, 3) < 9), normalise(x + 1 + 2)
     (Rational(5, 2), true, Add(1, 2, x))
 
-A kind declared with convert_int calls it on an int wherever the kind is given an int.
+A kind declared with convert={int: complex} calls complex on an int wherever the kind is given an int.
 
     >>> from exprcore.core import declare_kind
-    >>> Gaussian = declare_kind("Gaussian", literals=complex, convert_int=complex)
+    >>> Gaussian = declare_kind("Gaussian", literals=complex, convert={int: complex})
     >>> Gaussian(3), Gaussian(2j)
     ((3+0j), 2j)
 
-normalise adds counts with their own +, assumed to commute and associate, and writes 0 and 1 with convert_int.
+normalise adds counts with their own +, assumed to commute and associate, and writes 0 and 1 as convert says.
 
     >>> from exprcore.assumptions import declare_function
     >>> from exprcore.core import Lambda, Many
@@ -38,9 +38,8 @@ from __future__ import annotations
 
 from typing import Callable
 
-from exprcore.assumptions import _holds
+from exprcore.assumptions import _holds, evaluate
 from exprcore.core import Expr
-from exprcore_numbers._numbers import evaluate
 
 from ._combining import combine_arguments
 from ._traversal import bottom_up_every_node

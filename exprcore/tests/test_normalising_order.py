@@ -7,8 +7,7 @@ from exprcore_numbers import (
     log, sin,
 )
 from exprcore.assumptions import false, true
-from exprcore.normalising import declare_properties
-from exprcore.normalising.normal_form import normalise
+from exprcore.normalising import declare_properties, normalise
 from exprcore_logic import And, Or
 from exprcore_numbers.calculus import NumberFunction
 

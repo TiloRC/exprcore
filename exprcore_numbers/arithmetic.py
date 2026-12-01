@@ -13,6 +13,7 @@ from exprcore.core import Lambda, Many, set_operator
 from exprcore.normalising import declare_properties
 from exprcore_logic import Or
 
+from ._numbers import add_literals, multiply_literals, raise_literal_to_power
 from .kinds import NumberKind
 from .relational import Gt, Ne, re
 
@@ -22,11 +23,11 @@ base, exponent = NumberKind("base"), NumberKind("exp")
 terms, factors = Many(NumberKind)("terms"), Many(NumberKind)("factors")
 count, term, factor = NumberKind("count"), NumberKind("term"), NumberKind("factor")
 
-Add = declare_function("Add", terms, returns=NumberKind, domain=true)
-Mul = declare_function("Mul", factors, returns=NumberKind, domain=true)
+Add = declare_function("Add", terms, returns=NumberKind, domain=true, evaluate=add_literals)
+Mul = declare_function("Mul", factors, returns=NumberKind, domain=true, evaluate=multiply_literals)
 Pow = declare_function(
     "Pow", base, exponent, returns=NumberKind,
-    domain=Or(Ne(base, 0), Gt(re(exponent), 0)),
+    domain=Or(Ne(base, 0), Gt(re(exponent), 0)), evaluate=raise_literal_to_power,
 )
 declare_properties(
     Add, is_associative=True, is_commutative=True, identity_element=0,

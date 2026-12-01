@@ -1,8 +1,7 @@
 """combine_arguments applies the properties of a function to arguments that are already normal.
 
     >>> from exprcore.assumptions import true
-    >>> from exprcore.normalising import declare_properties
-    >>> from exprcore.normalising.normal_form import normalise
+    >>> from exprcore.normalising import declare_properties, normalise
     >>> from exprcore_numbers import BoolKind, Lambda, Many, NumberKind, Pow, declare_function, log
     >>> x, y, count, term = NumberKind("x"), NumberKind("y"), NumberKind("count"), NumberKind("term")
     >>> Total = declare_function("Total", Many(NumberKind), returns=NumberKind, domain=true)

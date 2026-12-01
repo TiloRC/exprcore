@@ -3,8 +3,8 @@ import random
 import pytest
 
 from exprcore.assumptions import false, true
-from exprcore.normalising import bottom_up
-from exprcore.normalising.normal_form import _normalise_with, normalise
+from exprcore.normalising import bottom_up, normalise
+from exprcore.normalising._normal_form import _normalise_with
 from exprcore_logic import And, Not, Or
 from exprcore_numbers import Add, BoolKind, Lt, Mul, NumberKind, Pow, log, sin
 

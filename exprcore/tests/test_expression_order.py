@@ -12,8 +12,7 @@ from exprcore_numbers import (
 )
 from exprcore.assumptions import true
 from exprcore.core import _compare_expressions as compare_expressions
-from exprcore.normalising import declare_properties
-from exprcore.normalising.normal_form import normalise
+from exprcore.normalising import declare_properties, normalise
 
 x, y = NumberKind("x"), NumberKind("y")
 two, ten = NumberKind(2), NumberKind(10)

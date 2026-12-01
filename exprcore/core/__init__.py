@@ -7,7 +7,6 @@ from ._compiled import (
     Symbol,
     _calling_with_returns,
     _compare_expressions,
-    _print_fractions_as_rational,
     _set_properties,
     declare_constant,
     declare_function,
