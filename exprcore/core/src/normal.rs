@@ -218,7 +218,7 @@ struct Copies<'py> {
 struct Frame<'py> {
     node: Bound<'py, Expr>,
     head: Option<Bound<'py, Expr>>,
-    raw_args: Vec<Bound<'py, Expr>>,
+    raw_args: Bound<'py, PyTuple>,
     args: Vec<Val<'py>>,
     generation: u64,
 }
@@ -478,7 +478,7 @@ impl<'py> Normaliser<'py> {
 
     fn new_frame(&self, node: Bound<'py, Expr>) -> Frame<'py> {
         let (_, args) = parts(node.get()).unwrap();
-        let raw_args = args_vec(self.py, args);
+        let raw_args = args.bind(self.py).clone();
         let n = raw_args.len();
         Frame { node, head: None, raw_args, args: Vec::with_capacity(n), generation: self.generation }
     }
@@ -494,7 +494,7 @@ impl<'py> Normaliser<'py> {
                 let (head, _) = parts(top.node.get()).unwrap();
                 Some(head.bind(self.py).clone())
             } else if top.args.len() < top.raw_args.len() {
-                Some(top.raw_args[top.args.len()].clone())
+                Some(unsafe { top.raw_args.get_item_unchecked(top.args.len()).cast_into_unchecked::<Expr>() })
             } else {
                 None
             };
@@ -514,7 +514,7 @@ impl<'py> Normaliser<'py> {
                         return self.materialise(value);
                     }
                     let unshared = matches!(&value, Val::Sum(p) if p.orig.is(&frame.node))
-                        && unsafe { pyo3::ffi::Py_REFCNT(frame.node.as_ptr()) } == 4;
+                        && unsafe { pyo3::ffi::Py_REFCNT(frame.node.as_ptr()) } == 3;
                     if !unshared {
                         let done = self.materialise(value)?;
                         if frame.generation == self.generation {
