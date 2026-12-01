@@ -261,6 +261,7 @@ pub(crate) struct Normaliser<'py> {
     kind_values: Vec<(usize, i64, Count<'py>)>,
     counted: FxHashMap<(usize, usize, usize), (Bound<'py, Expr>, Count<'py>, Bound<'py, Expr>)>,
     clean: FxHashMap<(usize, usize), (Bound<'py, Expr>, Option<Vec<Entry<'py>>>)>,
+    plain: FxHashMap<usize, (Bound<'py, Expr>, bool)>,
     evaluated: FxHashMap<u64, Vec<(Bound<'py, Expr>, Vec<Bound<'py, Expr>>, Option<Bound<'py, Expr>>)>>,
 }
 
@@ -361,6 +362,7 @@ impl<'py> Normaliser<'py> {
             counted: FxHashMap::default(),
             clean: FxHashMap::default(),
             evaluated: FxHashMap::default(),
+            plain: FxHashMap::default(),
         })
     }
 
@@ -943,7 +945,7 @@ impl<'py> Normaliser<'py> {
         repetition: &Repetition,
         args: &[Bound<'py, Expr>],
     ) -> PyResult<Option<Vec<Entry<'py>>>> {
-        if !elements_plain(self.py, props) || !args.iter().all(is_plain) {
+        if !elements_plain(self.py, props) || !args.iter().all(|a| self.plain_memo(a)) {
             return Ok(None);
         }
         let mut entries = Vec::with_capacity(args.len());
@@ -964,6 +966,43 @@ impl<'py> Normaliser<'py> {
             }
         }
         Ok(Some(entries))
+    }
+
+    fn plain_memo(&mut self, root: &Bound<'py, Expr>) -> bool {
+        let py = self.py;
+        let Form::Apply { .. } = &root.get().form else { return is_plain(root) };
+        if let Some((_, v)) = self.plain.get(&key(root)) {
+            return *v;
+        }
+        let mut result = true;
+        let mut visited: FxHashMap<usize, ()> = FxHashMap::default();
+        let mut pending = vec![root.clone()];
+        while let Some(e) = pending.pop() {
+            match &e.get().form {
+                Form::Apply { head, args } => {
+                    if let Some((_, v)) = self.plain.get(&key(&e)) {
+                        if !*v {
+                            result = false;
+                            break;
+                        }
+                        continue;
+                    }
+                    if visited.insert(key(&e), ()).is_some() {
+                        continue;
+                    }
+                    pending.push(head.bind(py).clone());
+                    pending.extend(args_vec(py, args));
+                }
+                _ => {
+                    if !is_plain(&e) {
+                        result = false;
+                        break;
+                    }
+                }
+            }
+        }
+        self.plain.insert(key(root), (root.clone(), result));
+        result
     }
 
     fn note_if_clean(&mut self, result: &Bound<'py, Expr>) {
@@ -1032,7 +1071,7 @@ impl<'py> Normaliser<'py> {
         }
         let Val::Done(t) = &vals[ti] else { unreachable!() };
         let t = t.clone();
-        if !is_plain(&t) || !elements_plain(py, &props) {
+        if !self.plain_memo(&t) || !elements_plain(py, &props) {
             return Ok(None);
         }
         let rhead_ok = match &vals[ri] {
@@ -1125,7 +1164,7 @@ impl<'py> Normaliser<'py> {
         let mut out = Vec::new();
         self.combined(repetition, &members, &mut out)?;
         for w in &out {
-            if is_literal(w) || !is_plain(w) || self.excluded(&props, w)? {
+            if is_literal(w) || !self.plain_memo(w) || self.excluded(&props, w)? {
                 return Ok(None);
             }
         }
