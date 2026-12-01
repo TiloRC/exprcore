@@ -12,7 +12,7 @@
     >>> normalise(sin(x) * 0), normalise(log(x) * 0)
     (0, Mul(0, log(x)))
     >>> normalise(NumberKind(3) / 2 + 1), normalise(Pow(2, 3) < 9), normalise(x + 1 + 2)
-    (Rational(5, 2), true, Add(1, 2, x))
+    (Rational(5, 2), true, Add(3, x))
 
 A kind declared with convert={int: complex} calls complex on an int wherever the kind is given an int.
 

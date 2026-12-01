@@ -229,24 +229,28 @@ def test_normalise_adds_rational_literals():
     assert normalise(Add(Rational(1, 2), Rational(1, 2))) == NumberKind(1)
 
 
+Unevaluated = declare_function("Unevaluated", Many(NumberKind), returns=NumberKind, domain=true)
+declare_properties(Unevaluated, is_associative=True, is_commutative=True)
+
+
 def test_normalise_orders_integers_and_rational_literals_together_by_value():
     x = NumberKind("x")
-    e = normalise(Add(x, Rational(1, 3), 2, Rational(1, 2)))
-    assert repr(e) == "Add(Rational(1, 3), Rational(1, 2), 2, x)"
+    e = normalise(Unevaluated(x, Rational(1, 3), 2, Rational(1, 2)))
+    assert repr(e) == "Unevaluated(Rational(1, 3), Rational(1, 2), 2, x)"
 
 
 def test_normalise_orders_integers_by_value_not_by_their_digits():
-    assert repr(normalise(Add(10, 9, NumberKind("x")))) == "Add(9, 10, x)"
+    assert repr(normalise(Unevaluated(10, 9, NumberKind("x")))) == "Unevaluated(9, 10, x)"
 
 
 def test_normalise_orders_negative_numbers_by_value():
-    e = normalise(Add(Rational(-1, 2), -1, NumberKind("x"), -2, Rational(-3, 2)))
-    assert repr(e) == "Add(-2, Rational(-3, 2), -1, Rational(-1, 2), x)"
+    e = normalise(Unevaluated(Rational(-1, 2), -1, NumberKind("x"), -2, Rational(-3, 2)))
+    assert repr(e) == "Unevaluated(-2, Rational(-3, 2), -1, Rational(-1, 2), x)"
 
 
 def test_normalise_puts_a_number_before_a_capitalised_name():
     X = NumberKind("X")
-    assert repr(normalise(Mul(X, Rational(1, 2), E, 7))) == "Mul(Rational(1, 2), 7, E, X)"
+    assert repr(normalise(Unevaluated(X, Rational(1, 2), E, 7))) == "Unevaluated(Rational(1, 2), 7, E, X)"
 
 
 def test_normalise_orders_what_is_not_a_literal_as_constants_then_symbols_then_applications():

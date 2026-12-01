@@ -123,18 +123,10 @@ def test_a_template_of_the_wrong_kind_is_refused_naming_both_kinds():
     Mul(Pow(-1, half), Pow(-1, Fraction(3, 2)), x),
     Mul(Pow(0, half), Pow(0, half), y),
 ])
-@pytest.mark.xfail(strict=True, reason=(
-    "a copy of a literal is written as a literal, which evaluate leaves beside the other "
-    "literals and which can be the identity or the absorbing element"
-))
-def test_a_copy_written_as_a_literal_is_combined_with_the_other_literals_only_by_normalising_again(e):
+def test_a_copy_written_as_a_literal_is_combined_with_the_other_literals_in_the_same_run(e):
     assert normalise(normalise(e)) == normalise(e)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Mul(2, 3, y) is read as 2 copies of Mul(3, y), but 4 copies are written Mul(3, 4, y), "
-    "which is read as 3 copies of Mul(4, y)"
-))
 def test_a_multiple_of_a_product_with_two_literal_factors_reads_back_as_it_was_written():
     e = Add(Mul(2, 3, y), Mul(2, 3, y), Mul(3, 4, y))
     assert normalise(normalise(e)) == normalise(e)
