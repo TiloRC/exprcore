@@ -38,3 +38,4 @@ declare_properties(
     Or, is_associative=True, is_commutative=True, identity_element=false,
     absorbing_element=true, is_idempotent=True,
 )
+declare_properties(Not, applied_twice={Not(Not(BoolKind("p"))): BoolKind("p")})

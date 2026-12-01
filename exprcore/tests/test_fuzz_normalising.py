@@ -1,3 +1,4 @@
+import cmath
 from fractions import Fraction
 from functools import cmp_to_key
 from itertools import combinations, groupby, product
@@ -8,7 +9,27 @@ from exprcore.assumptions import _has_a_value, evaluate, false, true
 from exprcore.core import _compare_expressions
 from exprcore.normalising import bottom_up_every_node, declare_properties, normalise
 from exprcore_logic import And, Not, Or
-from exprcore_numbers import Add, BoolKind, Lambda, Lt, Many, Mul, Ne, NumberKind, Pow, declare_function, log, sin
+from exprcore_numbers import (
+    Add,
+    BoolKind,
+    Eq,
+    Ge,
+    Gt,
+    IsInteger,
+    Lambda,
+    Le,
+    Lt,
+    Many,
+    Mul,
+    Ne,
+    NumberKind,
+    Pow,
+    Rational,
+    declare_function,
+    log,
+    re,
+    sin,
+)
 
 pytestmark = pytest.mark.fuzz
 
@@ -250,8 +271,10 @@ def test_normalising_keeps_the_value_of_a_polynomial(fuzz):
     fuzz.check(polynomial, holds)
 
 
-PROPERTY_NAMES = ["is_associative", "is_commutative", "identity_element", "absorbing_element", "repetition"]
-EVERY_SUBSET = [list(subset) for size in range(6) for subset in combinations(PROPERTY_NAMES, size)]
+PROPERTY_NAMES = [
+    "is_associative", "is_commutative", "identity_element", "absorbing_element", "repetition", "applied_twice",
+]
+EVERY_SUBSET = [list(subset) for size in range(7) for subset in combinations(PROPERTY_NAMES, size)]
 
 
 def polynomial(rng):
@@ -394,10 +417,139 @@ def anything_but_add_and_mul(rng):
     return tree(rng, 4, partial_leaf, [head for head in number_heads if head not in (Add, Mul)])
 
 
-def test_normalise_gives_what_the_step_loop_of_main_gives_without_add_and_mul(fuzz):
+def test_normalise_gives_what_the_step_loop_of_main_gives_without_add_and_mul_and_applied_twice(fuzz):
     def holds(e, rng):
         ask = rng.choice([None, lambda condition: condition == Ne(x, 0), lambda condition: True])
-        expected, got = normalise_with_the_step_loop_of_main(e, ask), normalise(e, ask)
+        expected = normalise_with_the_step_loop_of_main(e, ask)
+        got = normalise(e, ask, without_properties=["applied_twice"])
         return got == expected or f"normalises to {got!r}, the step loop of main gives {expected!r}"
 
     fuzz.check(anything_but_add_and_mul, holds)
+
+
+class TooLargeToCompare(Exception):
+    pass
+
+
+def without_rounding_noise(value):
+    size = abs(value)
+    if size != 0 and not 1e-5 < size < 1e5:
+        raise TooLargeToCompare
+    real = 0.0 if abs(value.real) <= 1e-12 * size else value.real
+    imag = 0.0 if abs(value.imag) <= 1e-12 * size else value.imag
+    return complex(real, imag)
+
+
+def power_value(e, at):
+    if e.is_literal:
+        return complex(e.value)
+    if e.is_symbol:
+        return at[e]
+    args = [power_value(arg, at) for arg in e.args]
+    if None in args:
+        return None
+    if e.head == Add:
+        return without_rounding_noise(sum(args, 0j))
+    if e.head == Mul:
+        product_ = 1 + 0j
+        for arg in args:
+            product_ = without_rounding_noise(product_ * arg)
+        return product_
+    if e.head == re:
+        return complex(args[0].real)
+    if e.head == Pow:
+        base, exponent = args
+        if base == 0:
+            return 0j if exponent.real > 0 else None
+        try:
+            if exponent.imag == 0 and exponent.real == int(exponent.real) and abs(exponent.real) < 100:
+                power = base ** int(exponent.real)
+            else:
+                power = cmath.exp(exponent * cmath.log(base))
+        except OverflowError:
+            raise TooLargeToCompare from None
+        if power == 0:
+            raise TooLargeToCompare
+        return without_rounding_noise(power)
+    raise ValueError(f"no value for {e!r}")
+
+
+ORDERINGS = {Lt: float.__lt__, Gt: float.__gt__, Le: float.__le__, Ge: float.__ge__}
+
+
+def condition_value(condition, at):
+    if condition == true or condition == false:
+        return condition == true
+    if condition.is_atom:
+        return None
+    if condition.head in (And, Or, Not):
+        args = [condition_value(arg, at) for arg in condition.args]
+        if None in args:
+            return None
+        return {And: all, Or: any, Not: lambda args: not args[0]}[condition.head](args)
+    if condition.head not in (Eq, Ne, IsInteger, *ORDERINGS):
+        return None
+    args = [power_value(arg, at) for arg in condition.args]
+    if None in args:
+        return None
+    if condition.head == IsInteger:
+        return args[0].imag == 0 and args[0].real == round(args[0].real)
+    if condition.head in ORDERINGS:
+        if args[0].imag != 0 or args[1].imag != 0:
+            return None
+        return ORDERINGS[condition.head](args[0].real, args[1].real)
+    return (args[0] == args[1]) == (condition.head == Eq)
+
+
+def known_at(at):
+    def ask(condition):
+        try:
+            return condition_value(condition, at)
+        except (TooLargeToCompare, ValueError):
+            return None
+
+    return ask
+
+
+def powers(rng):
+    half = Rational(1, 2)
+    leaves = [x, y, z, x, y, n(0), n(1), n(-1), n(2), n(-2), n(3), half, Rational(-1, 2)]
+    return tree(rng, 4, lambda rng: rng.choice(leaves), [Pow, Pow, Mul])
+
+
+def same_value(e, normal, at):
+    try:
+        expected, got = power_value(e, at), power_value(normal, at)
+    except TooLargeToCompare:
+        return True
+    if expected is None or got is None:
+        return expected is None and got is None
+    return abs(got - expected) <= 1e-9 * max(1, abs(expected))
+
+
+def test_normalising_powers_keeps_their_value_and_the_points_where_they_have_none(fuzz):
+    def holds(e, rng):
+        normal = normalise(e)
+        for _ in range(6):
+            at = {s: complex(rng.choice([-2, -1, -0.5, 0, 0, 0.5, 1, 2, 3])) for s in (x, y, z)}
+            if not same_value(e, normal, at):
+                return f"normalises to {normal!r}, which differs at {at}"
+            where_known = normalise(e, known_at(at))
+            if not same_value(e, where_known, at):
+                return f"normalises to {where_known!r} with what holds at {at}, which differs there"
+        return True
+
+    fuzz.check(powers, holds)
+
+
+def test_normalising_powers_twice_is_normalising_once_whatever_ask_answers(fuzz):
+    def holds(e, rng):
+        at = {s: complex(rng.choice([-2, -1, 0, 0.5, 1, 2])) for s in (x, y, z)}
+        for ask in (None, lambda condition: condition == Ne(x, 0), lambda condition: True, known_at(at)):
+            once = normalise(e, ask)
+            twice = normalise(once, ask)
+            if twice != once:
+                return f"{once!r} normalises again to {twice!r}"
+        return True
+
+    fuzz.check(powers, holds)

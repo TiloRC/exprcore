@@ -5,24 +5,21 @@ import pytest
 from exprcore.assumptions import BoolKind, declare_function, true
 from exprcore.core import Many, declare_constant, declare_kind
 from exprcore.normalising import declare_properties, normalise
-from exprcore_logic import Not
 from exprcore_matrices import MatAdd, Matrix, Transpose
-from exprcore_numbers import Add, Mul, Ne, NumberKind, Pow, Rational
+from exprcore_numbers import Mul, Ne, NumberKind, Pow, Rational
 
 x, y, p = NumberKind("x"), NumberKind("y"), BoolKind("p")
 a, b, n = NumberKind("a"), NumberKind("b"), NumberKind("n")
 A, B = Matrix("A"), Matrix("B")
 
-APPLIED = ["is_associative", "is_commutative", "is_idempotent", "identity_element", "absorbing_element", "repetition"]
-NOT_APPLIED_YET = [
-    "inverse", "copies_that_make_the_identity", "applied_twice", "applied_twice_when", "applied_to_each",
-    "applied_to_each_when",
+APPLIED = [
+    "is_associative", "is_commutative", "is_idempotent", "identity_element", "absorbing_element", "repetition",
+    "applied_twice", "applied_twice_when",
 ]
+NOT_APPLIED_YET = ["inverse", "copies_that_make_the_identity", "applied_to_each", "applied_to_each_when"]
 PLANNED_FORMS = {
     "inverse": Pow(x, -1),
     "copies_that_make_the_identity": 4,
-    "applied_twice": {Pow(Pow(x, a), b): Pow(x, Mul(a, b))},
-    "applied_twice_when": Ne(b, 0),
     "applied_to_each": {Pow(Mul(x, y), n): Mul(Pow(x, n), Pow(y, n))},
     "applied_to_each_when": Ne(n, 0),
 }
@@ -52,7 +49,7 @@ def test_the_parameters_of_declare_properties():
     ]
     assert sorted(parameters) == sorted(["F", *APPLIED, *NOT_APPLIED_YET]) == sorted(["F", *APPLIED, *PLANNED_FORMS])
     assert all(parameters[name].kind is inspect.Parameter.KEYWORD_ONLY for name in APPLIED + NOT_APPLIED_YET)
-    assert [parameters[name].default for name in APPLIED] == [False, False, False, None, None, None]
+    assert [parameters[name].default for name in APPLIED] == [False, False, False, None, None, None, None, None]
     assert all(parameters[name].default is None for name in NOT_APPLIED_YET)
 
 
@@ -144,44 +141,6 @@ def test_an_absorbing_element_at_one_position_is_the_result_there_only():
 @not_applied_yet()
 def test_one_to_any_power_is_one():
     assert normalise(Pow(1, x)) == NumberKind(1)
-
-
-@not_applied_yet(NotImplementedError)
-def test_applied_twice_with_the_amounts_added():
-    Rotate = rotate("RotateAppliedTwice")
-    declare_properties(Rotate, applied_twice={Rotate(Rotate(v, a), b): Rotate(v, Add(a, b))})
-    assert normalise(Rotate(Rotate(v, 1), 2)) == Rotate(v, 3)
-
-
-@not_applied_yet(NotImplementedError)
-def test_applied_twice_where_its_condition_holds():
-    Power = power("PowerAppliedTwice")
-    declare_properties(
-        Power, applied_twice={Power(Power(x, a), b): Power(x, Mul(a, b))}, applied_twice_when=Ne(b, 0),
-    )
-    assert normalise(Power(Power(y, 3), 2)) == Power(y, 6)
-    assert normalise(Power(Power(y, 3), 0)) == Power(Power(y, 3), 0)
-
-
-@not_applied_yet()
-def test_applied_twice_where_the_second_exponent_is_an_integer():
-    assert normalise(Pow(Pow(x, 3), -1)) == Pow(x, -3)
-
-
-def test_applied_twice_does_not_hold_for_a_second_exponent_that_is_not_an_integer():
-    assert normalise(Pow(Pow(x, 2), Rational(1, 2))) == Pow(Pow(x, 2), Rational(1, 2))
-
-
-@not_applied_yet(NotImplementedError)
-def test_a_function_of_one_argument_applied_twice_is_declared_with_both_sides():
-    Flip = declare_function("FlipAppliedTwice", BoolKind, returns=BoolKind, domain=true)
-    declare_properties(Flip, applied_twice={Flip(Flip(p)): p})
-    assert normalise(Flip(Flip(p))) == p
-
-
-@not_applied_yet()
-def test_a_function_of_one_argument_applied_twice():
-    assert normalise(Not(Not(p))) == p
 
 
 @not_applied_yet(NotImplementedError)

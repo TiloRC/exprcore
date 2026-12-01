@@ -90,7 +90,8 @@ def test_import_exprcore_numbers_alone_declares_add_and_mul():
         "assert dict(exprcore_numbers.Mul.properties) == {'is_associative': True, 'is_commutative': True,"
         " 'identity_element': one, 'absorbing_element': zero,"
         " 'repetition': exprcore_numbers.Lambda((count, factor), exprcore_numbers.Pow(factor, count))}\n"
-        "assert dict(exprcore_numbers.Pow.properties) == {}\n"
+        "assert list(dict(exprcore_numbers.Pow.properties)) == ['applied_twice', 'applied_twice_when']\n"
+        "assert dict(exprcore_numbers.log.properties) == {}\n"
         "import exprcore_numbers.arithmetic_rules\n"
         "assert len(exprcore_numbers.arithmetic_rules.rules) == 9\n"
     )
@@ -123,7 +124,7 @@ def test_properties_in_the_order_of_the_parameters_of_declare_properties():
 def test_properties_of_functions_that_declared_nothing():
     x = NumberKind("x")
     f = NumberFunction("f")
-    for F in (Pow, f, Lambda(x, x * x), Derivative(f)):
+    for F in (log, f, Lambda(x, x * x), Derivative(f)):
         assert dict(F.properties) == {}
     for e in (x, NumberKind(1), pi, Add(x, 1), f(x)):
         with pytest.raises(AttributeError, match="no attribute 'properties'"):
@@ -138,14 +139,14 @@ def test_properties_are_read_only():
             F.properties.repetition = None
         with pytest.raises(AttributeError):
             F.properties = {}
-    assert len(list(Mul.properties)) == 5 and dict(Pow.properties) == {}
+    assert len(list(Mul.properties)) == 5 and dict(log.properties) == {}
     assert Pow.properties.repetition is None
     assert Mul.properties.identity_element == NumberKind(1)
 
 
 def test_a_property_cannot_be_named_after_an_attribute_of_properties():
     with pytest.raises(TypeError, match="unexpected keyword argument 'properties'"):
-        declare_properties(Pow, properties={})
+        declare_properties(log, properties={})
 
 
 def test_a_function_that_declares_after_it_was_read():

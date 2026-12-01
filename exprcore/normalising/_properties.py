@@ -1,6 +1,6 @@
 """
     >>> from exprcore.core import Lambda
-    >>> from exprcore_numbers import Add, Mul, NumberKind, Pow
+    >>> from exprcore_numbers import Add, Mul, NumberKind, Pow, log
     >>> from exprcore_numbers.calculus import NumberFunction
     >>> Mul.properties
     Properties(is_associative=True, is_commutative=True, identity_element=1, absorbing_element=0, repetition=Lambda(count, factor, Pow(factor, count)))
@@ -12,7 +12,7 @@
     [('is_associative', True), ('is_commutative', True), ('identity_element', 0), ('repetition', Lambda(count, term, Mul(count, term)))]
     >>> x = NumberKind("x")
     >>> f, square = NumberFunction("f"), Lambda(x, x * x)
-    >>> Pow.properties, list(f.properties), square.properties.is_associative
+    >>> log.properties, list(f.properties), square.properties.is_associative
     (Properties(), [], False)
     >>> Mul.properties.is_comutative
     Traceback (most recent call last):
@@ -32,6 +32,8 @@ from exprcore import core
 from exprcore.core import Expr, is_lambda
 from exprcore.rewriting import _check_declared_function, flat, rule, unordered
 
+from ._applying_twice import _checked_applied_twice, _checked_applied_twice_when
+
 __all__ = ["declare_properties", "property_rules"]
 
 _defaults = {
@@ -40,7 +42,10 @@ _defaults = {
     "identity_element": None,
     "absorbing_element": None,
     "repetition": None,
+    "applied_twice": None,
+    "applied_twice_when": None,
 }
+_applied_with = {"applied_twice_when": "applied_twice"}
 _elements = {"identity_element", "absorbing_element"}
 
 
@@ -78,6 +83,8 @@ def _bind(F, name, value):
         return F(F.kind.output("a"), value).args[1]
     if name == "repetition" and value is not None:
         return _checked_repetition(F, _repetition_template(F, value))
+    if name == "applied_twice" and value is not None:
+        return _checked_applied_twice(F, value)
     return value
 
 
@@ -227,10 +234,7 @@ def _check_counts_add(F, kind):
         ) from error
 
 
-_not_applied_yet = (
-    "inverse", "copies_that_make_the_identity", "applied_twice", "applied_twice_when", "applied_to_each",
-    "applied_to_each_when",
-)
+_not_applied_yet = ("inverse", "copies_that_make_the_identity", "applied_to_each", "applied_to_each_when")
 
 
 def declare_properties(
@@ -426,6 +430,8 @@ def declare_properties(
             raise TypeError(f"{F!r} is idempotent, so it has no repetition, got {repetition!r}")
         given["repetition"] = _one_copy(F)
     bound = {name: _bind(F, name, given[name]) for name in _defaults if given[name] is not _defaults[name]}
+    if bound.get("applied_twice_when") is not None:
+        _checked_applied_twice_when(F, bound.get("applied_twice"), bound["applied_twice_when"])
     if bound.get("is_associative"):
         flat(F)
     if bound.get("is_commutative"):

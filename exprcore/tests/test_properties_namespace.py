@@ -1,6 +1,6 @@
 import pytest
 
-from exprcore_numbers import Lambda, Mul, NumberKind, Pow
+from exprcore_numbers import Lambda, Mul, NumberKind, Pow, log
 
 
 def test_a_declared_flag_is_read_from_properties():
@@ -31,7 +31,7 @@ def test_iterating_lists_what_was_declared_in_the_order_declared():
 
 
 def test_iterating_lists_nothing_where_nothing_was_declared():
-    assert list(Pow.properties) == []
+    assert list(log.properties) == []
 
 
 def test_an_unknown_property_is_an_attribute_error_that_names_it():
@@ -72,7 +72,7 @@ def test_repr_shows_the_declared_properties():
 
 
 def test_repr_where_nothing_was_declared():
-    assert repr(Pow.properties) == "Properties()"
+    assert repr(log.properties) == "Properties()"
 
 
 def test_an_expression_that_is_not_a_function_has_no_properties():

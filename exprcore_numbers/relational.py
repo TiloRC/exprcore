@@ -4,15 +4,16 @@ from exprcore.assumptions import BoolKind, declare_function, true
 from exprcore.core import set_operator
 from exprcore_logic import And
 
-from ._numbers import compare_literals_with, keep_literal
+from ._numbers import compare_literals_with, is_integer_literal, keep_literal
 from .kinds import NumberKind
 
-__all__ = ["Eq", "Ge", "Gt", "Le", "Lt", "Ne", "re"]
+__all__ = ["Eq", "Ge", "Gt", "IsInteger", "Le", "Lt", "Ne", "re"]
 
 x = NumberKind("x")
 lhs, rhs = NumberKind("lhs"), NumberKind("rhs")
 
 re = declare_function("re", x, returns=NumberKind, domain=true, evaluate=keep_literal)
+IsInteger = declare_function("IsInteger", x, returns=BoolKind, domain=true, evaluate=is_integer_literal)
 Eq = declare_function(
     "Eq", lhs, rhs, returns=BoolKind, domain=true, evaluate=compare_literals_with(operator.eq),
 )

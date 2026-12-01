@@ -131,7 +131,7 @@ def test_conditions_for_which_ask_returns_true_allow_more():
     (Pow(x, 1), Pow(x, 1)),
     (Pow(x * 1, 0 + nr.Mul(1)), Pow(x, 1)),
     (Pow(1, x + y), Pow(1, nr.Add(x, y))),
-    (Not(Not(p)), Not(Not(p))),
+    (Not(Not(p)), p),
     (Not(And(q, p, true)), Not(And(p, q))),
     (exp(log(y + 0)), exp(log(y))),
 ])

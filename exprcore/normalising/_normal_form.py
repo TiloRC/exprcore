@@ -8,7 +8,7 @@
     >>> normalise(y + (x + 0) + x * 1), normalise(Pow(y * (2 * x) * 1, 1))
     (Add(y, Mul(2, x)), Pow(Mul(2, x, y), 1))
     >>> normalise(And(q, Or(p, false), q, true)), normalise(Not(Not(p)))
-    (And(p, q), Not(Not(p)))
+    (And(p, q), p)
     >>> normalise(sin(x) * 0), normalise(log(x) * 0)
     (0, Mul(0, log(x)))
     >>> normalise(NumberKind(3) / 2 + 1), normalise(Pow(2, 3) < 9), normalise(x + 1 + 2)
@@ -38,9 +38,10 @@ from __future__ import annotations
 
 from typing import Callable, Iterable
 
-from exprcore.assumptions import _holds, evaluate
+from exprcore.assumptions import _holds, evaluate, false
 from exprcore.core import Expr
 
+from ._applying_twice import _applied_once
 from ._choosing import _Choice, _choice
 from ._combining import combine_arguments
 from ._properties import _properties_of
@@ -111,6 +112,9 @@ def _normalise_with(
 
     def walk_applying(properties_of: Callable, evaluates: Callable) -> Callable:
         def literal_or_combined(head: Expr, args: list[Expr]) -> Expr:
+            args, once = _applied_once(head, args, known, literal_or_combined, properties_of)
+            if once is not None:
+                return once
             literal = evaluate(head, args) if evaluates(head) else None
             if literal is None:
                 return combine_arguments(head, args, holds, literal_or_combined, properties_of)
@@ -123,6 +127,10 @@ def _normalise_with(
 
     def holds(condition: Expr) -> bool:
         return _holds(walk_with_every_property(condition), ask)
+
+    def known(condition: Expr) -> bool:
+        condition = walk_with_every_property(condition)
+        return condition != false and _holds(condition, ask)
 
     return walk(e)
 
