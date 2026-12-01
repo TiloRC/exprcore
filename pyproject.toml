@@ -4,10 +4,24 @@ build-backend = "maturin"
 
 [project]
 name = "exprcore"
-version = "0.1.0"
+dynamic = ["version"]
+description = "An early prototype of a symbolic manipulation core for computer algebra"
+readme = "README.md"
 requires-python = ">=3.9"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
+authors = [{ name = "Tilo Reneau-Cardoso" }]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: Mathematics",
+]
+
+[project.urls]
+Repository = "https://github.com/TiloRC/exprcore"
+Issues = "https://github.com/TiloRC/exprcore/issues"
 
 [tool.maturin]
 manifest-path = "exprcore/core/Cargo.toml"
