@@ -66,10 +66,12 @@ def normalise(
             not, and None if it cannot tell. Where it returns True, an argument that has a
             value only if condition holds may be removed.
         only_properties: The names of the properties to apply, such as "repetition", or
-            ("repetition", Add, Mul) for that property of those functions only.
+            ("repetition", Add, Mul) for that property of those functions only. "evaluate"
+            is given like a property name: no function is evaluated unless it is given.
         without_properties: The names of the properties not to apply, in the same form.
+            "evaluate" is given like a property name.
         only_functions: The functions whose properties and evaluate to apply, such as Add,
-            or (Mul, "absorbing_element") for that property of that function only.
+            or (Mul, "absorbing_element", "evaluate") for those of that function only.
         without_functions: The functions whose properties and evaluate not to apply, in the
             same form.
 
@@ -90,6 +92,15 @@ def normalise(
     Mul(y, Pow(x, 2), 6)
     >>> normalise(Add(Mul(2, 3), Mul(x, 0)), without_functions=[(Mul, "absorbing_element")])
     Add(6, Mul(0, x))
+    >>> e = Add(y, Mul(2, 3), x, 1, 2, x)
+    >>> normalise(e), normalise(e, without_properties=["evaluate"])
+    (Add(9, y, Mul(2, x)), Add(1, 2, Mul(2, 3), y, Mul(2, x)))
+    >>> normalise(e, without_properties=[("evaluate", Mul)]), normalise(e, without_functions=[(Mul, "evaluate")])
+    (Add(3, Mul(2, 3), y, Mul(2, x)), Add(3, Mul(2, 3), y, Mul(2, x)))
+    >>> normalise(e, only_properties=["is_associative", "evaluate"]), normalise(e, only_properties=["is_associative"])
+    (Add(y, 6, x, 3, x), Add(y, Mul(2, 3), x, 1, 2, x))
+    >>> normalise(Add(Add(1, 2), Mul(2, 3)), only_functions=[(Add, "evaluate")])
+    Add(3, Mul(2, 3))
     """
     choice = _choice(only_properties, without_properties, only_functions, without_functions)
     return _normalise_with(bottom_up_every_node, e, ask, choice)
@@ -113,7 +124,7 @@ def _normalise_with(
         def literal_or_combined(head: Expr, args: list[Expr]) -> Expr:
             literal = evaluate(head, args) if evaluates(head) else None
             if literal is None:
-                return combine_arguments(head, args, holds, literal_or_combined, properties_of)
+                return combine_arguments(head, args, holds, literal_or_combined, properties_of, evaluates)
             return literal
 
         return traversal(literal_or_combined, lambda head: properties_of(head).is_associative)
