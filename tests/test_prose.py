@@ -12,11 +12,43 @@ BUDGET = ROOT / "tests" / "prose_budget.txt"
 EXEMPT = {"AGENTS.md"}
 
 
-def entry_names(body):
+def entries(lines, start):
     """
-    >>> entry_names(["    a: One.", "    *rest: Others,", "        at length."])
+    >>> entries(["", "a : int", "    One.", "", "b", "    Other,", "    at length.", "", ">>> 1"], 0)
+    (['a : int', 'b'], 7)
+    >>> entries(["a : int", "b : int", "    Both."], 0)
+    ([], 0)
+    """
+    headers = []
+    end = start
+    while True:
+        i = end
+        while i < len(lines) and not lines[i].strip():
+            i += 1
+        if i + 1 >= len(lines) or lines[i].startswith((" ", ">>>")) or not lines[i + 1].startswith(" "):
+            return headers, end
+        headers.append(lines[i])
+        end = i + 1
+        while end < len(lines) and lines[end].startswith(" "):
+            end += 1
+
+
+def entry_names(headers):
+    """
+    >>> entry_names(["a : int", "*rest : expression, optional"])
     ['a', 'rest']
-    >>> entry_names(["    Not an entry."]) is None
+    >>> entry_names(["a : int", "b"]) is None, entry_names(["a: int"]) is None
+    (True, True)
+    """
+    found = [re.fullmatch(r"\*{0,2}(\w+) : \S.*", header) for header in headers]
+    return [entry.group(1) for entry in found] if all(found) else None
+
+
+def google_entry_names(body):
+    """
+    >>> google_entry_names(["    a: One.", "    *rest: Others,", "        at length."])
+    ['a', 'rest']
+    >>> google_entry_names(["    Not an entry."]) is None
     True
     """
     indent = len(body[0]) - len(body[0].lstrip())
@@ -30,26 +62,40 @@ def entry_names(body):
     return names
 
 
-def without_sections(doc, parameters):
+def google_section_end(lines, i, parameters):
+    end = i + 1
+    while end < len(lines) and lines[end].startswith(" "):
+        end += 1
+    body = lines[i + 1:end]
+    returns = lines[i] == "Returns:" and body
+    args = lines[i] == "Args:" and body and google_entry_names(body) == parameters
+    return end if returns or args else i
+
+
+def section_end(lines, i, parameters, needs_returns=False):
+    heading = lines[i] in ("Parameters", "Returns") and lines[i + 1:i + 2] == ["=" * len(lines[i])]
+    headers, end = entries(lines, i + 2) if heading else ([], i)
+    returns = lines[i] == "Returns" and len(headers) == 1
+    named = lines[i] == "Parameters" and headers and entry_names(headers) == parameters and not needs_returns
+    return end if returns or named else i
+
+
+def without_sections(doc, parameters, returns_a_value=True):
     lines = doc.splitlines()
+    has_returns = any(lines[i] == "Returns" and section_end(lines, i, parameters) > i for i in range(len(lines)))
+    needs_returns = returns_a_value and not has_returns
     kept = []
     i = 0
     while i < len(lines):
-        end = i + 1
-        while end < len(lines) and lines[end].startswith(" "):
-            end += 1
-        body = lines[i + 1:end]
-        returns = lines[i] == "Returns:" and body
-        args = lines[i] == "Args:" and body and entry_names(body) == parameters
-        if returns or args:
-            i = end
-        else:
+        end = max(section_end(lines, i, parameters, needs_returns), google_section_end(lines, i, parameters))
+        if end == i:
             kept.append(lines[i])
-            i += 1
+            end = i + 1
+        i = end
     return "\n".join(kept)
 
 
-def docstring_prose(doc, parameters=None):
+def docstring_prose(doc, parameters=None, returns_a_value=True):
     """
     >>> docstring_prose("One caption.\\n\\n    >>> 1 + 1\\n    2\\n")
     0
@@ -62,25 +108,51 @@ def docstring_prose(doc, parameters=None):
     >>> docstring_prose("    >>> 1 + 1\\n    2\\n\\nAfter the last example.")
     1
 
-    Args and Returns are free where parameters lists the names that Args has to explain.
+    Parameters and Returns are free where Parameters has each name in parameters with a type and Returns is there.
 
-    >>> sections = "Args:\\n    a: One.\\n    b: Other,\\n        at length.\\n\\nReturns:\\n    Both.\\n"
+    >>> explained = "Parameters\\n==========\\n\\na : int\\n    One.\\nb : int, optional\\n    Other,\\n    at length.\\n"
+    >>> sections = explained + "\\nReturns\\n=======\\n\\nint\\n    Both.\\n"
     >>> example = "\\n>>> 1 + 1\\n2\\n"
     >>> docstring_prose("Add." + "\\n\\n" + sections + example, ["a", "b"])
     0
     >>> docstring_prose("Add." + "\\n\\n" + sections + example)
-    7
+    12
     >>> docstring_prose("Add." + "\\n\\n" + sections + example, ["b", "a"])
-    5
+    8
     >>> docstring_prose("Add." + "\\n\\n" + sections + example, ["a", "b", "c"])
-    5
+    8
+    >>> docstring_prose("Add." + "\\n\\n" + sections.replace("a : int", "a"), ["a", "b"])
+    8
+    >>> docstring_prose("Add." + "\\n\\n" + sections.replace("=======\\n\\nint", "=======\\n\\nint\\n    One.\\nint") + example, ["a", "b"])
+    14
+    >>> docstring_prose("Add." + "\\n\\n" + sections.replace("==========", "----------") + example, ["a", "b"])
+    8
     >>> docstring_prose("Add." + "\\n\\n" + sections + "\\nMore to say." + example, ["a", "b"])
     2
+    >>> docstring_prose("Add.\\n\\nRaises\\n======\\n\\nError\\n    Sometimes.\\n" + example, [])
+    5
+
+    Parameters without Returns is free only for a function that returns nothing.
+
+    >>> docstring_prose("Add." + "\\n\\n" + explained + example, ["a", "b"])
+    8
+    >>> docstring_prose("Add." + "\\n\\n" + explained + example, ["a", "b"], returns_a_value=False)
+    0
+    >>> docstring_prose("Add." + "\\n\\n" + explained.replace("a : int", "a") + example, ["a", "b"], returns_a_value=False)
+    8
+
+    Args: and Returns: are free where Args: has each name in parameters.
+
+    >>> google = "Args:\\n    a: One.\\n    b: Other,\\n        at length.\\n\\nReturns:\\n    Both.\\n"
+    >>> docstring_prose("Add." + "\\n\\n" + google + example, ["a", "b"]), docstring_prose("Add." + "\\n\\n" + google + example)
+    (0, 7)
+    >>> docstring_prose("Add." + "\\n\\n" + google + example, ["b", "a"]), docstring_prose("Add." + "\\n\\n" + google + example, ["a"])
+    (5, 5)
     >>> docstring_prose("Add.\\n\\nRaises:\\n    Error: Sometimes.\\n" + example, [])
     3
     """
     if parameters is not None:
-        doc = without_sections(doc, parameters)
+        doc = without_sections(doc, parameters, returns_a_value)
     pieces = doctest.DocTestParser().parse(doc)
     count = 0
     for i, piece in enumerate(pieces):
@@ -110,12 +182,42 @@ def parameters_to_explain(node):
     return names[1:] if names[:1] in (["self"], ["cls"]) else names
 
 
+def returns_a_value(node):
+    """
+    >>> sources = ["def f(a): return a", "def f(a): pass", "def f(a) -> None: return g(a)", "def f(a): yield a"]
+    >>> [returns_a_value(ast.parse(source).body[0]) for source in sources]
+    [True, False, False, True]
+    >>> returns_a_value(ast.parse("def f(a):\\n    def g(): return 1\\n    return").body[0])
+    False
+    >>> returns_a_value(ast.parse("class C: pass").body[0])
+    True
+    """
+    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return True
+    if isinstance(node.returns, ast.Constant) and node.returns.value is None:
+        return False
+    inside = list(node.body)
+    while inside:
+        child = inside.pop()
+        if isinstance(child, (ast.Yield, ast.YieldFrom)) or isinstance(child, ast.Return) and child.value is not None:
+            return True
+        if not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            inside.extend(ast.iter_child_nodes(child))
+    return False
+
+
 def python_prose(source):
     """
     >>> python_prose("x = 1  # why\\n# why\\nfrom m import *  # noqa: F403\\n")
     2
     >>> python_prose('def f():\\n    "What f does,\\\\nat length."\\n')
     2
+    >>> documented = '"Add.\\\\n\\\\nParameters\\\\n==========\\\\n\\\\na : int\\\\n    One.\\\\n\\\\nReturns\\\\n=======\\\\n\\\\nint\\\\n    Two."\\n'
+    >>> python_prose("def f(a):\\n    " + documented), python_prose("def _f(a):\\n    " + documented)
+    (0, 9)
+    >>> explained = '"Add.\\\\n\\\\nParameters\\\\n==========\\\\n\\\\na : int\\\\n    One."\\n'
+    >>> python_prose("def f(a):\\n    " + explained + "    return a\\n"), python_prose("def f(a):\\n    " + explained)
+    (5, 0)
     >>> python_prose('def f(a):\\n    "Add.\\\\n\\\\nArgs:\\\\n    a: One.\\\\n\\\\nReturns:\\\\n    Two."\\n')
     0
     >>> python_prose('def _f(a):\\n    "Add.\\\\n\\\\nArgs:\\\\n    a: One.\\\\n\\\\nReturns:\\\\n    Two."\\n')
@@ -129,7 +231,7 @@ def python_prose(source):
         if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
             doc = ast.get_docstring(node)
             if doc:
-                count += docstring_prose(doc, parameters_to_explain(node))
+                count += docstring_prose(doc, parameters_to_explain(node), returns_a_value(node))
     return count
 
 

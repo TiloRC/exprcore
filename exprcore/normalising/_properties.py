@@ -29,7 +29,7 @@
 """
 
 from exprcore import core
-from exprcore.core import is_lambda
+from exprcore.core import Expr, is_lambda
 from exprcore.rewriting import _check_declared_function, flat, rule, unordered
 
 __all__ = ["declare_properties", "property_rules"]
@@ -234,44 +234,71 @@ _not_applied_yet = (
 
 
 def declare_properties(
-    F, *, is_associative=False, is_commutative=False, is_idempotent=False, identity_element=None,
-    absorbing_element=None, repetition=None, inverse=None, copies_that_make_the_identity=None,
-    applied_twice=None, applied_twice_when=None, applied_to_each=None, applied_to_each_when=None,
-):
+    F: Expr,
+    *,
+    is_associative: bool = False,
+    is_commutative: bool = False,
+    is_idempotent: bool = False,
+    identity_element: object | None = None,
+    absorbing_element: object | None = None,
+    repetition: Expr | None = None,
+    inverse: Expr | None = None,
+    copies_that_make_the_identity: int | None = None,
+    applied_twice: dict | None = None,
+    applied_twice_when: Expr | None = None,
+    applied_to_each: dict | None = None,
+    applied_to_each_when: Expr | None = None,
+) -> None:
     """Declare the properties of F that normalise applies to its arguments.
 
-    Args:
-        F: A declared function. Its properties are declared once.
-        is_associative: True where F(a, F(b, c)) is F(a, b, c). F takes any number of
-            arguments of the kind it returns.
-        is_commutative: True where the arguments may be written in any order. They all
-            have one kind.
-        is_idempotent: True where F(x, x) is x. Not given with repetition.
-        identity_element: A value e, for F(x, e) and F(e, x) both being x, as 0 is in a
-            sum. Or F applied to a symbol and e, for e being an identity only where it
-            stands: Pow(x, 1) says Pow(x, 1) is x and says nothing of Pow(1, x). Not
-            applied yet in that form.
-        absorbing_element: A value z, for F(x, z) and F(z, x) both being z where x has a
-            value, as 0 is in a product. Or F applied to a symbol and z, for z absorbing
-            only where it stands: Pow(1, x) says Pow(1, x) is 1 and says nothing of
-            Pow(x, 1). Not applied yet in that form.
-        repetition: What F(x, x) is written as, with a symbol x and the literal 2, such
-            as Pow(x, 2). Other counts are written in the place of 2 and have its kind.
-            One copy is x and no copies are identity_element. Not applied yet to written
-            copies that stand alone, such as Pow(x, 1).
-        inverse: Not applied yet. What F(x, inverse) is identity_element for, with a
-            symbol x, such as Inverse(x) or Pow(x, -1).
-        copies_that_make_the_identity: Not applied yet. The n where n copies of any
-            argument are identity_element.
-        applied_twice: Not applied yet. {twice: once} for F applied to F, written as F
-            applied once, such as {Pow(Pow(x, a), b): Pow(x, Mul(a, b))}.
-        applied_twice_when: Not applied yet. The condition that applied_twice needs, in
-            its symbols, such as IsInteger(b).
-        applied_to_each: Not applied yet. {combined: each} for F applied to a combination,
-            written as the combination of F applied to each part, such as
-            {Pow(Mul(x, y), n): Mul(Pow(x, n), Pow(y, n))}.
-        applied_to_each_when: Not applied yet. The condition that applied_to_each needs,
-            in its symbols, such as IsInteger(n).
+    Parameters
+    ==========
+
+    F : function
+        A declared function. A second declaration for the same F is refused.
+    is_associative : bool, optional
+        True where F(a, F(b, c)) is F(a, b, c). F takes any number of
+        arguments of the kind it returns.
+    is_commutative : bool, optional
+        True where the arguments may be written in any order. They all
+        have one kind.
+    is_idempotent : bool, optional
+        True where F(x, x) is x. Refused together with repetition.
+    identity_element : value or pattern, optional
+        A value e, for F(x, e) and F(e, x) both being x, as 0 is in a
+        sum. Or F applied to a symbol and e, for e being an identity only where it
+        stands: Pow(x, 1) says Pow(x, 1) is x and says nothing of Pow(1, x). Not
+        applied yet in that form, so refused.
+    absorbing_element : value or pattern, optional
+        A value z, for F(x, z) and F(z, x) both being z where x is known
+        to have a value, as 0 is in a product. Or F applied to a symbol and z, for z absorbing
+        only where it stands: Pow(1, x) says Pow(1, x) is 1 and says nothing of
+        Pow(x, 1). Not applied yet in that form, so refused.
+    repetition : pattern, optional
+        What F(x, x) is written as: another function applied to the literal 2
+        and a symbol x of the kind F returns, in either order, such as Pow(x, 2).
+        Other counts are written in the place of the 2 and have the kind of that 2.
+        One copy is x and zero copies are identity_element. Not applied yet to
+        written copies outside F, such as Pow(x, 1) on its own.
+    inverse : pattern, optional
+        Not applied yet, so refused. The inverse of a symbol x, such as Inverse(x)
+        or Pow(x, -1), for F(x, Inverse(x)) being identity_element.
+    copies_that_make_the_identity : int, optional
+        Not applied yet, so refused. The n where n copies of any argument are
+        identity_element.
+    applied_twice : dict of pattern to expression, optional
+        Not applied yet, so refused. {twice: once} for F applied to F, written as
+        F applied once, such as {Pow(Pow(x, a), b): Pow(x, Mul(a, b))}.
+    applied_twice_when : condition, optional
+        Not applied yet, so refused. The condition that applied_twice needs, in
+        the symbols of applied_twice, such as IsInteger(b).
+    applied_to_each : dict of pattern to expression, optional
+        Not applied yet, so refused. {combined: each} for F applied to a
+        combination, written as the combination of F applied to each part, such
+        as {Pow(Mul(x, y), n): Mul(Pow(x, n), Pow(y, n))}.
+    applied_to_each_when : condition, optional
+        Not applied yet, so refused. The condition that applied_to_each needs, in
+        the symbols of applied_to_each, such as IsInteger(n).
 
     >>> from exprcore.assumptions import declare_function, true
     >>> from exprcore.core import Many, declare_constant, declare_kind
