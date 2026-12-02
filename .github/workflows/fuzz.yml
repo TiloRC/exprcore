@@ -26,7 +26,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docstrings_only: ${{ steps.changes.outputs.docstrings_only }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: changes
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/changes.py "$BASE" "$HEAD" | tee -a "$GITHUB_OUTPUT"
+
   fuzz:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docstrings_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
