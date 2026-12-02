@@ -29,7 +29,7 @@
 """
 
 from exprcore import core
-from exprcore.core import is_lambda
+from exprcore.core import Expr, is_lambda
 from exprcore.rewriting import _check_declared_function, flat, rule, unordered
 
 __all__ = ["declare_properties", "property_rules"]
@@ -66,14 +66,111 @@ _properties_of_function = {}
 _no_properties = Properties({})
 
 
-def _bind(F, name, value):
-    if name.startswith("is_") and type(value) is not bool:
+def _check_true_or_false(name, value):
+    if type(value) is not bool:
         raise TypeError(f"{name} must be True or False, got {value!r}")
+
+
+def _bind(F, name, value):
+    if name.startswith("is_"):
+        _check_true_or_false(name, value)
     if name in _elements:
         return F(F.kind.output("a"), value).args[1]
     if name == "repetition" and value is not None:
-        return _checked_repetition(F, value)
+        return _checked_repetition(F, _repetition_template(F, value))
     return value
+
+
+def _is_at_one_position(F, element):
+    """
+    >>> from exprcore_numbers import Mul, NumberKind, Pow
+    >>> x, y = NumberKind("x"), NumberKind("y")
+    >>> [_is_at_one_position(Pow, element) for element in (Pow(x, 1), Pow(1, x), Pow(x, y), Pow(2, 1), Mul(x, 1), x, 1)]
+    [True, True, False, False, False, False, False]
+    """
+    if not isinstance(element, core.Expr) or element.is_atom or element.head != F:
+        return False
+    symbols = [argument for argument in element.args if argument.is_symbol]
+    return len(symbols) == 1 and all(argument.is_ground for argument in element.args if not argument.is_symbol)
+
+
+def _repetition_template(F, two_copies):
+    """
+    >>> from exprcore.assumptions import true
+    >>> from exprcore_numbers import BoolKind, Lambda, Mul, NumberKind, Pow, declare_function, log
+    >>> x, y, count, p = NumberKind("x"), NumberKind("y"), NumberKind("count"), BoolKind("p")
+    >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind, domain=true)
+    >>> Scale = declare_function("Scale", NumberKind, BoolKind, returns=BoolKind, domain=true)
+    >>> _repetition_template(G, Pow(x, 2)), _repetition_template(G, Mul(2, x))
+    (Lambda(count, x, Pow(x, count)), Lambda(count, x, Mul(count, x)))
+    >>> _repetition_template(G, Pow(count, 2)), _repetition_template(G, Lambda((y, x), Pow(x, y)))
+    (Lambda(copies, count, Pow(count, copies)), Lambda(y, x, Pow(x, y)))
+    >>> _repetition_template(G, x)
+    Traceback (most recent call last):
+        ...
+    TypeError: the repetition of G must be a function applied to a symbol and 2, got x
+    >>> _repetition_template(G, 2)
+    Traceback (most recent call last):
+        ...
+    TypeError: the repetition of G must be a function applied to a symbol and 2, got 2
+    >>> _repetition_template(G, log(x))
+    Traceback (most recent call last):
+        ...
+    TypeError: the repetition of G must have 2 arguments, a symbol and 2, got 1: log(x)
+    >>> _repetition_template(G, Mul(2, x, y))
+    Traceback (most recent call last):
+        ...
+    TypeError: the repetition of G must have 2 arguments, a symbol and 2, got 3: Mul(2, x, y)
+    >>> _repetition_template(G, Pow(x, y))
+    Traceback (most recent call last):
+        ...
+    TypeError: the repetition of G must write 2 copies with the literal 2, got Pow(x, y)
+    >>> _repetition_template(G, Pow(x, 3))
+    Traceback (most recent call last):
+        ...
+    TypeError: the repetition of G must write 2 copies with the literal 2, got Pow(x, 3)
+    >>> _repetition_template(G, Pow(Mul(x, y), 2))
+    Traceback (most recent call last):
+        ...
+    TypeError: the repetition of G must write 2 copies of a symbol, got Pow(Mul(x, y), 2)
+    >>> _checked_repetition(G, _repetition_template(G, Scale(2, p)))
+    Traceback (most recent call last):
+        ...
+    TypeError: the repetition of G writes copies of BoolKind as BoolKind, but G returns NumberKind
+    """
+    if is_lambda(two_copies):
+        return two_copies
+    if not isinstance(two_copies, core.Expr) or two_copies.is_atom:
+        raise TypeError(f"the repetition of {F!r} must be a function applied to a symbol and 2, got {two_copies!r}")
+    if len(two_copies.args) != 2:
+        raise TypeError(
+            f"the repetition of {F!r} must have 2 arguments, a symbol and 2, "
+            f"got {len(two_copies.args)}: {two_copies!r}"
+        )
+    literals = [argument for argument in two_copies.args if argument.is_literal]
+    if len(literals) != 1:
+        raise TypeError(f"the repetition of {F!r} must write 2 copies with the literal 2, got {two_copies!r}")
+    literal, = literals
+    base, = (argument for argument in two_copies.args if argument is not literal)
+    if not base.is_symbol:
+        raise TypeError(f"the repetition of {F!r} must write 2 copies of a symbol, got {two_copies!r}")
+    _check_counts_add(F, literal.kind)
+    one = literal.kind(1).value
+    if literal != literal.kind(one + one):
+        raise TypeError(f"the repetition of {F!r} must write 2 copies with the literal 2, got {two_copies!r}")
+    count = literal.kind("copies" if base.name == "count" else "count")
+    written = two_copies.head(*(count if argument is literal else base for argument in two_copies.args))
+    return core.Lambda((count, base), written)
+
+
+def _one_copy(F):
+    """
+    >>> from exprcore_numbers import Add
+    >>> _one_copy(Add)
+    Lambda(count, a, a)
+    """
+    kind = F.kind.output
+    return core.Lambda((kind("count"), kind("a")), kind("a"))
 
 
 def _checked_repetition(F, template):
@@ -131,57 +228,84 @@ def _check_counts_add(F, kind):
 
 
 _not_applied_yet = (
-    "identity_at", "absorbing_at", "applied_twice", "applied_twice_when", "applied_to_each",
-    "applied_to_each_when", "inverse_function", "copies_that_make_the_identity",
+    "inverse", "copies_that_make_the_identity", "applied_twice", "applied_twice_when", "applied_to_each",
+    "applied_to_each_when",
 )
 
 
 def declare_properties(
-    F, *, is_associative=False, is_commutative=False, identity_element=None, absorbing_element=None,
-    repetition=None, identity_at=None, absorbing_at=None, applied_twice=None, applied_twice_when=None,
-    applied_to_each=None, applied_to_each_when=None, inverse_function=None,
-    copies_that_make_the_identity=None,
-):
+    F: Expr,
+    *,
+    is_associative: bool = False,
+    is_commutative: bool = False,
+    is_idempotent: bool = False,
+    identity_element: object | None = None,
+    absorbing_element: object | None = None,
+    repetition: Expr | None = None,
+    inverse: Expr | None = None,
+    copies_that_make_the_identity: int | None = None,
+    applied_twice: dict | None = None,
+    applied_twice_when: Expr | None = None,
+    applied_to_each: dict | None = None,
+    applied_to_each_when: Expr | None = None,
+) -> None:
     """Declare the properties of F that normalise applies to its arguments.
 
-    Args:
-        F: A declared function. Its properties are declared once.
-        is_associative: True where F(a, F(b, c)) is F(a, b, c). F takes any number of
-            arguments of the kind it returns.
-        is_commutative: True where the arguments may be written in any order. They all
-            have one kind.
-        identity_element: The argument that is removed, as 0 is from a sum.
-        absorbing_element: The argument that is the result whatever the others are, as 0
-            is in a product. It replaces them only where they have a value.
-        repetition: Lambda((count, base), written) for how count copies of base among the
-            arguments are written, or Lambda((count, base), base) where two copies are
-            one. One copy is base and no copies are identity_element. Not applied yet to
-            written copies that stand alone, such as Pow(x, 1).
-        identity_at: Not applied yet. {F(x, e): x} for an e that is removed at that
-            position only.
-        absorbing_at: Not applied yet. {F(x, z): c} for a z at that position that makes
-            the result c whatever x is, only where F(x, z) has a value.
-        applied_twice: Not applied yet. Lambda((base, first, second), once) for F applied
-            to base with first, then to the result with second, written as F applied
-            once. For a function of one argument, Lambda(base, once).
-        applied_twice_when: Not applied yet. A Lambda of the parameters of applied_twice
-            for the condition that it needs.
-        applied_to_each: Not applied yet. Lambda((first, second, amount), each) for F
-            applied to a combination of first and second, written as the combination of
-            F applied to each. For a function of one argument, Lambda((first, second), each).
-        applied_to_each_when: Not applied yet. A Lambda of the parameters of
-            applied_to_each for the condition that it needs.
-        inverse_function: Not applied yet. The function G where F(a, G(a)) is
-            identity_element.
-        copies_that_make_the_identity: Not applied yet. The n where n copies of any
-            argument are identity_element.
+    Parameters
+    ==========
+
+    F : function
+        A declared function. A second declaration for the same F is refused.
+    is_associative : bool, optional
+        True where F(a, F(b, c)) is F(a, b, c). F takes any number of
+        arguments of the kind it returns.
+    is_commutative : bool, optional
+        True where the arguments may be written in any order. They all
+        have one kind.
+    is_idempotent : bool, optional
+        True where F(x, x) is x. Refused together with repetition.
+    identity_element : value or pattern, optional
+        A value e, for F(x, e) and F(e, x) both being x, as 0 is in a
+        sum. Or F applied to a symbol and e, for e being an identity only where it
+        stands: Pow(x, 1) says Pow(x, 1) is x and says nothing of Pow(1, x). Not
+        applied yet in that form, so refused.
+    absorbing_element : value or pattern, optional
+        A value z, for F(x, z) and F(z, x) both being z where x is known
+        to have a value, as 0 is in a product. Or F applied to a symbol and z, for z absorbing
+        only where it stands: Pow(1, x) says Pow(1, x) is 1 and says nothing of
+        Pow(x, 1). Not applied yet in that form, so refused.
+    repetition : pattern, optional
+        What F(x, x) is written as: another function applied to the literal 2
+        and a symbol x of the kind F returns, in either order, such as Pow(x, 2).
+        Other counts are written in the place of the 2 and have the kind of that 2.
+        One copy is x and zero copies are identity_element. Not applied yet to
+        written copies outside F, such as Pow(x, 1) on its own.
+    inverse : pattern, optional
+        Not applied yet, so refused. The inverse of a symbol x, such as Inverse(x)
+        or Pow(x, -1), for F(x, Inverse(x)) being identity_element.
+    copies_that_make_the_identity : int, optional
+        Not applied yet, so refused. The n where n copies of any argument are
+        identity_element.
+    applied_twice : dict of pattern to expression, optional
+        Not applied yet, so refused. {twice: once} for F applied to F, written as
+        F applied once, such as {Pow(Pow(x, a), b): Pow(x, Mul(a, b))}.
+    applied_twice_when : condition, optional
+        Not applied yet, so refused. The condition that applied_twice needs, in
+        the symbols of applied_twice, such as IsInteger(b).
+    applied_to_each : dict of pattern to expression, optional
+        Not applied yet, so refused. {combined: each} for F applied to a
+        combination, written as the combination of F applied to each part, such
+        as {Pow(Mul(x, y), n): Mul(Pow(x, n), Pow(y, n))}.
+    applied_to_each_when : condition, optional
+        Not applied yet, so refused. The condition that applied_to_each needs, in
+        the symbols of applied_to_each, such as IsInteger(n).
 
     >>> from exprcore.assumptions import declare_function, true
-    >>> from exprcore.core import Lambda, Many, declare_constant, declare_kind
+    >>> from exprcore.core import Many, declare_constant, declare_kind
     >>> from exprcore.normalising import normalise
-    >>> from exprcore_numbers import NumberKind
+    >>> from exprcore_numbers import Add, Mul, NumberKind, Pow
     >>> Word = declare_kind("Word")
-    >>> a, b, word, same = Word("a"), Word("b"), Word("word"), Word("same")
+    >>> a, b, word = Word("a"), Word("b"), Word("word")
     >>> empty, void = declare_constant("empty", Word), declare_constant("void", Word)
     >>> Join = declare_function("Join", Many(Word), returns=Word, domain=true)
     >>> declare_properties(Join, is_associative=True, identity_element=empty)
@@ -191,23 +315,30 @@ def declare_properties(
     The arguments of a commutative function are sorted, and an absorbing element replaces them.
 
     >>> Either = declare_function("Either", Many(Word), returns=Word, domain=true)
-    >>> declare_properties(
-    ...     Either, is_associative=True, is_commutative=True, absorbing_element=void,
-    ...     repetition=Lambda((same, word), word),
-    ... )
+    >>> declare_properties(Either, is_associative=True, is_commutative=True, absorbing_element=void)
     >>> normalise(Either(b, a, b)), normalise(Either(b, void, a))
-    (Either(a, b), void)
+    (Either(a, b, b), void)
 
-    Copies of one argument are counted and written with the function that repetition names.
+    Two copies of an argument of an idempotent function are one.
 
-    >>> times = NumberKind("times")
+    >>> Both = declare_function("Both", Many(Word), returns=Word, domain=true)
+    >>> declare_properties(Both, is_associative=True, is_commutative=True, is_idempotent=True)
+    >>> normalise(Both(b, a, b)), normalise(Both(a, a, a))
+    (Both(a, b), a)
+
+    Copies of one argument are counted and written as repetition writes two of them.
+
     >>> Tally = declare_function("Tally", Many(Word), returns=Word, domain=true)
-    >>> Times = declare_function("Times", times, word, returns=Word, domain=true)
-    >>> declare_properties(
-    ...     Tally, is_associative=True, is_commutative=True, repetition=Lambda((times, word), Times(times, word)),
-    ... )
+    >>> Times = declare_function("Times", NumberKind("times"), word, returns=Word, domain=true)
+    >>> declare_properties(Tally, is_associative=True, is_commutative=True, repetition=Times(2, word))
     >>> normalise(Tally(a, b, a)), normalise(Tally(Times(2, a), Times(3, a)))
     (Tally(b, Times(2, a)), Times(5, a))
+
+    Mul declares repetition=Pow(factor, 2) and Add declares repetition=Mul(2, term).
+
+    >>> x, y = NumberKind("x"), NumberKind("y")
+    >>> normalise(Mul(x, y, x, x)), normalise(Add(x, y, x)), normalise(Add(Mul(2, x), Mul(3, x)))
+    (Mul(y, Pow(x, 3)), Add(y, Mul(2, x)), Mul(5, x))
 
     A value of the wrong form is refused, and so is a property that is not applied yet.
 
@@ -220,31 +351,39 @@ def declare_properties(
     Traceback (most recent call last):
         ...
     TypeError: G expects NumberKind, got BoolKind: true
-    >>> declare_properties(G, inverse_function=G)
+    >>> declare_properties(G, repetition=Pow(x, 3))
     Traceback (most recent call last):
         ...
-    NotImplementedError: inverse_function is not applied yet
+    TypeError: the repetition of G must write 2 copies with the literal 2, got Pow(x, 3)
+    >>> declare_properties(G, is_idempotent=True, repetition=Pow(x, 2))
+    Traceback (most recent call last):
+        ...
+    TypeError: G is idempotent, so it has no repetition, got Pow(x, 2)
+    >>> declare_properties(G, inverse=Pow(x, -1))
+    Traceback (most recent call last):
+        ...
+    NotImplementedError: inverse is not applied yet
+    >>> declare_properties(G, identity_element=G(x, 1))
+    Traceback (most recent call last):
+        ...
+    NotImplementedError: identity_element at one position is not applied yet
     >>> declare_properties(G, is_commutative=True, identity_element=0)
     >>> G.properties, G.properties.absorbing_element, property_rules(G)
     (Properties(is_commutative=True, identity_element=0), None, [Rule(G(a, 0), a, name='g_identity')])
 
-    Not applied yet: a value that is removed, or that decides the result, at one position.
+    Not applied yet: a value that is removed, or that is the result, at one position.
 
-    >>> declare_properties(Rotate, identity_at={Rotate(v, 0): v})  # doctest: +SKIP
-    >>> declare_properties(Pow, absorbing_at={Pow(1, x): 1, Pow(x, 0): 1})  # doctest: +SKIP
-    >>> normalise(Rotate(v, 0)), normalise(Pow(1, x))  # doctest: +SKIP
-    (v, 1)
-    >>> normalise(Pow(x, 0)), normalise(Pow(x, 0), lambda condition: condition == Ne(x, 0))  # doctest: +SKIP
-    (Pow(x, 0), 1)
+    >>> declare_properties(Rotate, identity_element=Rotate(v, 0))  # doctest: +SKIP
+    >>> declare_properties(Pow, identity_element=Pow(x, 1), absorbing_element=Pow(1, x))  # doctest: +SKIP
+    >>> normalise(Rotate(v, 0)), normalise(Pow(x, 1)), normalise(Pow(1, x))  # doctest: +SKIP
+    (v, x, 1)
 
     Not applied yet: a function applied twice is the function applied once.
 
-    >>> declare_properties(Rotate, applied_twice=Lambda((v, first, second), Rotate(v, Add(first, second))))  # doctest: +SKIP
-    >>> declare_properties(Not, applied_twice=Lambda(p, p))  # doctest: +SKIP
+    >>> declare_properties(Rotate, applied_twice={Rotate(Rotate(v, a), b): Rotate(v, Add(a, b))})  # doctest: +SKIP
+    >>> declare_properties(Not, applied_twice={Not(Not(p)): p})  # doctest: +SKIP
     >>> declare_properties(  # doctest: +SKIP
-    ...     Pow,
-    ...     applied_twice=Lambda((base, first, second), Pow(base, Mul(first, second))),
-    ...     applied_twice_when=Lambda((base, first, second), IsInteger(second)),
+    ...     Pow, applied_twice={Pow(Pow(x, a), b): Pow(x, Mul(a, b))}, applied_twice_when=IsInteger(b),
     ... )
     >>> normalise(Rotate(Rotate(v, 1), 2)), normalise(Not(Not(p)))  # doctest: +SKIP
     (Rotate(v, 3), p)
@@ -254,12 +393,10 @@ def declare_properties(
     Not applied yet: a function applied to a combination is the combination of it applied to each part.
 
     >>> declare_properties(  # doctest: +SKIP
-    ...     Pow,
-    ...     applied_to_each=Lambda((first, second, amount), Mul(Pow(first, amount), Pow(second, amount))),
-    ...     applied_to_each_when=Lambda((first, second, amount), IsInteger(amount)),
+    ...     Pow, applied_to_each={Pow(Mul(x, y), n): Mul(Pow(x, n), Pow(y, n))}, applied_to_each_when=IsInteger(n),
     ... )
     >>> declare_properties(  # doctest: +SKIP
-    ...     Transpose, applied_to_each=Lambda((first, second), MatAdd(Transpose(first), Transpose(second))),
+    ...     Transpose, applied_to_each={Transpose(MatAdd(A, B)): MatAdd(Transpose(A), Transpose(B))},
     ... )
     >>> normalise(Pow(Mul(x, y), -1)), normalise(Transpose(MatAdd(A, B)))  # doctest: +SKIP
     (Mul(Pow(x, -1), Pow(y, -1)), MatAdd(Transpose(A), Transpose(B)))
@@ -267,7 +404,7 @@ def declare_properties(
     Not applied yet: an argument beside its inverse, and the copies that make the identity.
 
     >>> declare_properties(  # doctest: +SKIP
-    ...     Compose, is_associative=True, identity_element=identity, inverse_function=Inverse,
+    ...     Compose, is_associative=True, identity_element=identity, inverse=Inverse(g),
     ...     copies_that_make_the_identity=4,
     ... )
     >>> normalise(Compose(g, Inverse(g))), normalise(Compose(g, g, g, g, h)), normalise(Compose(g, g, g))  # doctest: +SKIP
@@ -276,10 +413,18 @@ def declare_properties(
     _check_declared_function("declare_properties", F)
     if F in _properties_of_function:
         raise ValueError(f"the properties of {F!r} are already declared")
-    given = locals()
+    given = dict(locals())
     for name in _not_applied_yet:
         if given[name] is not None:
             raise NotImplementedError(f"{name} is not applied yet")
+    for name in _elements:
+        if _is_at_one_position(F, given[name]):
+            raise NotImplementedError(f"{name} at one position is not applied yet")
+    _check_true_or_false("is_idempotent", is_idempotent)
+    if is_idempotent:
+        if repetition is not None:
+            raise TypeError(f"{F!r} is idempotent, so it has no repetition, got {repetition!r}")
+        given["repetition"] = _one_copy(F)
     bound = {name: _bind(F, name, given[name]) for name in _defaults if given[name] is not _defaults[name]}
     if bound.get("is_associative"):
         flat(F)

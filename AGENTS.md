@@ -6,6 +6,9 @@ Write no prose. Show what the code does with an example that a test runs.
 
 Doctests. One line of text above a group of examples is allowed.
 
+A docstring is not required. Most functions are clearer with an example.
+A small function is often clearer with no docstring.
+
 Where the name and the parameters do not say what a function does, the
 first line may be one simple sentence that does.
 
@@ -38,12 +41,21 @@ def domain_of(e):
 
 ## Parameters and result
 
-A public function may also say what each parameter is and what the function
-returns, in Google style, between the first line and the examples.
+A function is user-facing when its docstring has a `Parameters` section,
+after the first line and before any examples. Those are the functions in the
+documentation. The docstring of any other function, if it has one, is at most
+a first line and examples. A function whose name has a leading underscore is
+never user-facing.
 
-- `Args:` has one entry for each parameter, in the order of the signature.
-- `Returns:` has one entry.
-- No types: the signature has them.
+- A section is its heading, a line of `=` of the same length and a blank line,
+  then its entries, in SymPy's layout.
+- `Parameters` has one entry for each parameter, in the order of the signature:
+  `name : type`, with the description indented under it.
+- `Returns` follows unless the function returns nothing. It has one entry: the
+  type, with the description indented under it.
+- The type is what to pass, as a Python type or a short role: `bool`, `int`,
+  `expression`, `function`, `pattern`, `condition`, `callable`,
+  `dict of pattern to expression`. Add `, optional` where there is a default.
 - No other section and no other paragraph.
 - Use what a reader can type and check, such as `e.head` or `ask(condition)`,
   not a term that needs a definition.
@@ -55,14 +67,22 @@ Good:
 def rewrite(e, rules, ask=None):
     """Apply the rules to e until none applies.
 
-    Args:
-        e: The expression to rewrite.
-        rules: The rules to try, in order.
-        ask: Called as ask(condition). Returns True if condition holds, False
-            if it does not, and None if it cannot tell. A rule that needs
-            condition applies only where ask returns True.
+    Parameters
+    ==========
 
-    Returns:
+    e : expression
+        The expression to rewrite.
+    rules : list of Rule
+        The rules to try, in order.
+    ask : callable, optional
+        Called as ask(condition). Returns True if condition holds, False
+        if it does not, and None if it cannot tell. A rule that needs
+        condition applies only where ask returns True.
+
+    Returns
+    =======
+
+    expression
         The rewritten expression.
 
     >>> rewrite(x / x, rules, ask=lambda condition: True)
@@ -81,8 +101,31 @@ def rewrite(e, rules, ask=None):
 
     Args:
         e (Expr): The expression to rewrite.
+
+    Parameters
+    ----------
+    rules
+        The rules to try, in order.
     """
 ```
+
+## Writing a user-facing docstring
+
+Write it in its own commit, once the function's behaviour is settled. To check
+that commit, `pytest tests/test_doctests.py tests/test_prose.py` is enough.
+
+Before writing, put in the pull request description, for each docstring:
+
+- who calls this function and what they already know,
+- what they would get wrong from the name and signature alone,
+- the one example that shows that.
+
+Then have a new subagent read only the docstring, not the code, and say what
+it would pass for each parameter and what it expects back. Rewrite until its
+answer is right, and say in the pull request that this was done. Use the most
+capable model available for this step.
+
+If the signature already says everything, write no docstring.
 
 ## Comments
 
@@ -104,8 +147,11 @@ No README and no other Markdown file.
 them with `tests/prose_budget.txt`. A file that is not listed has a budget
 of 0.
 
-- The first line of a docstring is not counted, and neither are `Args:` and
-  `Returns:` on a public function when `Args:` has the parameters in order.
+- The first line of a docstring is not counted. Neither are `Parameters` and
+  `Returns` where the function has no leading underscore, `Parameters` has
+  the parameters in order, each with a type, and `Returns` is there unless
+  the function returns nothing. `Args:` and `Returns:` are not counted either
+  until the docstrings that have them are converted.
 - After removing prose, run `python tests/test_prose.py` and commit the
   lower budget.
 - Do not raise a number or add a file to the budget unless the owner asks.

@@ -21,7 +21,7 @@ Calling BoolKind with a Python bool gives true or false.
 """
 
 from exprcore.assumptions import BoolKind, declare_function, false, true
-from exprcore.core import Lambda, Many
+from exprcore.core import Many
 from exprcore.normalising import declare_properties
 
 __all__ = ["And", "Not", "Or"]
@@ -30,12 +30,11 @@ And = declare_function("And", Many(BoolKind), returns=BoolKind, domain=true)
 Or = declare_function("Or", Many(BoolKind), returns=BoolKind, domain=true)
 Not = declare_function("Not", BoolKind, returns=BoolKind, domain=true)
 
-count, p = BoolKind("count"), BoolKind("p")
 declare_properties(
     And, is_associative=True, is_commutative=True, identity_element=true,
-    absorbing_element=false, repetition=Lambda((count, p), p),
+    absorbing_element=false, is_idempotent=True,
 )
 declare_properties(
     Or, is_associative=True, is_commutative=True, identity_element=false,
-    absorbing_element=true, repetition=Lambda((count, p), p),
+    absorbing_element=true, is_idempotent=True,
 )
