@@ -24,11 +24,17 @@ from .relational import Ne
 
 a = NumberKind("a")
 
-add = property_rules(Add) + [
+
+
+def named(rules, *names):
+    return [r for r in rules if r.name in names]
+
+
+add = named(property_rules(Add), "add_identity") + [
     rule(a + a, 2 * a, name="add_self"),
     rule(Add(a, Mul(-1, a)), Add.properties.identity_element, name="add_inverse"),
 ]
-mul = property_rules(Mul) + [
+mul = named(property_rules(Mul), "mul_identity", "mul_absorbing") + [
     rule(Mul(a, Pow(a, -1)), Mul.properties.identity_element, when=Ne(a, 0), name="mul_inverse"),
 ]
 power = [

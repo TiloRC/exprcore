@@ -29,6 +29,7 @@
 """
 
 from exprcore import core
+from exprcore.assumptions import BoolKind, domain_of, evaluate, false, true
 from exprcore.core import Expr, is_lambda
 from exprcore.rewriting import _check_declared_function, flat, rule, unordered
 
@@ -451,6 +452,16 @@ core._set_properties(_properties_of)
 
 
 def property_rules(F):
+    """
+    >>> from exprcore_logic import Not
+    >>> from exprcore_numbers import Add, Mul, Pow
+    >>> property_rules(Add)[1:]
+    [Rule(Add(a, a), Mul(2, a), name='add_two_copies'), Rule(Add(a, Mul(m, a)), Mul(Add(1, m), a), name='add_copy_and_copies'), Rule(Add(Mul(m, a), Mul(n, a)), Mul(Add(m, n), a), name='add_copies_and_copies')]
+    >>> property_rules(Mul)[2:4]
+    [Rule(Mul(a, a), Pow(a, 2), name='mul_two_copies'), Rule(Mul(a, Pow(a, m)), Pow(a, Add(1, m)), when=And(Or(Gt(re(m), 0), Ne(a, 0)), Or(Gt(re(Add(1, m)), 0), Ne(a, 0))), name='mul_copy_and_copies')]
+    >>> property_rules(Pow), property_rules(Not)
+    ([Rule(Pow(Pow(base, first), second), Pow(base, Mul(first, second)), when=And(IsInteger(second), Or(Gt(re(first), 0), Ne(base, 0))), name='pow_applied_twice')], [Rule(Not(Not(p)), p, name='not_applied_twice')])
+    """
     a, prefix = F.kind.output("a"), F.name.lower()
     unit, zero = F.properties.identity_element, F.properties.absorbing_element
     repetition = F.properties.repetition
@@ -461,4 +472,95 @@ def property_rules(F):
         rules.append(rule(F(a, zero), zero, name=f"{prefix}_absorbing"))
     if repetition is not None and repetition.args[2] == repetition.args[1]:
         rules.append(rule(F(a, a), a, name=f"{prefix}_idempotent"))
+    elif repetition is not None:
+        rules += _repetition_rules(F, repetition, a, prefix)
+    if F.properties.applied_twice is not None:
+        (twice, once), = F.properties.applied_twice.items()
+        inner, = (arg for arg in twice.args if not arg.is_atom)
+        when = F.properties.applied_twice_when
+        needed = [true if when is None else when, domain_of(inner)]
+        rules += _rule_where(twice, once, needed, f"{prefix}_applied_twice")
     return rules
+
+
+def _repetition_rules(F, template, a, prefix):
+    kind = template.args[0].kind
+    m, n, one = kind("m"), kind("n"), kind(1)
+    two = kind(one.value + one.value)
+
+    def copies(count):
+        return _written_with(template, count, a)
+
+    rules = _rule_where(F(a, a), copies(two), [domain_of(copies(count)) for count in (one, two)], f"{prefix}_two_copies")
+    add = _function_that_adds(kind)
+    if add is None:
+        return rules
+    counts_together = (
+        ("copy_and_copies", F(a, copies(m)), [one, m]),
+        ("copies_and_copies", F(copies(m), copies(n)), [m, n]),
+    )
+    for name, pattern, counts in counts_together:
+        needed = [domain_of(copies(count)) for count in (*counts, add(*counts))]
+        rules += _rule_where(pattern, copies(add(*counts)), needed, f"{prefix}_{name}")
+    return rules
+
+
+def _written_with(template, count, base):
+    count_symbol, _, written = template.args
+    return written.head(*(count if arg == count_symbol else base for arg in written.args))
+
+
+def _rule_where(pattern, replacement, needed, name):
+    """The rule in a list, or no rule where a condition it needs cannot be written or never holds.
+
+    >>> from exprcore.assumptions import false, true
+    >>> from exprcore_numbers import Ne, NumberKind, Pow, log
+    >>> x = NumberKind("x")
+    >>> _rule_where(log(Pow(x, 1)), log(x), [true, Ne(x, 0), Ne(x, 0)], "log_of_one_copy")
+    [Rule(log(Pow(x, 1)), log(x), when=Ne(x, 0), name='log_of_one_copy')]
+    >>> _rule_where(log(Pow(x, 1)), log(x), [None], "never"), _rule_where(log(Pow(x, 1)), log(x), [false], "never")
+    ([], [])
+    """
+    from ._normal_form import normalise
+
+    if any(condition is None for condition in needed):
+        return []
+    needed = list(dict.fromkeys(normalise(condition) for condition in needed))
+    needed = [condition for condition in needed if condition != true]
+    if false in needed:
+        return []
+    if len(needed) > 1:
+        both = _function_with(BoolKind, identity_element=true, absorbing_element=false)
+        if both is None:
+            return []
+        needed = [normalise(both(*needed))]
+    return [rule(pattern, replacement, when=needed[0] if needed else None, name=name)]
+
+
+def _function_with(kind, evaluates=None, **properties):
+    """A function declared to combine any number of the kind, with these properties and this evaluation.
+
+    >>> from exprcore.assumptions import BoolKind, false, true
+    >>> from exprcore_numbers import NumberKind
+    >>> _function_with(BoolKind, identity_element=true, absorbing_element=false), _function_with(NumberKind, identity_element=7)
+    (And, None)
+    >>> _function_that_adds(NumberKind), _function_that_adds(BoolKind)
+    (Add, None)
+    """
+    for function, declared in _properties_of_function.items():
+        if (
+            function.kind.inputs == (core.Many(kind),)
+            and function.kind.output == kind
+            and declared.is_associative
+            and all(getattr(declared, name) == value for name, value in properties.items())
+            and (evaluates is None or evaluate(function, list(evaluates[0])) == evaluates[1])
+        ):
+            return function
+    return None
+
+
+def _function_that_adds(kind):
+    if not kind.literals:
+        return None
+    one = kind(1)
+    return _function_with(kind, ((one, one), kind(one.value + one.value)), identity_element=kind(0))
