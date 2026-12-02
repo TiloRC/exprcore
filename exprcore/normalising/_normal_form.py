@@ -43,6 +43,7 @@ from exprcore.core import Expr
 
 from ._choosing import _Choice, _choice
 from ._combining import combine_arguments
+from ._engines import Engine
 from ._properties import _properties_of
 from ._traversal import bottom_up_every_node
 
@@ -57,6 +58,7 @@ def normalise(
     without_properties: Iterable | None = None,
     only_functions: Iterable | None = None,
     without_functions: Iterable | None = None,
+    engine: Engine | None = None,
 ) -> Expr:
     """Rewrite e using the properties of the functions in it, such as Add.properties.
 
@@ -72,6 +74,8 @@ def normalise(
             or (Mul, "absorbing_element") for that property of that function only.
         without_functions: The functions whose properties and evaluate not to apply, in the
             same form.
+        engine: Not applied yet, so refused. An object whose compile(system) returns an
+            object with reduce(e, ask), which rewrites e instead of the code of exprcore.
 
     Returns:
         The rewritten expression.
@@ -90,7 +94,13 @@ def normalise(
     Mul(y, Pow(x, 2), 6)
     >>> normalise(Add(Mul(2, 3), Mul(x, 0)), without_functions=[(Mul, "absorbing_element")])
     Add(6, Mul(0, x))
+    >>> normalise(Add(y, x), engine=object())
+    Traceback (most recent call last):
+        ...
+    NotImplementedError: engine is not applied yet
     """
+    if engine is not None:
+        raise NotImplementedError("engine is not applied yet")
     choice = _choice(only_properties, without_properties, only_functions, without_functions)
     return _normalise_with(bottom_up_every_node, e, ask, choice)
 

@@ -16,9 +16,10 @@ NUMBER_NAMES = {"NumberKind", "Rational", "Add", "Mul", "Pow", "sin", "Lt", "Eq"
 ASSUMPTIONS_NAMES = {
     "BoolKind", "declare_function", "domain", "domain_of", "evaluate", "false", "names_awaiting_a_domain", "true",
 }
-REWRITING_NAMES = {"Rule", "flat", "is_flat", "is_unordered", "rewrite", "rule", "unordered"}
+REWRITING_NAMES = {"Rule", "flat", "is_flat", "is_unordered", "rewrite", "rule", "rule_class", "unordered"}
 NORMALISING_NAMES = {
-    "bottom_up", "bottom_up_every_node", "combine_arguments", "declare_properties", "normalise", "property_rules",
+    "CompiledSystem", "Engine", "System", "bottom_up", "bottom_up_every_node", "combine_arguments",
+    "declare_properties", "normalise", "property_rules", "system_of",
 }
 
 
