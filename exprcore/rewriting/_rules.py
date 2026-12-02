@@ -191,6 +191,44 @@ def _has_a_fixed_shape(e):
 
 
 def rule_class(rule: Rule) -> str:
+    """Name how the pattern of a rule is found in an expression.
+
+    Parameters
+    ==========
+
+    rule : Rule
+        A rule. Only rule.pattern is read.
+
+    Returns
+    =======
+
+    str
+        "fixed_shape" where no function F in the pattern has is_flat(F) or
+        is_unordered(F). Two more are for a pattern F(first, second) where F has
+        both and no function inside first or second has either: "one_argument"
+        where one of the two is a symbol and the other is not a symbol and does
+        not contain it, and "shared_variable" where each contains the same one
+        symbol and no other symbol. "other" for every other pattern, which is
+        found by search.
+
+    >>> from exprcore.assumptions import false
+    >>> from exprcore.rewriting import rule, rule_class
+    >>> from exprcore_logic import And, Not
+    >>> from exprcore_numbers import Add, BoolKind, Mul, NumberKind, Pow
+    >>> x, a, b, p = NumberKind("x"), NumberKind("a"), NumberKind("b"), BoolKind("p")
+    >>> rule_class(rule(Pow(Pow(x, a), b), Pow(x, Mul(a, b))))
+    'fixed_shape'
+    >>> rule_class(rule(Add(a, 0), a)), rule_class(rule(Mul(a, Pow(b, 0)), a))
+    ('one_argument', 'one_argument')
+    >>> rule_class(rule(Add(a, a), Mul(2, a))), rule_class(rule(And(p, Not(p)), false))
+    ('shared_variable', 'shared_variable')
+
+    Found by search: two symbols, Mul inside Add or Pow, a second symbol beside the shared one, a third argument.
+
+    >>> searched = (Add(a, b), Add(a, Mul(-1, a)), Pow(Mul(a, b), 2), Mul(Pow(a, b), Pow(a, 2)), Add(a, b, 0))
+    >>> {rule_class(rule(pattern, 0)) for pattern in searched}
+    {'other'}
+    """
     pattern = rule.pattern
     if _has_a_fixed_shape(pattern):
         return "fixed_shape"

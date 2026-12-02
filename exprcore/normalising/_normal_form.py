@@ -75,7 +75,7 @@ def normalise(
         without_functions: The functions whose properties and evaluate not to apply, in the
             same form.
         engine: Not applied yet, so refused. An object whose compile(system) returns an
-            object with reduce(e, ask), to do the rewriting in place of exprcore.
+            object with reduce(e, ask), which rewrites e instead of the code of exprcore.
 
     Returns:
         The rewritten expression.
