@@ -20,7 +20,7 @@ from typing import Callable, NamedTuple
 
 from exprcore.core import Expr
 
-from ._properties import Properties, _defaults
+from ._properties import Properties, _applied_with, _defaults
 
 __all__ = []
 
@@ -44,6 +44,7 @@ class _Choice(NamedTuple):
     chosen: dict
 
     def allows(self, function: Expr, name: str) -> bool:
+        name = _applied_with.get(name, name)
         return (self.properties is None or self.properties.allows(name, function)) and (
             self.functions is None or self.functions.allows(function, name)
         )
@@ -73,7 +74,7 @@ def _choice(
     >>> _choice(only_properties=["associative"])
     Traceback (most recent call last):
         ...
-    ValueError: 'associative' is not a property: the properties are is_associative, is_commutative, identity_element, absorbing_element, repetition
+    ValueError: 'associative' is not a property: the properties are is_associative, is_commutative, identity_element, absorbing_element, repetition, applied_twice
     >>> _choice(without_functions=[(Add, "absorbing_element")])
     Traceback (most recent call last):
         ...
@@ -119,8 +120,11 @@ def _function_item(item) -> tuple[Expr, frozenset | None]:
 
 
 def _check_property_name(name) -> None:
+    if name in _applied_with:
+        raise ValueError(f"{name!r} is applied with {_applied_with[name]!r}: name that property")
     if name not in _defaults:
-        raise ValueError(f"{name!r} is not a property: the properties are {', '.join(_defaults)}")
+        chosen = ", ".join(name for name in _defaults if name not in _applied_with)
+        raise ValueError(f"{name!r} is not a property: the properties are {chosen}")
 
 
 def _check_declared(function: Expr, name: str) -> None:

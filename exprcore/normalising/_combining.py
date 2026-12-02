@@ -203,7 +203,7 @@ def _copies_combined(copies: _Combining, args: list[Expr]) -> list[Expr]:
         combined = []
         for base, same_base in groupby(counted, key=lambda copies: copies.base):
             combined += _combined(copies, base, list(same_base))
-        if commutative or len(combined) == len(args):
+        if len(combined) == len(args):
             return combined
         args = combined
 

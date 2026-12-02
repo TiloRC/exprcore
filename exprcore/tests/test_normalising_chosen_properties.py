@@ -7,8 +7,10 @@ from exprcore_numbers import Add, Mul, Ne, NumberKind, Pow, log
 
 x, y, z = (NumberKind(name) for name in "xyz")
 x_is_not_zero = lambda condition: condition == Ne(x, 0)
-PROPERTY_NAMES = ["is_associative", "is_commutative", "identity_element", "absorbing_element", "repetition"]
-EVERY_SUBSET = [list(subset) for size in range(6) for subset in combinations(PROPERTY_NAMES, size)]
+PROPERTY_NAMES = [
+    "is_associative", "is_commutative", "identity_element", "absorbing_element", "repetition", "applied_twice",
+]
+EVERY_SUBSET = [list(subset) for size in range(7) for subset in combinations(PROPERTY_NAMES, size)]
 
 
 def test_only_the_properties_given_are_applied():
@@ -134,6 +136,7 @@ FIXED = [
     Mul(2, Mul(x, x), 0, y, Pow(x, -1), 3, x),
     Add(Mul(2, 3, y), Mul(2, 3, y), Mul(3, 4, y), Add(1, -1)),
     Mul(Add(x, x), Add(x, Mul(-1, x)), 1, Mul(y, 1, y)),
+    Mul(Pow(Pow(Add(x, 0), 2), 3), Pow(Pow(x, 3), -1), Pow(Pow(Pow(y, 2), 1), 2)),
 ]
 VALUES = {x: NumberKind(3), y: NumberKind(-2), z: NumberKind(5)}
 

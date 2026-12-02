@@ -15,13 +15,14 @@ from exprcore_logic import Or
 
 from ._numbers import add_literals, multiply_literals, raise_literal_to_power
 from .kinds import NumberKind
-from .relational import Gt, Ne, re
+from .relational import Gt, IsInteger, Ne, re
 
 __all__ = ["Add", "Mul", "Pow", "NegativeOne"]
 
 base, exponent = NumberKind("base"), NumberKind("exp")
 terms, factors = Many(NumberKind)("terms"), Many(NumberKind)("factors")
 term, factor = NumberKind("term"), NumberKind("factor")
+first, second = NumberKind("first"), NumberKind("second")
 
 Add = declare_function("Add", terms, returns=NumberKind, domain=true, evaluate=add_literals)
 Mul = declare_function("Mul", factors, returns=NumberKind, domain=true, evaluate=multiply_literals)
@@ -36,6 +37,11 @@ declare_properties(
 declare_properties(
     Mul, is_associative=True, is_commutative=True, identity_element=1, absorbing_element=0,
     repetition=Pow(factor, 2),
+)
+declare_properties(
+    Pow,
+    applied_twice={Pow(Pow(base, first), second): Pow(base, Mul(first, second))},
+    applied_twice_when=IsInteger(second),
 )
 
 NegativeOne = NumberKind(-1)
