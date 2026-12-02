@@ -291,10 +291,10 @@ def declare_properties(
         Not applied yet, so refused. The n where n copies of any argument are
         identity_element.
     applied_twice : dict of pattern to expression, optional
-        Not applied yet, so refused. {twice: once} for F applied to F, written as
+        {twice: once} for F applied to F, written as
         F applied once, such as {Pow(Pow(x, a), b): Pow(x, Mul(a, b))}.
     applied_twice_when : condition, optional
-        Not applied yet, so refused. The condition that applied_twice needs, in
+        The condition that applied_twice needs, in
         the symbols of applied_twice, such as IsInteger(b).
     applied_to_each : dict of pattern to expression, optional
         Not applied yet, so refused. {combined: each} for F applied to a
@@ -304,10 +304,11 @@ def declare_properties(
         Not applied yet, so refused. The condition that applied_to_each needs, in
         the symbols of applied_to_each, such as IsInteger(n).
 
-    >>> from exprcore.assumptions import declare_function, true
+    >>> from exprcore.assumptions import BoolKind, declare_function, true
     >>> from exprcore.core import Many, declare_constant, declare_kind
     >>> from exprcore.normalising import normalise
-    >>> from exprcore_numbers import Add, Mul, NumberKind, Pow
+    >>> from exprcore_logic import Not
+    >>> from exprcore_numbers import Add, Mul, NumberKind, Pow, Rational
     >>> Word = declare_kind("Word")
     >>> a, b, word = Word("a"), Word("b"), Word("word")
     >>> empty, void = declare_constant("empty", Word), declare_constant("void", Word)
@@ -340,9 +341,23 @@ def declare_properties(
 
     Mul declares repetition=Pow(factor, 2) and Add declares repetition=Mul(2, term).
 
-    >>> x, y = NumberKind("x"), NumberKind("y")
+    >>> x, y, p = NumberKind("x"), NumberKind("y"), BoolKind("p")
     >>> normalise(Mul(x, y, x, x)), normalise(Add(x, y, x)), normalise(Add(Mul(2, x), Mul(3, x)))
     (Mul(y, Pow(x, 3)), Add(y, Mul(2, x)), Mul(5, x))
+
+    A function applied twice is the function applied once.
+
+    >>> Turn = declare_kind("Turn")
+    >>> v, m, n = Turn("v"), NumberKind("m"), NumberKind("n")
+    >>> Rotate = declare_function("Rotate", v, NumberKind("angle"), returns=Turn, domain=true)
+    >>> declare_properties(Rotate, applied_twice={Rotate(Rotate(v, m), n): Rotate(v, Add(m, n))})
+    >>> normalise(Rotate(Rotate(v, 1), 2)), normalise(Rotate(Rotate(Rotate(v, x), 2), y))
+    (Rotate(v, 3), Rotate(v, Add(2, x, y)))
+
+    Not declares applied_twice={Not(Not(p)): p}, and Pow {Pow(Pow(x, a), b): Pow(x, Mul(a, b))} with applied_twice_when=IsInteger(b).
+
+    >>> normalise(Not(Not(p))), normalise(Pow(Pow(x, 3), -1)), normalise(Pow(Pow(x, 2), Rational(1, 2)))
+    (p, Pow(x, -3), Pow(Pow(x, 2), Rational(1, 2)))
 
     A value of the wrong form is refused, and so is a property that is not applied yet.
 
@@ -381,18 +396,6 @@ def declare_properties(
     >>> declare_properties(Pow, identity_element=Pow(x, 1), absorbing_element=Pow(1, x))  # doctest: +SKIP
     >>> normalise(Rotate(v, 0)), normalise(Pow(x, 1)), normalise(Pow(1, x))  # doctest: +SKIP
     (v, x, 1)
-
-    Not applied yet: a function applied twice is the function applied once.
-
-    >>> declare_properties(Rotate, applied_twice={Rotate(Rotate(v, a), b): Rotate(v, Add(a, b))})  # doctest: +SKIP
-    >>> declare_properties(Not, applied_twice={Not(Not(p)): p})  # doctest: +SKIP
-    >>> declare_properties(  # doctest: +SKIP
-    ...     Pow, applied_twice={Pow(Pow(x, a), b): Pow(x, Mul(a, b))}, applied_twice_when=IsInteger(b),
-    ... )
-    >>> normalise(Rotate(Rotate(v, 1), 2)), normalise(Not(Not(p)))  # doctest: +SKIP
-    (Rotate(v, 3), p)
-    >>> normalise(Pow(Pow(x, 3), -1)), normalise(Pow(Pow(x, 2), Rational(1, 2)))  # doctest: +SKIP
-    (Pow(x, -3), Pow(Pow(x, 2), Rational(1, 2)))
 
     Not applied yet: a function applied to a combination is the combination of it applied to each part.
 
