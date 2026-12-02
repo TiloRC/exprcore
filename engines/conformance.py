@@ -1,0 +1,134 @@
+"""engine_failures runs an engine on seeded cases over abstract functions and lists where it and normalise disagree.
+
+    >>> class Unchanged:
+    ...     def __init__(self, system):
+    ...         pass
+    ...     def reduce(self, e, ask=None):
+    ...         return e
+    >>> len(engine_failures(Unchanged))
+    86
+    >>> join, meet, scale, x, y = abstract("Join", "Meet", "Scale", "x", "y")
+    >>> join(x, scale(2, x), 0), meet(x, x, 1, y), scale(2, scale(3, y))
+    (Join(x, Scale(2, x), 0), Meet(x, x, 1, y), Scale(2, Scale(3, y)))
+    >>> import random
+    >>> [random_expression(random.Random(1), 7, shape, abstract("x", "y")) for shape in SHAPES]
+    [Join(x, y, y, x, x, 3), Join(Meet(Meet(x, y), x), y), Join(Scale(2, y), Meet(y, x))]
+"""
+
+from __future__ import annotations
+
+import math
+import random
+
+from exprcore.assumptions import BoolKind, declare_function, false, true
+from exprcore.core import Lambda, Many, declare_kind
+
+from exprcore.normalising import declare_properties, normalise
+
+from .system import reduced
+
+__all__ = ["SELECTIONS", "SHAPES", "abstract", "conformance_cases", "engine_failures", "random_expression", "selection"]
+
+_declared = {}
+_AC = ["is_associative", "is_commutative"]
+SELECTIONS = {
+    "ac": {"only_properties": _AC},
+    "identity": {"only_properties": [*_AC, "identity_element"]},
+    "absorbing": {"only_properties": [*_AC, "absorbing_element"]},
+    "idempotent": {"only_properties": [*_AC, ("repetition", "Meet")]},
+    "repetition": {"only_properties": [*_AC, ("repetition", "Join")]},
+    "applied_twice": {"only_properties": [*_AC, "applied_twice"]},
+    "all": {},
+}
+SHAPES = ("wide", "chain", "tree")
+
+
+def _declare():
+    Term = declare_kind("Term", literals=int)
+    Count = declare_kind("Count", literals=int)
+    m, n, t = Count("m"), Count("n"), Term("t")
+    plus = declare_function("CountPlus", Many(Count), returns=Count, domain=true, evaluate=lambda *a: Count(sum(c.value for c in a)))
+    times = declare_function("CountTimes", Many(Count), returns=Count, domain=true, evaluate=lambda *a: Count(math.prod(c.value for c in a)))
+    declare_properties(plus, is_associative=True, is_commutative=True, identity_element=0)
+    declare_properties(times, is_associative=True, is_commutative=True, identity_element=1)
+    scale = declare_function("Scale", m, t, returns=Term, domain=true, evaluate=lambda c, u: Term(c.value * u.value))
+    declare_properties(scale, applied_twice={scale(m, scale(n, t)): scale(times(m, n), t)})
+    join = declare_function("Join", Many(Term), returns=Term, domain=true, evaluate=lambda *a: Term(sum(u.value for u in a)))
+    declare_properties(join, is_associative=True, is_commutative=True, identity_element=0, repetition=Lambda((m, t), scale(m, t)))
+    meet = declare_function("Meet", Many(Term), returns=Term, domain=true, evaluate=lambda *a: Term(math.gcd(*(u.value for u in a))))
+    declare_properties(meet, is_associative=True, is_commutative=True, is_idempotent=True, identity_element=0, absorbing_element=1)
+    nonzero = declare_function("Nonzero", t, returns=BoolKind, domain=true, evaluate=lambda u: true if u.value else false)
+    inverse = declare_function("Inverse", t, returns=Term, domain=nonzero(t))
+    _declared.update(Term=Term, Count=Count, Join=join, Meet=meet, Scale=scale, Nonzero=nonzero, Inverse=inverse)
+
+
+def abstract(*names):
+    if not _declared:
+        _declare()
+    return tuple(_declared[name] if name in _declared else _declared["Term"](name) for name in names)
+
+
+def selection(name):
+    if not _declared:
+        _declare()
+    chosen = SELECTIONS[name].get("only_properties")
+    if chosen is None:
+        return {}
+    return {"only_properties": [(item[0], _declared[item[1]]) if isinstance(item, tuple) else item for item in chosen]}
+
+
+def random_expression(rng, size, shape, symbols, partial=False):
+    join, meet, scale, inverse, Term, Count = abstract("Join", "Meet", "Scale", "Inverse", "Term", "Count")
+
+    def leaf():
+        e = rng.choice(symbols) if rng.random() < 0.8 else Term(rng.randrange(4))
+        return inverse(e) if partial and rng.random() < 0.1 else e
+
+    def tree(size):
+        if size == 1:
+            return leaf()
+        if size == 4:
+            return rng.choice((join, meet))(leaf(), leaf(), leaf())
+        f = rng.choice((join, meet, scale))
+        if f is scale:
+            return scale(Count(rng.randrange(2, 4)), tree(size - 2))
+        half = (size - 1) // 2
+        rest = size - 1 - half
+        half, rest = (1, rest + 1) if half == 2 else (half, rest)
+        half, rest = (half + 1, 1) if rest == 2 else (half, rest)
+        return f(tree(half), tree(rest))
+
+    if shape == "wide":
+        return rng.choice((join, meet))(*(leaf() for _ in range(size - 1)))
+    if shape == "chain":
+        e, left = (rng.choice((join, meet))(leaf(), leaf(), leaf()), size - 4) if size % 2 == 0 else (leaf(), size - 1)
+        for _ in range(left // 2):
+            f = rng.choice((join, meet, scale))
+            e = scale(Count(rng.randrange(2, 4)), e) if f is scale else f(e, leaf())
+        return e
+    return tree(size)
+
+
+def conformance_cases(seed=0, count=300):
+    x, y, z, nonzero = abstract("x", "y", "z", "Nonzero")
+    asks = {"no ask": None, "ask True": lambda condition: True, "ask Nonzero(x)": lambda condition: condition == nonzero(x)}
+    rng = random.Random(seed)
+    for i in range(count):
+        chosen = rng.choice(list(SELECTIONS))
+        shape, ask = rng.choice(SHAPES), rng.choice(list(asks))
+        e = random_expression(rng, rng.randrange(3, 30), shape, (x, y, z), partial=True)
+        yield f"{chosen}, {ask}: {e!r}", e, asks[ask], selection(chosen)
+
+
+def engine_failures(engine: type, cases=None) -> list:
+    """The (case, expected, result) where reduced(engine, e, ask) is not normalise(e, ask); result may be an exception."""
+    failures = []
+    for name, e, ask, chosen in conformance_cases() if cases is None else cases:
+        expected = normalise(e, ask, **chosen)
+        try:
+            result = reduced(engine, e, ask, **chosen)
+        except Exception as error:
+            result = error
+        if result != expected:
+            failures.append((name, expected, result))
+    return failures
