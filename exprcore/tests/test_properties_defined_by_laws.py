@@ -22,6 +22,79 @@ Not = declare_function("Not", BoolKind, returns=BoolKind, domain=true)
 not_defined_yet = pytest.mark.xfail(strict=True, raises=ImportError, reason="define_property is not written yet")
 
 
+built_in_today = pytest.mark.xfail(
+    strict=True, raises=(AssertionError, pytest.fail.Exception), reason="the core still has these properties built in",
+)
+
+SHORT_FORMS = {
+    "is_idempotent": True,
+    "does_nothing_twice": True,
+    "is_its_own_inverse": True,
+    "same_arguments_give": 0,
+    "identity_element": 0,
+    "right_identity_element": 0,
+    "left_identity_element": 0,
+    "absorbing_element": 0,
+    "right_absorbing_element": 0,
+    "left_absorbing_element": 0,
+}
+
+
+def one(name):
+    return declare_function(name, NumberKind, returns=NumberKind, domain=true)
+
+
+def two(name, returns=NumberKind):
+    return declare_function(name, NumberKind, NumberKind, returns=returns, domain=true)
+
+
+def many(name):
+    return declare_function(name, Many(NumberKind), returns=NumberKind, domain=true)
+
+
+def rules_of(F):
+    return {rule.pattern: rule.replacement for rule in property_rules(F)}
+
+
+@built_in_today
+@pytest.mark.parametrize("name, value", SHORT_FORMS.items())
+def test_a_property_that_has_not_been_defined_is_refused(name, value):
+    Plain = two(f"Plain_{name}")
+    with pytest.raises(TypeError, match=f"^{name} is not a defined property$"):
+        declare_properties(Plain, **{name: value})
+    assert dict(Plain.properties) == {}
+
+
+def test_associative_and_commutative_need_no_definition_and_no_law_is_applied():
+    Bag = declare_function(
+        "Bag", Many(NumberKind), returns=NumberKind, domain=true,
+        evaluate=lambda *numbers: NumberKind(sum(number.value for number in numbers)),
+    )
+    declare_properties(Bag, is_associative=True, is_commutative=True)
+    assert property_rules(Bag) == []
+    assert normalise(Bag(x, x)) == Bag(x, x)
+    assert normalise(Bag(y, 0, x)) == Bag(0, x, y)
+    assert normalise(Bag(y, Bag(2, x), 3)) == Bag(5, x, y)
+
+
+@not_defined_yet
+def test_a_property_defined_under_any_name_is_applied_only_where_it_is_declared():
+    from exprcore.normalising import F, define_property, x
+
+    define_property(
+        "keeps_one_of_equal_arguments",
+        laws={
+            F(x, x):
+                x,
+        },
+    )
+    Kept, Plain = two("Kept"), two("Plain")
+    declare_properties(Kept, keeps_one_of_equal_arguments=True)
+    assert normalise(Kept(y, y)) == y
+    assert normalise(Plain(y, y)) == Plain(y, y)
+    assert property_rules(Plain) == []
+
+
 @cache
 def the_short_forms():
     from exprcore.normalising import F, a, define_property, e, v, x, z
@@ -183,22 +256,6 @@ def the_number_and_logic_functions():
                 Mul(-1, sin(x)),
         },
     )
-
-
-def one(name):
-    return declare_function(name, NumberKind, returns=NumberKind, domain=true)
-
-
-def two(name, returns=NumberKind):
-    return declare_function(name, NumberKind, NumberKind, returns=returns, domain=true)
-
-
-def many(name):
-    return declare_function(name, Many(NumberKind), returns=NumberKind, domain=true)
-
-
-def rules_of(F):
-    return {rule.pattern: rule.replacement for rule in property_rules(F)}
 
 
 @not_defined_yet
