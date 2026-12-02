@@ -86,6 +86,10 @@ def _has_evaluator(function):
     return function in _evaluations
 
 
+def _evaluator_of(function):
+    return _evaluations.get(function)
+
+
 def _subexpressions(e):
     yield e
     if not e.is_atom:

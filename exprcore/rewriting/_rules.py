@@ -35,7 +35,7 @@ Every symbol of the replacement must be in the pattern.
 from exprcore.assumptions import BoolKind
 from exprcore.core import Expr, Kind, Many, is_lambda
 
-__all__ = ["Rule", "flat", "is_flat", "is_unordered", "rule", "unordered"]
+__all__ = ["Rule", "flat", "is_flat", "is_unordered", "rule", "rule_class", "unordered"]
 
 _unordered = set()
 _flat = set()
@@ -184,3 +184,22 @@ def is_unordered(f):
 def is_flat(f):
     _check_declared_function("is_flat", f)
     return f in _flat
+
+
+def _has_a_fixed_shape(e):
+    return not any(sub in _flat or sub in _unordered for sub in _subexpressions(e))
+
+
+def rule_class(rule: Rule) -> str:
+    pattern = rule.pattern
+    if _has_a_fixed_shape(pattern):
+        return "fixed_shape"
+    head, args = pattern.head, pattern.args
+    if not (head in _flat and head in _unordered and len(args) == 2 and all(map(_has_a_fixed_shape, args))):
+        return "other"
+    first, second = (_symbols(arg) for arg in args)
+    if first == second and len(first) == 1:
+        return "shared_variable"
+    if [arg.is_symbol for arg in args].count(True) == 1 and not set(first) & set(second):
+        return "one_argument"
+    return "other"
