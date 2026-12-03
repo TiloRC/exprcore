@@ -7,9 +7,10 @@ from engines.conformance import abstract as _abstract
 from engines.conformance import conformance_cases as _cases
 from engines.conformance import engine_failures
 from engines.conformance import selection as _selection
-from engines.system import reduced, system_of
+from engines.system import functions_for, reduced, system_of
+from engines.tests.mutants import _with, unseen_mutants
 from exprcore.assumptions import declare_function, true
-from exprcore.core import Many
+from exprcore.core import FunctionKind, Lambda, Many, declare_kind
 from exprcore.normalising import declare_properties, normalise
 from exprcore_numbers import Add, Mul, Ne, NumberKind, Pow, Rational, log
 
@@ -41,6 +42,10 @@ def test_maude_disagrees_on_seven_cases_where_an_absorbing_rule_meets_an_argumen
     assert len(failures) == 7
     assert all(name.startswith(("absorbing,", "all,")) and "Inverse" in name for name, *_ in failures)
     assert engine_failures(MaudeEngine, [(n, e, a, {"without_properties": ["absorbing_element"]}) for n, e, a, _ in _cases()]) == []
+
+
+def test_each_mutant_of_maude_fails_a_chosen_case():
+    assert unseen_mutants(MaudeEngine) == []
 
 
 def test_the_absorbing_rule_absorbs_each_argument_that_has_a_value():
@@ -197,3 +202,74 @@ def test_a_kind_of_a_family_is_refused():
     from exprcore_matrices import Determinant
     with pytest.raises(ValueError, match="a kind of a family is not a sort"):
         MaudeEngine(system_of(Determinant))
+
+
+def test_a_wide_input_is_one_application_and_a_deep_one_is_refused_before_maude_overflows():
+    import subprocess
+    import sys
+    wide = "from engines.tests.test_maude_engine import *; print(len(engine().reduce(join(*(Term(f'w{i}') for i in range(20000)))).args))"
+    assert subprocess.run([sys.executable, "-c", wide], capture_output=True, text=True).stdout == "20000\n"
+    deep = x
+    for i in range(MaudeEngine.deepest):
+        deep = inverse(deep)
+    assert engine().reduce(deep) == deep
+    with pytest.raises(ValueError, match="deeper than 2000"):
+        engine().reduce(inverse(deep))
+
+
+def test_nothing_under_a_lambda_is_rewritten():
+    body = meet(inverse(x), 1)
+    assert engine().reduce(Lambda((x,), body), lambda condition: condition == nonzero(x)) == Lambda((x,), body)
+    assert engine().reduce(join(Lambda((x,), join(x, 0))(join(y, 0)), 0)) == Lambda((x,), join(x, 0))(y)
+    assert reduced(MaudeEngine, Lambda((x,), join(x, 0))) == Lambda((x,), join(x, 0))
+
+
+def test_an_argument_of_a_foreign_or_symbol_head_is_not_erased():
+    t = Term("t")
+    partial = declare_function("MaudePartial", t, returns=Term, domain=nonzero(t))
+    g = FunctionKind((Term,), Term)("g")
+    reducing = MaudeEngine(system_of(*functions_for(join(x, x)), meet))
+    for e in (meet(partial(x), 1), meet(g(z), 1), join(meet(partial(x), 1), x)):
+        assert reducing.system.in_order(reducing.reduce(e)) == normalise(e)
+
+
+def test_callback_seconds_is_the_time_in_python_hooks():
+    reducing = engine("absorbing")
+    assert reducing.callback_seconds == 0.0
+    reducing.reduce(meet(inverse(z), 1), lambda condition: True)
+    assert reducing.callback_seconds > 0.0
+
+
+def test_a_float_literal_comes_back_with_its_sign():
+    K = declare_kind("MaudeFloat", literals=(int, float))
+    plus = declare_function("MaudeFloatPlus", Many(K), returns=K, domain=true, evaluate=lambda *a: K(sum(v.value for v in a)))
+    declare_properties(plus, is_associative=True, is_commutative=True, identity_element=0)
+    k = K("k")
+    for e in (plus(k, K(0.0)), plus(k, K(-0.0))):
+        assert repr(reduced(MaudeEngine, e)) == repr(normalise(e))
+
+
+def test_the_tables_of_an_engine_stay_bounded_and_a_dropped_engine_gives_its_module_to_the_next():
+    import gc
+
+    class Forgetful(MaudeEngine):
+        remembered = 10
+
+    reducing = Forgetful(system_of(join, meet))
+    for i in range(50):
+        w = Term(f"fresh{i}")
+        assert reducing.reduce(join(w, w, 0)) == scale(2, w)
+    assert len(reducing._atoms) <= reducing._kept + 13
+    name = reducing._plain.name
+    del reducing
+    gc.collect()
+    assert MaudeEngine(system_of(join, meet))._plain.name == name
+
+
+def test_where_two_rules_match_maude_applies_the_first():
+    s16, s23 = Term("s16"), Term("s23")
+    e = join(join(s16, s16, 0), join(s23, s16, s16))
+    system = system_of(*functions_for(e), **_selection("repetition"))
+    two_copies_first = sorted(system.rules, key=lambda r: r.name != "join_two_copies")
+    assert set(MaudeEngine(system).reduce(e).args) == {Term(0), s23, scale(4, s16)}
+    assert set(MaudeEngine(_with(system, rules=tuple(two_copies_first))).reduce(e).args) == {Term(0), s23, scale(2, scale(2, s16))}

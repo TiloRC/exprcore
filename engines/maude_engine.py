@@ -4,16 +4,18 @@ from __future__ import annotations
 
 import itertools
 import re
+import weakref
+from time import perf_counter
 
 import maude
 
-from exprcore.core import Kind, Many
+from exprcore.core import Kind, Many, is_lambda
 from engines.system import always_holds, rule_holds
 
 __all__ = ["MaudeEngine"]
 
 _modules = itertools.count()
-_hooks = []
+_retired = []
 _started = []
 
 
@@ -62,6 +64,10 @@ def _arguments_of_variadic(e, excluded, variadic):
         _arguments_of_variadic(arg, excluded, variadic)
 
 
+def _key(e):
+    return (e, repr(e.value)) if e.is_literal and type(e.value) is not int else e
+
+
 def _applied(name, arguments):
     return f"{name}({', '.join(arguments)})" if arguments else name
 
@@ -74,12 +80,16 @@ def _folded(args, pair):
 
 
 class _Hook(maude.Hook):
-    def __init__(self, run):
+    def __init__(self, engine, run):
         super().__init__()
-        self.answer = run
+        self.engine, self.answer = engine, run
 
     def run(self, term, data):
-        return self.answer(term)
+        start = perf_counter()
+        try:
+            return self.answer(term)
+        finally:
+            self.engine.callback_seconds += perf_counter() - start
 
 
 class _Foreign(Exception):
@@ -90,6 +100,8 @@ class MaudeEngine:
     """Reduce with Maude: each kind a sort, each variadic associative function a binary op with assoc (and comm)."""
 
     native = {}
+    deepest = 2000
+    remembered = 5000
 
     def __init__(self, system):
         heads_of_rules = {r.pattern.head for r in system.rules}
@@ -102,6 +114,8 @@ class MaudeEngine:
         self.system = system
         self._ask = None
         self._error = None
+        self._running = 0
+        self.callback_seconds = 0.0
         self._atoms, self._atom_index, self._int_literals = [], {}, {}
         self._functions = self._gather_functions()
         self._shapes = {F: self._shape(F) for F in self._functions}
@@ -111,6 +125,7 @@ class MaudeEngine:
         self._variadic = {F for F, shape in self._shapes.items() if shape == "variadic"}
         self._back = self._names_back()
         self._plain = _Loaded(self, guarded=False)
+        self._kept = len(self._atoms)
         guarded = any(r.erased and always_holds(r, system) for r in system.rules)
         self._mixed = None if guarded else self._plain
 
@@ -177,14 +192,24 @@ class MaudeEngine:
         return back
 
     def _atom(self, e):
-        i = self._atom_index.get(e)
+        key = _key(e)
+        i = self._atom_index.get(key)
         if i is None:
-            i = self._atom_index[e] = len(self._atoms)
+            i = self._atom_index[key] = len(self._atoms)
             self._atoms.append(e)
         return i
 
+    def _forget(self):
+        for e in self._atoms[self._kept:]:
+            del self._atom_index[_key(e)]
+        del self._atoms[self._kept:]
+        self._int_literals.clear()
+        for loaded in {self._plain, self._mixed} - {None}:
+            loaded.integers.clear()
+            loaded.atom_terms.clear()
+
     def to_engine(self, e):
-        """The Maude term of e: each symbol, literal or foreign head an index into a table of this engine."""
+        """The Maude term of e: each symbol, literal, foreign head or Lambda an index into a table of this engine, which reduce may clear."""
         if self._mixed is self._plain:
             return self._plain.term(e)
         try:
@@ -199,44 +224,63 @@ class MaudeEngine:
         term = term.copy()
         before = self._ask, self._error
         self._ask, self._error = ask, None
+        self._running += 1
         try:
             term.reduce()
             error = self._error
         finally:
             self._ask, self._error = before
+            self._running -= 1
         if error is not None:
             raise error
         return term
 
     def from_engine(self, term):
-        how, data = self._back[str(term.symbol())]
-        if how == "function":
-            return data(*(self.from_engine(a) for a in term.arguments()))
-        if how == "empty":
-            return data()
-        if how == "free":
-            [args] = term.arguments()
-            return data(*self._arguments(args))
-        if how == "apply":
-            index, args = term.arguments()
-            return self._atoms[index.toInt()](*self._arguments(args))
-        [index] = term.arguments()
-        if how == "int":
-            n = int(str(index))
-            e = self._int_literals.get((data, n))
-            if e is None:
-                e = self._int_literals[data, n] = data(n)
-            return e
-        return self._atoms[index.toInt()]
+        done, stack = [], [term]
+        while stack:
+            term = stack.pop()
+            if type(term) is tuple:
+                make, k = term
+                args = done[k:]
+                del done[k:]
+                done.append(make(*args))
+                continue
+            how, data = self._back[str(term.symbol())]
+            if how == "function":
+                children = list(term.arguments())
+            elif how == "empty":
+                children = []
+            elif how == "free":
+                [args] = term.arguments()
+                children = self._listed(args)
+            elif how == "apply":
+                index, args = term.arguments()
+                data, children = self._atoms[index.toInt()], self._listed(args)
+            else:
+                [index] = term.arguments()
+                done.append(self._int_literal(data, int(str(index))) if how == "int" else self._atoms[index.toInt()])
+                continue
+            stack.append((data, len(done)))
+            stack.extend(reversed(children))
+        [e] = done
+        return e
 
-    def _arguments(self, term):
+    def _int_literal(self, kind, n):
+        e = self._int_literals.get((kind, n))
+        if e is None:
+            e = self._int_literals[kind, n] = kind(n)
+        return e
+
+    def _listed(self, term):
         args = []
         while self._back[str(term.symbol())][0] == "arg":
             first, term = term.arguments()
-            args.append(self.from_engine(first))
+            args.append(first)
         return args
 
     def reduce(self, e, ask=None):
+        if not self._running and len(self._atoms) + len(self._plain.atom_terms) > self.remembered:
+            self._forget()
         return self.from_engine(self.reduce_term(self.to_engine(e), ask))
 
     def _failed(self, error):
@@ -248,7 +292,7 @@ class _Loaded:
     def __init__(self, engine, guarded):
         self.engine, self.guarded = engine, guarded
         self.system = engine.system
-        self.name = f"EXPRCORE-ENGINE-{next(_modules)}"
+        self.name = _retired.pop() if _retired else f"EXPRCORE-ENGINE-{next(_modules)}"
         self.integers, self.atom_terms, self.hook_runs = {}, {}, {}
         text = self.module_text()
         maude.input(text)
@@ -256,10 +300,10 @@ class _Loaded:
         if self.module is None:
             raise ValueError(f"Maude did not load the module for {self.system!r}:\n{text}")
         self.find_symbols()
-        for name, run in self.hook_runs.items():
-            hook = _Hook(run)
-            _hooks.append(hook)
+        self.hooks = [_Hook(engine, run) for run in self.hook_runs.values()]
+        for name, hook in zip(self.hook_runs, self.hooks):
             maude.connectEqHook(name, hook)
+        weakref.finalize(engine, _retired.append, self.name)
 
     def hook_name(self, name, run):
         hook = f"{_word(self.name)}{name}"
@@ -422,7 +466,8 @@ class _Loaded:
 
         def run(term):
             try:
-                args = e._arguments(next(iter(term.arguments()))) if free else [e.from_engine(a) for a in term.arguments()]
+                args = e._listed(next(iter(term.arguments()))) if free else list(term.arguments())
+                args = [e.from_engine(a) for a in args]
                 if all(a.is_literal for a in args):
                     value = evaluator(*args)
                     if value is not None and value.is_atom and value.kind is kind:
@@ -452,32 +497,51 @@ class _Loaded:
             term = self.integers[n] = self.module.parseTerm(str(n))
         return term
 
-    def term(self, x, pure=False):
-        if x.is_atom:
-            term = self.atom_terms.get(x)
-            if term is None:
-                term = self.atom_terms[x] = self.atom_term(x)
-            return term
-        F = x.head
-        symbol = self.symbol.get(F)
-        if symbol is None:
-            if pure:
+    def term(self, root, pure=False):
+        e, done, stack = self.engine, [], [(root, 0)]
+        while stack:
+            x, depth = stack.pop()
+            if depth is None:
+                k = len(done) - len(x.args)
+                args = done[k:]
+                del done[k:]
+                done.append(self.applied(x, args))
+                continue
+            shape = None if x.is_atom else e._shapes.get(x.head)
+            if x.is_atom or shape != "variadic" and is_lambda(x):
+                key = _key(x)
+                term = self.atom_terms.get(key)
+                if term is None:
+                    term = self.atom_terms[key] = self.atom_term(x)
+                done.append(term)
+                continue
+            if shape is None and pure:
                 raise _Foreign
-            kind = x.kind if x.kind in self.symbol_atom else None
-            return self.apply[kind].makeTerm([self.integer(self.engine._atom(F)), self.arguments(x.args, pure)])
-        if F in self.empty:
-            if not x.args:
-                return self.empty[F]
-            return _folded([self.term(a, pure) for a in x.args], lambda a, b: symbol.makeTerm([a, b]))
-        if self.engine._shapes[F] == "free":
-            return symbol.makeTerm([self.arguments(x.args, pure)])
-        return symbol.makeTerm([self.term(a, pure) for a in x.args])
+            below = depth + (len(x.args) if shape in (None, "free") else 1)
+            if below > e.deepest:
+                raise ValueError(f"MaudeEngine cannot reduce an expression deeper than {e.deepest}: Maude would overflow its stack")
+            stack.append((x, None))
+            stack.extend((a, below) for a in reversed(x.args))
+        [term] = done
+        return term
 
-    def arguments(self, args, pure):
+    def applied(self, x, args):
+        F, e = x.head, self.engine
+        shape = e._shapes.get(F)
+        if shape is None:
+            kind = x.kind if x.kind in self.symbol_atom else None
+            return self.apply[kind].makeTerm([self.integer(e._atom(F)), self.arguments(x.args, args)])
+        if shape == "variadic":
+            return self.symbol[F].makeTerm(args) if len(args) > 1 else args[0] if args else self.empty[F]
+        if shape == "free":
+            return self.symbol[F].makeTerm([self.arguments(x.args, args)])
+        return self.symbol[F].makeTerm(args)
+
+    def arguments(self, args, terms):
         result = self.noargs
-        for a in reversed(args):
+        for a, term in zip(reversed(args), reversed(terms)):
             kind = a.kind if a.kind in self.symbol_atom else None
-            result = self.arg[kind].makeTerm([self.term(a, pure), result])
+            result = self.arg[kind].makeTerm([term, result])
         return result
 
     def atom_term(self, x):
