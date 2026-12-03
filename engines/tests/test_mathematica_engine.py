@@ -24,6 +24,7 @@ from engines.tests.mutants import unseen_mutants
 from exprcore.assumptions import declare_function, true
 from exprcore.core import FunctionKind, Lambda, Many, declare_kind
 from exprcore.normalising import declare_properties, normalise
+from exprcore_logic import And, Or
 from exprcore_numbers import Add, Mul, NumberKind
 
 join, meet, scale, inverse, nonzero, Term, Count = _abstract("Join", "Meet", "Scale", "Inverse", "Nonzero", "Term", "Count")
@@ -115,6 +116,19 @@ def test_an_evaluate_without_a_native_head_is_refused_and_one_with_it_runs():
 
     n = NumberKind("n")
     assert Numbers(system_of(Add, Mul, without_properties=["repetition"])).reduce(Add(2, Mul(3, n, 4), 5)) in (Add(7, Mul(12, n)), Add(Mul(12, n), 7))
+
+
+def test_an_application_of_no_arguments_or_one_reduces_as_normalise_reduces_it():
+    class Numbers(MathematicaEngine):
+        native = {Add: "Plus", Mul: "Times"}
+
+    n = NumberKind("n")
+    cases = [(Mathematica, system(), [join(), meet(), join(x), meet(x)]), (Numbers, system_of(Add, Mul, without_properties=["repetition"]), [Add(), Mul(), Add(n), Mul(n)])]
+    if not system_of(And, Or).evaluators:
+        cases.append((Mathematica, system_of(And, Or), [And(), Or(), And(Or())]))
+    for engine, chosen, es in cases:
+        loaded = engine(chosen)
+        assert [loaded.system.in_order(loaded.reduce(e)) for e in es] == [normalise(e) for e in es]
 
 
 def test_the_shim_does_not_import_the_conformance_functions():

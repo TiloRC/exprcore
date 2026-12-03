@@ -266,9 +266,12 @@ class MathematicaEngine:
             params = [f"{L}[{self._kind(p)},{c}p{i}_]" for i, p in enumerate(F.kind.inputs)]
             values = ",".join(f"{c}p{i}" for i in range(len(params)))
             return [(f"{head}[{','.join(params)}]", f"{L}[{out},{fn}[{values}]]")]
+        empty = [(f"{head}[]", self._template(r.pattern.args[1], [])) for r in self.system.rules if fn is None
+                 and r.pattern.head == F and len(r.pattern.args) == 2 and r.condition is None
+                 and r.replacement == r.pattern.args[0] and not _symbols(r.pattern.args[1]) & set(r.variables)][:1]
         if F not in self.system.commutative:
-            return [(f"{head}[{c}a___,{head}[{c}b___],{c}z___]", f"{head}[{c}a,{c}b,{c}z]"), (f"{head}[{c}x_]", f"{c}x")]
-        rules = [(f"{head}[{head}[{c}b___],{c}r___]", f"{head}[{c}b,{c}r]")]
+            return [*empty, (f"{head}[{c}a___,{head}[{c}b___],{c}z___]", f"{head}[{c}a,{c}b,{c}z]"), (f"{head}[{c}x_]", f"{c}x")]
+        rules = [*empty, (f"{head}[{head}[{c}b___],{c}r___]", f"{head}[{c}b,{c}r]")]
         if fn is not None:
             literal, values = f"{L}[{out},_]", f"Cases[{{{c}s}}, {L}[{out},{c}q_] :> {c}q]"
             merged = f"{head}[{L}[{out},{fn} @@ {values}], Sequence @@ DeleteCases[{{{c}s}}, {literal}]]"
