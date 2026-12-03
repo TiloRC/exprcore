@@ -1,5 +1,6 @@
 """An engine is a class: Engine(system) loads the system, and reduce(e, ask=None) returns e simplified.
 
+    >>> from exprcore.core import Lambda
     >>> from exprcore.rewriting import rewrite
     >>> from exprcore_numbers import Add, Mul, Ne, NumberKind, log
     >>> class RewriteEngine:
@@ -13,12 +14,56 @@
     >>> engine.reduce(Add(y, Mul(x, 1), 0)), engine.reduce(log(x) * 0, lambda condition: condition == Ne(x, 0))
     (Add(y, x), 0)
 
-A result is right where system.in_order gives what normalise gives.
+A result is right where system.in_order gives what normalise gives, so an engine need not flatten or sort its result.
 
     >>> system.in_order(engine.reduce(Add(y, Mul(x, 1), 0))) == normalise(Add(y, Mul(x, 1), 0))
     True
-"""
 
+A variable under an associative head binds one argument, never several or an application of that head; rewrite binds several.
+
+    >>> normalise(Add(x, y, x, y)), engine.reduce(Add(x, y, x, y))
+    (Add(Mul(2, x), Mul(2, y)), Mul(Add(x, y), 2))
+
+A rule holds in every order of the arguments of a commutative function, and matches any of its arguments in an application of more.
+
+    >>> [r.pattern for r in system_of(Add).rules][2:4], normalise(Add(0, y, x)), normalise(Add(y, x, y))
+    ([Add(a, 0), Add(a, a)], Add(x, y), Add(x, Mul(2, y)))
+
+Rules come more specific first, and where two match the same arguments the first one is applied.
+
+    >>> [r.name for r in system_of(Add).rules if r.name.startswith("add")]
+    ['add_copies_and_copies', 'add_copy_and_copies', 'add_identity', 'add_two_copies']
+    >>> system.in_order(RewriteEngine(system_of(Add, without_properties=["applied_twice"])).reduce(Add(x, x, x, x)))
+    Mul(4, x)
+
+An evaluator takes literals and returns a literal or None; for an associative function it may be given two literals at a time.
+
+    >>> system.evaluators[Add](NumberKind(2), NumberKind(3), NumberKind(4)), system.evaluators[Add](NumberKind(2), NumberKind(3))
+    (9, 5)
+
+An application of no arguments or one reduces as normalise reduces it.
+
+    >>> normalise(Add()), normalise(Mul()), normalise(Add(x))
+    (0, 1, x)
+
+always_holds covers bindings built from the system; an input with another head or a symbol head needs rule_holds, called mid-reduction.
+
+    >>> from engines.conformance import abstract
+    >>> meet, inverse, z = abstract("Meet", "Inverse", "z")
+    >>> absorbing = [r for r in system_of(meet).rules if r.name == "meet_absorbing"][0]
+    >>> always_holds(absorbing, system_of(meet)), rule_holds(absorbing, {absorbing.variables[0]: inverse(z)})
+    (True, False)
+
+Nothing under a Lambda is rewritten.
+
+    >>> normalise(Lambda((x,), Add(x, 0)))
+    Lambda(x, Add(x, 0))
+
+An engine may also have these, with reduce(e, ask) == from_engine(reduce_term(to_engine(e), ask)); the benchmark times each part.
+
+    >>> OPTIONAL
+    ('to_engine', 'reduce_term', 'from_engine', 'callback_seconds', 'close')
+"""
 from __future__ import annotations
 
 from types import MappingProxyType
@@ -29,9 +74,10 @@ from exprcore.assumptions._domains import _evaluations
 from exprcore.core import Expr
 from exprcore.normalising import normalise, property_rules
 
-__all__ = ["System", "always_holds", "functions_for", "reduced", "rule_holds", "system_of"]
+__all__ = ["OPTIONAL", "System", "always_holds", "functions_for", "reduced", "rule_holds", "system_of"]
 
 _constructed = {}
+OPTIONAL = ("to_engine", "reduce_term", "from_engine", "callback_seconds", "close")
 
 _AC = ("is_associative", "is_commutative")
 _PROPERTY_OF_RULE = {
@@ -75,21 +121,31 @@ def _functions_in(e):
     return found
 
 
+def _size(e):
+    stack, size = [e], 0
+    while stack:
+        e = stack.pop()
+        size += 1
+        if not e.is_atom:
+            stack.extend(e.args)
+    return size
+
+
 class System:
-    __slots__ = ("_allows", "associative", "commutative", "evaluators", "functions", "rules")
+    __slots__ = ("associative", "commutative", "evaluators", "functions", "rules")
 
     def __init__(self, functions, allows):
-        functions = tuple(dict.fromkeys(functions))
         for F in functions:
             if not (isinstance(F, Expr) and _is_declared_function(F)):
                 raise TypeError(f"system_of expects declared functions, got {F!r}")
+        functions = _closed(functions, allows)
         set_ = object.__setattr__
         set_(self, "functions", functions)
         set_(self, "associative", tuple(F for F in functions if F.properties.is_associative and allows(F, _AC[0])))
         set_(self, "commutative", tuple(F for F in functions if F.properties.is_commutative and allows(F, _AC[1])))
         set_(self, "evaluators", MappingProxyType({F: _evaluations[F] for F in functions if F in _evaluations}))
-        set_(self, "rules", tuple(r for F in functions for r in property_rules(F) if allows(F, _property_of(F, r))))
-        set_(self, "_allows", allows)
+        rules = [sorted((r for r in property_rules(F) if allows(F, _property_of(F, r))), key=lambda r: -_size(r.pattern)) for F in functions]
+        set_(self, "rules", tuple(r for group in rules for r in group))
 
     def __setattr__(self, attribute, value):
         raise AttributeError("a System cannot be changed")
@@ -110,23 +166,23 @@ class System:
 
 
 def system_of(*functions: Expr, only_properties=None, without_properties=None) -> System:
-    """Gather what the functions declare, after the chosen properties filter it, as the data an engine rewrites with.
+    """Gather what the functions, and those in the replacements of their rules, declare, after the chosen properties filter it.
 
     >>> from exprcore_logic import And
     >>> from exprcore_numbers import Add, NumberKind, Pow, log
     >>> system = system_of(Add, And, Pow, log)
     >>> system.functions, system.associative, system.commutative
-    ((Add, And, Pow, log), (Add, And), (Add, And))
+    ((Add, And, Pow, log, Mul), (Add, And, Mul), (Add, And, Mul))
     >>> list(system.evaluators), system.evaluators[Pow](NumberKind(2), NumberKind(3))
-    ([Add, Pow], 8)
-    >>> [r.name for r in system.rules]
-    ['add_identity', 'add_two_copies', 'add_copy_and_copies', 'add_copies_and_copies', 'and_identity', 'and_absorbing', 'and_idempotent', 'pow_applied_twice']
+    ([Add, Pow, Mul], 8)
+    >>> [r.name for r in system.rules][:8]
+    ['add_copies_and_copies', 'add_copy_and_copies', 'add_identity', 'add_two_copies', 'and_identity', 'and_absorbing', 'and_idempotent', 'pow_applied_twice']
     >>> [r.name for r in system_of(Add, And, without_properties=["repetition", ("absorbing_element", And)]).rules]
     ['add_identity', 'and_identity']
 
     A rule is data. Each symbol in it is a variable; each symbol in an expression to reduce is a constant.
 
-    >>> r = system.rules[2]
+    >>> r = system.rules[1]
     >>> r.pattern, r.replacement, r.condition, r.variables, r.erased
     (Add(a, Mul(m, a)), Mul(Add(1, m), a), None, (a, m), ())
     """
@@ -188,10 +244,11 @@ def always_holds(rule, system: System) -> bool:
     """Whether rule_holds is True for every binding to expressions of the system's functions, symbols and literals.
 
     >>> from exprcore_numbers import Add, Mul, log
-    >>> [(r.name, always_holds(r, system_of(Add, Mul))) for r in system_of(Add, Mul).rules][:2]
-    [('add_identity', True), ('add_two_copies', True)]
+    >>> from engines.conformance import abstract
+    >>> [(r.name, always_holds(r, system_of(*abstract("Meet")))) for r in system_of(*abstract("Meet")).rules]
+    [('meet_identity', True), ('meet_absorbing', True), ('meet_idempotent', True)]
     >>> [r.name for r in system_of(Mul, log).rules if not always_holds(r, system_of(Mul, log))]
-    ['mul_absorbing', 'mul_copy_and_copies', 'mul_copies_and_copies']
+    ['mul_copies_and_copies', 'mul_copy_and_copies', 'mul_absorbing', 'pow_applied_twice']
     """
     return rule.condition is None and (not rule.erased or all(domain(F) == true for F in system.functions))
 

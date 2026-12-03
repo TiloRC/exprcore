@@ -7,6 +7,7 @@ import pytest
 
 from engines.conformance import abstract, conformance_cases, engine_failures, selection
 from engines.system import functions_for, reduced, system_of
+from engines.tests.mutants import CHOSEN, unseen_mutants
 from exprcore.normalising import normalise, property_rules
 from exprcore.rewriting import rewrite
 from exprcore_logic import And
@@ -43,10 +44,17 @@ def fresh_recording():
 
 def test_a_system_gathers_what_its_functions_declare():
     system = system_of(Add, Pow, log, And)
-    assert system.functions == (Add, Pow, log, And)
-    assert system.associative == system.commutative == (Add, And)
-    assert set(system.evaluators) == {Add, Pow}
-    assert [repr(r) for r in system.rules] == [repr(r) for F in (Add, Pow, log, And) for r in property_rules(F)]
+    assert system.functions == (Add, Pow, log, And, Mul)
+    assert system.associative == system.commutative == (Add, And, Mul)
+    assert set(system.evaluators) == {Add, Pow, Mul}
+    assert {repr(r) for r in system.rules} == {repr(r) for F in system.functions for r in property_rules(F)}
+
+
+def test_a_system_has_the_functions_of_the_replacements_of_its_rules_and_their_rules_more_specific_first():
+    join, scale = abstract("Join", "Scale")
+    system = system_of(join)
+    assert system.functions[:2] == (join, scale) and {F.name for F in system.functions[2:]} == {"CountPlus", "CountTimes"}
+    assert [r.name for r in system.rules][:4] == ["join_copies_and_copies", "join_copy_and_copies", "join_identity", "join_two_copies"]
 
 
 def test_a_system_keeps_the_chosen_properties():
@@ -96,13 +104,17 @@ def test_the_result_of_an_engine_is_put_in_the_order_of_exprcore():
 
 def test_the_cases_cover_each_selection_shape_and_ask():
     names = [name for name, *_ in conformance_cases()]
-    assert len(names) == 300
+    assert len(names) == 300 + len(CHOSEN) == 408
     for chosen in ("ac", "identity", "absorbing", "idempotent", "repetition", "applied_twice", "all"):
         assert sum(name.startswith(chosen + ",") for name in names) > 20
 
 
-def test_rewrite_disagrees_on_twenty_cases():
-    assert len(engine_failures(RewriteEngine)) == 20
+def test_rewrite_disagrees_on_seventeen_cases():
+    assert len(engine_failures(RewriteEngine)) == 17
+
+
+def test_the_chosen_cases_see_each_rule_missing_and_each_misuse_of_ask_but_rewrite_does_not_use_evaluators():
+    assert unseen_mutants(RewriteEngine) == ["no evaluators"]
 
 
 join, meet, scale, inverse, x_, z_ = abstract("Join", "Meet", "Scale", "Inverse", "x", "z")
@@ -117,10 +129,14 @@ def test_rewrite_flattens_one_level_only():
     assert engine_failures(RewriteEngine, case(meet(meet(x_, z_), x_), "idempotent")) == []
 
 
-def test_two_copies_of_copies_are_copies_of_copies_without_applied_twice():
-    [(_, expected, result)] = engine_failures(RewriteEngine, case(join(z_, z_, z_, z_), "repetition"))
+def test_two_copies_of_copies_are_copies_of_copies_only_where_the_more_specific_rule_comes_first():
+    class Reversed(RewriteEngine):
+        def __init__(self, system):
+            self.rules = system.rules[::-1]
+
+    assert engine_failures(RewriteEngine, case(join(z_, z_, z_, z_), "repetition")) == []
+    [(_, expected, result)] = engine_failures(Reversed, case(join(z_, z_, z_, z_), "repetition"))
     assert (expected, result) == (scale(4, z_), scale(2, scale(2, z_)))
-    assert engine_failures(RewriteEngine, case(join(z_, z_, z_, z_))) == []
 
 
 def test_rewrite_absorbs_each_argument_that_has_a_value():

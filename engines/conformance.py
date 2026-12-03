@@ -6,7 +6,7 @@
     ...     def reduce(self, e, ask=None):
     ...         return e
     >>> len(engine_failures(Unchanged))
-    86
+    148
     >>> join, meet, scale, x, y = abstract("Join", "Meet", "Scale", "x", "y")
     >>> join(x, scale(2, x), 0), meet(x, x, 1, y), scale(2, scale(3, y))
     (Join(x, Scale(2, x), 0), Meet(x, x, 1, y), Scale(2, Scale(3, y)))
@@ -59,7 +59,12 @@ def _declare():
     declare_properties(meet, is_associative=True, is_commutative=True, is_idempotent=True, identity_element=0, absorbing_element=1)
     nonzero = declare_function("Nonzero", t, returns=BoolKind, domain=true, evaluate=lambda u: true if u.value else false)
     inverse = declare_function("Inverse", t, returns=Term, domain=nonzero(t))
-    _declared.update(Term=Term, Count=Count, Join=join, Meet=meet, Scale=scale, Nonzero=nonzero, Inverse=inverse)
+    flip = declare_function("Flip", t, returns=Term, domain=true)
+    declare_properties(flip, applied_twice={flip(flip(t)): t}, applied_twice_when=nonzero(t))
+    _declared.update(
+        Term=Term, Count=Count, Join=join, Meet=meet, Scale=scale, Nonzero=nonzero, Inverse=inverse, Flip=flip,
+        CountPlus=plus, CountTimes=times, n=Count("n"),
+    )
 
 
 def abstract(*names):
@@ -109,15 +114,38 @@ def random_expression(rng, size, shape, symbols, partial=False):
     return tree(size)
 
 
+def _asks():
+    nonzero, x = abstract("Nonzero", "x")
+    return {
+        "no ask": None, "ask True": lambda condition: True,
+        "ask Nonzero(x)": lambda condition: True if condition == nonzero(x) else None, "ask False": lambda condition: False,
+    }
+
+
+def _chosen():
+    join, meet, scale, flip, inverse, plus, times, n, x, y, z, Term, Count = abstract(
+        "Join", "Meet", "Scale", "Flip", "Inverse", "CountPlus", "CountTimes", "n", "x", "y", "z", "Term", "Count",
+    )
+    yield from (flip(flip(x)), flip(flip(z)), flip(flip(Term(0))), flip(flip(Term(2))), flip(flip(flip(x))), join(flip(flip(x)), x))
+    yield from (meet(inverse(x), 1), meet(inverse(z), 1), join(inverse(x), inverse(x)), join(x, 0), meet(y, 0))
+    yield from (join(x, y, x, y), join(scale(2, x), scale(3, x)), join(y, scale(2, y)), join(z, z, z, z), scale(2, scale(3, y)))
+    yield from (meet(join(Term(2), Term(-1)), y), meet(x, meet(y, x)), scale(plus(n, 0), x), scale(times(n, 1), x))
+    yield from (join(), meet(), join(x), meet(inverse(z)), scale(2, join()), Lambda((x,), join(x, 0)), Lambda((x,), meet(inverse(x), 1)))
+
+
 def conformance_cases(seed=0, count=300):
-    x, y, z, nonzero = abstract("x", "y", "z", "Nonzero")
-    asks = {"no ask": None, "ask True": lambda condition: True, "ask Nonzero(x)": lambda condition: condition == nonzero(x)}
+    """Seeded random expressions, then chosen ones under each ask, each with its ask and chosen properties."""
+    x, y, z = abstract("x", "y", "z")
+    asks = _asks()
     rng = random.Random(seed)
     for i in range(count):
         chosen = rng.choice(list(SELECTIONS))
-        shape, ask = rng.choice(SHAPES), rng.choice(list(asks))
+        shape, ask = rng.choice(SHAPES), rng.choice(list(asks)[:3])
         e = random_expression(rng, rng.randrange(3, 30), shape, (x, y, z), partial=True)
         yield f"{chosen}, {ask}: {e!r}", e, asks[ask], selection(chosen)
+    for e in _chosen():
+        for ask in asks:
+            yield f"chosen, {ask}: {e!r}", e, asks[ask], {}
 
 
 def engine_failures(engine: type, cases=None) -> list:
