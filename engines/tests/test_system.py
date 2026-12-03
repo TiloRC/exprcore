@@ -104,17 +104,18 @@ def test_the_result_of_an_engine_is_put_in_the_order_of_exprcore():
 
 def test_the_cases_cover_each_selection_shape_and_ask():
     names = [name for name, *_ in conformance_cases()]
-    assert len(names) == 300 + len(CHOSEN) == 408
+    assert len(names) == 293 + len(CHOSEN) == 429
+    assert len(list(conformance_cases(divergent=True))) == 436
     for chosen in ("ac", "identity", "absorbing", "idempotent", "repetition", "applied_twice", "all"):
         assert sum(name.startswith(chosen + ",") for name in names) > 20
 
 
-def test_rewrite_disagrees_on_seventeen_cases():
-    assert len(engine_failures(RewriteEngine)) == 17
+def test_rewrite_disagrees_on_ten_cases():
+    assert len(engine_failures(RewriteEngine)) == 10
 
 
-def test_the_chosen_cases_see_each_rule_missing_and_each_misuse_of_ask_but_rewrite_does_not_use_evaluators():
-    assert unseen_mutants(RewriteEngine) == ["no evaluators"]
+def test_the_chosen_cases_see_each_mutant_but_those_of_evaluators_and_of_has_a_value_which_rewrite_does_not_use():
+    assert unseen_mutants(RewriteEngine) == ["no evaluators", "only the head of an erased argument checked", "integers wrap at 2**63"]
 
 
 join, meet, scale, inverse, x_, z_ = abstract("Join", "Meet", "Scale", "Inverse", "x", "z")
@@ -162,3 +163,9 @@ def test_no_package_shipped_in_the_wheel_imports_the_engines_or_what_they_wrap(p
 def test_the_examples_in_the_docstrings(module):
     result = doctest.testmod(importlib.import_module(module), optionflags=doctest.ELLIPSIS)
     assert result.failed == 0 and result.attempted > 0
+
+
+def test_a_head_outside_the_system_is_one_the_engine_does_not_know():
+    meet, inverse, x_ = abstract("Meet", "Inverse", "x")
+    assert reduced(Recording, meet(inverse(x_), 1), outside=(inverse,)) == meet(1, inverse(x_))
+    assert inverse not in Recording.systems[-1].functions

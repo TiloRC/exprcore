@@ -6,7 +6,13 @@
     ...     def reduce(self, e, ask=None):
     ...         return e
     >>> len(engine_failures(Unchanged))
-    148
+    152
+
+Seven random cases are left out, so a correct engine has no failures: there a rule absorbs each argument with a value, normalise all or none.
+
+    >>> _, e, ask, chosen = list(conformance_cases(divergent=True))[DIVERGENT[4]]
+    >>> e, normalise(e, ask, **chosen)
+    (Meet(2, z, 2, x, y, 1, y, x, 0, y, y, Inverse(y), y, z), Meet(1, x, x, y, y, y, y, y, z, z, Inverse(y)))
     >>> join, meet, scale, x, y = abstract("Join", "Meet", "Scale", "x", "y")
     >>> join(x, scale(2, x), 0), meet(x, x, 1, y), scale(2, scale(3, y))
     (Join(x, Scale(2, x), 0), Meet(x, x, 1, y), Scale(2, Scale(3, y)))
@@ -21,13 +27,13 @@ import math
 import random
 
 from exprcore.assumptions import BoolKind, declare_function, false, true
-from exprcore.core import Lambda, Many, declare_kind
+from exprcore.core import FunctionKind, Lambda, Many, declare_kind
 
 from exprcore.normalising import declare_properties, normalise
 
 from .system import reduced
 
-__all__ = ["SELECTIONS", "SHAPES", "abstract", "conformance_cases", "engine_failures", "random_expression", "selection"]
+__all__ = ["DIVERGENT", "SELECTIONS", "SHAPES", "abstract", "conformance_cases", "engine_failures", "random_expression", "selection"]
 
 _declared = {}
 _AC = ["is_associative", "is_commutative"]
@@ -41,6 +47,7 @@ SELECTIONS = {
     "all": {},
 }
 SHAPES = ("wide", "chain", "tree")
+DIVERGENT = (1, 7, 65, 85, 109, 134, 276)
 
 
 def _declare():
@@ -126,6 +133,13 @@ def _chosen():
     join, meet, scale, flip, inverse, plus, times, n, x, y, z, Term, Count = abstract(
         "Join", "Meet", "Scale", "Flip", "Inverse", "CountPlus", "CountTimes", "n", "x", "y", "z", "Term", "Count",
     )
+    g = FunctionKind((Term,), Term)("g")
+    yield from ((e, {"outside": (inverse,)}) for e in (meet(inverse(x), 1), join(meet(inverse(z), 1), x), meet(flip(inverse(x)), 1)))
+    yield from ((e, {}) for e in (meet(g(z), 1), meet(scale(2, inverse(x)), 1), join(Term(2**62), Term(2**62), x), scale(Count(2**40), Term(2**40))))
+    yield from ((e, {}) for e in _chosen_inside(join, meet, scale, flip, inverse, plus, times, n, x, y, z, Term))
+
+
+def _chosen_inside(join, meet, scale, flip, inverse, plus, times, n, x, y, z, Term):
     yield from (flip(flip(x)), flip(flip(z)), flip(flip(Term(0))), flip(flip(Term(2))), flip(flip(flip(x))), join(flip(flip(x)), x))
     yield from (meet(inverse(x), 1), meet(inverse(z), 1), join(inverse(x), inverse(x)), join(x, 0), meet(y, 0))
     yield from (join(x, y, x, y), join(scale(2, x), scale(3, x)), join(y, scale(2, y)), join(z, z, z, z), scale(2, scale(3, y)))
@@ -133,7 +147,7 @@ def _chosen():
     yield from (join(), meet(), join(x), meet(inverse(z)), scale(2, join()), Lambda((x,), join(x, 0)), Lambda((x,), meet(inverse(x), 1)))
 
 
-def conformance_cases(seed=0, count=300):
+def conformance_cases(seed=0, count=300, divergent=False):
     """Seeded random expressions, then chosen ones under each ask, each with its ask and chosen properties."""
     x, y, z = abstract("x", "y", "z")
     asks = _asks()
@@ -142,17 +156,18 @@ def conformance_cases(seed=0, count=300):
         chosen = rng.choice(list(SELECTIONS))
         shape, ask = rng.choice(SHAPES), rng.choice(list(asks)[:3])
         e = random_expression(rng, rng.randrange(3, 30), shape, (x, y, z), partial=True)
-        yield f"{chosen}, {ask}: {e!r}", e, asks[ask], selection(chosen)
-    for e in _chosen():
+        if divergent or i not in DIVERGENT:
+            yield f"{chosen}, {ask}: {e!r}", e, asks[ask], selection(chosen)
+    for e, chosen in _chosen():
         for ask in asks:
-            yield f"chosen, {ask}: {e!r}", e, asks[ask], {}
+            yield f"chosen, {ask}: {e!r}", e, asks[ask], chosen
 
 
 def engine_failures(engine: type, cases=None) -> list:
     """The (case, expected, result) where reduced(engine, e, ask) is not normalise(e, ask); result may be an exception."""
     failures = []
     for name, e, ask, chosen in conformance_cases() if cases is None else cases:
-        expected = normalise(e, ask, **chosen)
+        expected = normalise(e, ask, **{name: value for name, value in chosen.items() if name != "outside"})
         try:
             result = reduced(engine, e, ask, **chosen)
         except Exception as error:

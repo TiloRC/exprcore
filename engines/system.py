@@ -24,22 +24,41 @@ A variable under an associative head binds one argument, never several or an app
     >>> normalise(Add(x, y, x, y)), engine.reduce(Add(x, y, x, y))
     (Add(Mul(2, x), Mul(2, y)), Mul(Add(x, y), 2))
 
-A rule holds in every order of the arguments of a commutative function, and matches any of its arguments in an application of more.
+A rule holds in every order of a commutative function's arguments and matches any two of more; given in one order, it is refused for an associative-only one.
 
     >>> [r.pattern for r in system_of(Add).rules][2:4], normalise(Add(0, y, x)), normalise(Add(y, x, y))
     ([Add(a, 0), Add(a, a)], Add(x, y), Add(x, Mul(2, y)))
 
-Rules come more specific first, and where two match the same arguments the first one is applied.
+Rules come more specific first; where two match the same arguments the first is applied, and any order of rewriting until none applies is allowed.
 
     >>> [r.name for r in system_of(Add).rules if r.name.startswith("add")]
     ['add_copies_and_copies', 'add_copy_and_copies', 'add_identity', 'add_two_copies']
     >>> system.in_order(RewriteEngine(system_of(Add, without_properties=["applied_twice"])).reduce(Add(x, x, x, x)))
     Mul(4, x)
 
-An evaluator takes literals and returns a literal or None; for an associative function it may be given two literals at a time.
+Pattern variables have kinds, and match only expressions of their kind.
+
+    >>> from engines.conformance import abstract
+    >>> join, meet, inverse, nonzero, Term, Count, z = abstract("Join", "Meet", "Inverse", "Nonzero", "Term", "Count", "z")
+    >>> [(v, v.kind) for v in system_of(join).rules[1].variables]
+    [(a, Term), (m, Count)]
+
+Symbols are unknown at load, may have any name, and are distinct across kinds; literals are of the kind's Python types, integers unbounded.
+
+    >>> Term("x") == Count("x"), normalise(join(Term(2**62), Term(2**62), Term("a b")))
+    (False, Join(9223372036854775808, a b))
+
+signature(F) gives the kinds of F's arguments, whether it takes any number of them, and the kind it returns.
+
+    >>> signature(join), signature(abstract("Scale")[0])
+    (((Term,), True, Term), ((Count, Term), False, Term))
+
+An evaluator takes literals and returns a literal or None; for an associative function it may be given two at a time; in_order evaluates the rest.
 
     >>> system.evaluators[Add](NumberKind(2), NumberKind(3), NumberKind(4)), system.evaluators[Add](NumberKind(2), NumberKind(3))
     (9, 5)
+    >>> normalise(meet(join(Term(2), Term(-1)), z)), system_of(join, meet).in_order(meet(join(Term(2), Term(-1)), z))
+    (1, Meet(1, z))
 
 An application of no arguments or one reduces as normalise reduces it.
 
@@ -48,18 +67,21 @@ An application of no arguments or one reduces as normalise reduces it.
 
 always_holds covers bindings built from the system; an input with another head or a symbol head needs rule_holds, called mid-reduction.
 
-    >>> from engines.conformance import abstract
-    >>> meet, inverse, z = abstract("Meet", "Inverse", "z")
     >>> absorbing = [r for r in system_of(meet).rules if r.name == "meet_absorbing"][0]
     >>> always_holds(absorbing, system_of(meet)), rule_holds(absorbing, {absorbing.variables[0]: inverse(z)})
     (True, False)
+
+ask returns True, False or None, and only True lets a rule apply; it belongs to one call, must not be kept, and may call normalise.
+
+    >>> rule_holds(absorbing, {absorbing.variables[0]: inverse(z)}, lambda c: None), rule_holds(absorbing, {absorbing.variables[0]: inverse(z)}, lambda c: c == nonzero(z))
+    (False, True)
 
 Nothing under a Lambda is rewritten.
 
     >>> normalise(Lambda((x,), Add(x, 0)))
     Lambda(x, Add(x, 0))
 
-An engine may also have these, with reduce(e, ask) == from_engine(reduce_term(to_engine(e), ask)); the benchmark times each part.
+Optional: reduce(e, ask) == from_engine(reduce_term(to_engine(e), ask)), callback_seconds sums time in Python called back, close frees the engine.
 
     >>> OPTIONAL
     ('to_engine', 'reduce_term', 'from_engine', 'callback_seconds', 'close')
@@ -71,10 +93,10 @@ from typing import Callable
 
 from exprcore.assumptions import _has_a_value, domain, false, true
 from exprcore.assumptions._domains import _evaluations
-from exprcore.core import Expr
+from exprcore.core import Expr, Many
 from exprcore.normalising import normalise, property_rules
 
-__all__ = ["OPTIONAL", "System", "always_holds", "functions_for", "reduced", "rule_holds", "system_of"]
+__all__ = ["OPTIONAL", "System", "always_holds", "functions_for", "reduced", "rule_holds", "signature", "system_of"]
 
 _constructed = {}
 OPTIONAL = ("to_engine", "reduce_term", "from_engine", "callback_seconds", "close")
@@ -240,6 +262,18 @@ def rule_holds(rule, bindings: dict, ask: Callable[[Expr], bool | None] | None =
     return all(_has_a_value(bindings[v], holds) for v in rule.erased)
 
 
+def signature(F: Expr) -> tuple:
+    """The kinds of F's arguments, whether it takes any number of them, and the kind it returns.
+
+    >>> from exprcore_numbers import Add, Pow
+    >>> signature(Add), signature(Pow)
+    (((NumberKind,), True, NumberKind), ((NumberKind, NumberKind), False, NumberKind))
+    """
+    variadic = [getattr(p, "family", None) is Many for p in F.kind.inputs]
+    kinds = tuple(p.params[0] if many else p for p, many in zip(F.kind.inputs, variadic))
+    return kinds, any(variadic), F.kind.output
+
+
 def always_holds(rule, system: System) -> bool:
     """Whether rule_holds is True for every binding to expressions of the system's functions, symbols and literals.
 
@@ -261,8 +295,8 @@ def _substituted(e, bindings):
     return _substituted(e.head, bindings)(*(_substituted(arg, bindings) for arg in e.args))
 
 
-def reduced(engine: type, e: Expr, ask: Callable[[Expr], bool | None] | None = None, **chosen) -> Expr:
-    """engine(system).reduce(e, ask) in exprcore's order, for the system of functions_for(e); each engine is constructed once per system.
+def reduced(engine: type, e: Expr, ask: Callable[[Expr], bool | None] | None = None, outside=(), **chosen) -> Expr:
+    """engine(system).reduce(e, ask) in exprcore's order, for the system of functions_for(e) less those outside; each engine is constructed once per system.
 
     >>> from exprcore.rewriting import rewrite
     >>> from exprcore_numbers import Add, Mul, NumberKind
@@ -275,7 +309,7 @@ def reduced(engine: type, e: Expr, ask: Callable[[Expr], bool | None] | None = N
     >>> reduced(RewriteEngine, Add(y, Mul(x, 1), 0)), reduced(RewriteEngine, Add(y, x, x), only_properties=["is_commutative"])
     (Add(x, y), Add(x, x, y))
     """
-    functions = functions_for(e, **chosen)
+    functions = tuple(F for F in functions_for(e, **chosen) if F not in outside)
     key = (engine, functions, repr(chosen))
     if key not in _constructed:
         system = system_of(*functions, **chosen)
