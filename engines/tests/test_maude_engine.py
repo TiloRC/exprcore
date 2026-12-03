@@ -4,6 +4,7 @@ maude = pytest.importorskip("maude")
 
 from engines.maude_engine import MaudeEngine
 from engines.conformance import abstract as _abstract
+from engines.conformance import DIVERGENT
 from engines.conformance import conformance_cases as _cases
 from engines.conformance import engine_failures
 from engines.conformance import selection as _selection
@@ -37,15 +38,15 @@ class Native(MaudeEngine):
     native = {join: "{0} + {1}", meet: "gcd({0}, {1})", scale: "{0} * {1}", plus: "{0} + {1}", times: "{0} * {1}"}
 
 
-def test_maude_disagrees_on_seven_cases_where_an_absorbing_rule_meets_an_argument_without_a_value():
-    failures = engine_failures(MaudeEngine)
-    assert len(failures) == 7
-    assert all(name.startswith(("absorbing,", "all,")) and "Inverse" in name for name, *_ in failures)
-    assert engine_failures(MaudeEngine, [(n, e, a, {"without_properties": ["absorbing_element"]}) for n, e, a, _ in _cases()]) == []
+def test_maude_agrees_with_normalise_except_on_the_divergent_cases():
+    assert engine_failures(MaudeEngine) == []
+    cases = list(_cases(divergent=True))
+    assert [name for name, *_ in engine_failures(MaudeEngine, cases)] == [cases[i][0] for i in DIVERGENT]
 
 
 def test_each_mutant_of_maude_fails_a_chosen_case():
     assert unseen_mutants(MaudeEngine) == []
+    assert unseen_mutants(Native) == ["integers wrap at 2**63"]
 
 
 def test_the_absorbing_rule_absorbs_each_argument_that_has_a_value():
