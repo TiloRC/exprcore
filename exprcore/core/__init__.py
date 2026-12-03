@@ -8,6 +8,7 @@ from ._compiled import (
     _calling_with_returns,
     _compare_expressions,
     _set_properties,
+    _Streaming,
     declare_constant,
     declare_function,
     declare_kind,
