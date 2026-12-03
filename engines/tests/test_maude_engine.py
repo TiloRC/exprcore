@@ -215,6 +215,9 @@ def test_a_wide_input_is_one_application_and_a_deep_one_is_refused_before_maude_
     assert engine().reduce(deep) == deep
     with pytest.raises(ValueError, match="deeper than 2000"):
         engine().reduce(inverse(deep))
+    wide = declare_function("MaudeWide", Many(Term), returns=Term, domain=true)
+    with pytest.raises(ValueError, match="each argument of a foreign or free function adds a level"):
+        engine().reduce(wide(*[x] * 2001))
 
 
 def test_nothing_under_a_lambda_is_rewritten():
@@ -273,3 +276,28 @@ def test_where_two_rules_match_maude_applies_the_first():
     two_copies_first = sorted(system.rules, key=lambda r: r.name != "join_two_copies")
     assert set(MaudeEngine(system).reduce(e).args) == {Term(0), s23, scale(4, s16)}
     assert set(MaudeEngine(_with(system, rules=tuple(two_copies_first))).reduce(e).args) == {Term(0), s23, scale(2, scale(2, s16))}
+
+
+def test_a_term_made_before_reduce_cleared_the_table_is_refused():
+    class Forgetful(MaudeEngine):
+        remembered = 10
+
+    reducing = Forgetful(system_of(join, meet))
+    a, b = Term("keep_a"), Term("keep_b")
+    term = reducing.to_engine(join(a, b, a))
+    reduced_before = reducing.reduce_term(term)
+    for i in range(20):
+        reducing.reduce(join(Term(f"fresh{i}"), 0))
+    with pytest.raises(ValueError, match="call to_engine again"):
+        reducing.reduce_term(term)
+    with pytest.raises(ValueError, match="call to_engine again"):
+        reducing.from_engine(reduced_before)
+    assert set(reducing.from_engine(reducing.reduce_term(reducing.to_engine(join(a, b, a)))).args) == {b, scale(2, a)}
+
+
+def test_an_application_of_no_arguments_or_one_reduces_as_normalise_reduces_it():
+    from exprcore.assumptions import BoolKind
+    from exprcore_logic import And, Or
+    p = BoolKind("p")
+    for e in (And(), Or(), join(), meet(), Add(), Mul(), And(p), join(x), Add(NumberKind("x"))):
+        assert reduced(MaudeEngine, e) == normalise(e), e

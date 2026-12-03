@@ -551,6 +551,79 @@ class Deep(StandIn):
         return self.reduce_term(term, ask)
 
 
+PAIRS = (250, 500, 1000, 2000)
+PAIRS_COLUMNS = ["engine", "n", "status", "reduce_ms", "own_ms", "callback_ms"]
+
+
+def pairs_expression(n):
+    arguments = list(_abstract(*(f"s{i}" for i in range(n // 2)))) * 2
+    random.Random(f"pairs {n}").shuffle(arguments)
+    return JOIN(*arguments)
+
+
+def pairs_child(connection, engine_class, n):
+    os.setpgrp()
+    try:
+        e = pairs_expression(n)
+        system = cell_system([e], {})
+        engine = engine_class and engine_class(system)
+        connection.send(("loaded",))
+        result, seconds = timed_once(engine.reduce if engine else normalise, e)
+        if system.in_order(result) != normalise(e):
+            raise ValueError("disagrees with normalise")
+        connection.send(("reduced", seconds))
+        if hasattr(engine, TO_ENGINE):
+            term = engine.to_engine(e)
+            engine.callback_seconds = 0.0
+            _, seconds = timed_once(engine.reduce_term, term)
+            connection.send(("own", seconds - engine.callback_seconds, engine.callback_seconds))
+    except BaseException as error:
+        connection.send(("error", type(error).__name__))
+    connection.close()
+
+
+def run_pairs(engines, args):
+    rows = []
+    for name, engine in engines.items():
+        for n in PAIRS:
+            row = {"engine": name, "n": n, "status": engine if isinstance(engine, str) else "ok"}
+            rows.append(row)
+            if isinstance(engine, str):
+                continue
+            ours, theirs = multiprocessing.Pipe(duplex=False)
+            process = multiprocessing.get_context("fork").Process(target=pairs_child, args=(theirs, engine, n))
+            process.start()
+            theirs.close()
+            wait = max(60.0, args.limit)
+            while ours.poll(wait):
+                try:
+                    message = ours.recv()
+                except EOFError:
+                    break
+                wait = args.limit
+                if message[0] == "reduced":
+                    row["reduce_ms"] = f"{message[1] * 1e3:.1f}"
+                elif message[0] == "own":
+                    row.update(own_ms=f"{message[1] * 1e3:.1f}", callback_ms=f"{message[2] * 1e3:.1f}")
+                elif message[0] == "error":
+                    row["status"] = message[1]
+            else:
+                row["status"] = "timeout"
+            os.killpg(process.pid, signal.SIGKILL)
+            process.join()
+            ours.close()
+            print(row, file=sys.stderr)
+    return rows
+
+
+def pairs_report(rows, args):
+    lines = [[row.get(column, "") for column in PAIRS_COLUMNS] for row in rows]
+    return "\n".join([
+        f"pairs: Join of n arguments over n/2 symbols, each twice, shuffled; one reduction each, limit {args.limit:.0f} s; "
+        "own is reduce_term less callback_ms", "", *table(PAIRS_COLUMNS, lines), "",
+    ])
+
+
 def check(args):
     for shape in _SHAPES:
         for size in (10, 11, *SIZES):
@@ -605,7 +678,16 @@ def main():
     parser.add_argument("--shapes", help="comma separated subset of " + ",".join(_SHAPES))
     parser.add_argument("--sizes", help="comma separated subset of " + ",".join(map(str, SIZES)))
     parser.add_argument("--check", action="store_true", help="run the self-check")
+    parser.add_argument("--extra", choices=["pairs"], help="run only this extra measurement")
     args = parser.parse_args()
+    if args.extra == "pairs":
+        rows = run_pairs(engines_named(args.engines.split(",")), args)
+        with open(f"{args.out}.csv", "w", newline="") as file:
+            writer = csv.DictWriter(file, PAIRS_COLUMNS)
+            writer.writeheader()
+            writer.writerows(rows)
+        Path(f"{args.out}.txt").write_text(pairs_report(rows, args))
+        return
     if args.check:
         args.repeats, args.target = 2, 0.002
         check(args)

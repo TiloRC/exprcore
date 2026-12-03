@@ -125,7 +125,7 @@ class MaudeEngine:
         self._variadic = {F for F, shape in self._shapes.items() if shape == "variadic"}
         self._back = self._names_back()
         self._plain = _Loaded(self, guarded=False)
-        self._kept = len(self._atoms)
+        self._kept, self._generation = len(self._atoms), 0
         guarded = any(r.erased and always_holds(r, system) for r in system.rules)
         self._mixed = None if guarded else self._plain
 
@@ -203,6 +203,7 @@ class MaudeEngine:
         for e in self._atoms[self._kept:]:
             del self._atom_index[_key(e)]
         del self._atoms[self._kept:]
+        self._generation += 1
         self._int_literals.clear()
         for loaded in {self._plain, self._mixed} - {None}:
             loaded.integers.clear()
@@ -210,6 +211,15 @@ class MaudeEngine:
 
     def to_engine(self, e):
         """The Maude term of e: each symbol, literal, foreign head or Lambda an index into a table of this engine, which reduce may clear."""
+        term = self._term(e)
+        term.generation = self._generation
+        return term
+
+    def _current(self, term):
+        if getattr(term, "generation", self._generation) != self._generation:
+            raise ValueError("MaudeEngine cannot use a term made before reduce cleared its table of atoms: call to_engine again")
+
+    def _term(self, e):
         if self._mixed is self._plain:
             return self._plain.term(e)
         try:
@@ -221,6 +231,7 @@ class MaudeEngine:
 
     def reduce_term(self, term, ask=None):
         """term reduced by Maude, where a conditional rule asks rule_holds with this ask."""
+        self._current(term)
         term = term.copy()
         before = self._ask, self._error
         self._ask, self._error = ask, None
@@ -233,9 +244,11 @@ class MaudeEngine:
             self._running -= 1
         if error is not None:
             raise error
+        term.generation = self._generation
         return term
 
     def from_engine(self, term):
+        self._current(term)
         done, stack = [], [term]
         while stack:
             term = stack.pop()
@@ -355,6 +368,7 @@ class _Loaded:
                 f"  op {name} : {out} {out} -> {name}app [{attributes}] .", f"  op {name}empty : -> {out}base [ctor] .",
             ]
             arguments = [f"{out}lit", f"{out}lit"]
+            lines += [f"  eq {name}empty = {self.text(i, {})} ." for i in self.identities(F)]
         elif shape == "free":
             lines = [f"  op {name} : Args -> {out}base ."]
             arguments = ["Args"]
@@ -381,6 +395,14 @@ class _Loaded:
                 f"  ceq {name}empty = R:{out} if R:{out} := {name}evalempty .",
             ]
         return lines
+
+    def identities(self, F):
+        for r in self.system.rules:
+            if r.pattern.head == F and r.condition is None and len(r.pattern.args) == 2 and r.replacement in r.pattern.args:
+                identity = r.pattern.args[1 - r.pattern.args.index(r.replacement)]
+                if identity.is_atom and not identity.is_symbol:
+                    yield identity
+                    return
 
     def native_text(self, F, name, arguments, out):
         variables = [f"I{j}:Int" for j in range(len(arguments))]
@@ -519,7 +541,10 @@ class _Loaded:
                 raise _Foreign
             below = depth + (len(x.args) if shape in (None, "free") else 1)
             if below > e.deepest:
-                raise ValueError(f"MaudeEngine cannot reduce an expression deeper than {e.deepest}: Maude would overflow its stack")
+                raise ValueError(
+                    f"MaudeEngine cannot reduce an expression deeper than {e.deepest}, where each argument of a foreign or free "
+                    f"function adds a level, as Maude holds them as a list: Maude would overflow its stack"
+                )
             stack.append((x, None))
             stack.extend((a, below) for a in reversed(x.args))
         [term] = done
