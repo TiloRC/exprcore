@@ -418,7 +418,7 @@ def report(rows, engines, args, sizes, elapsed, caps):
     text = [
         "exprcore rewriting engines on random expressions over Join, Meet (any number of arguments) and Scale (two)",
         f"bench/bench_engines.py {' '.join(sys.argv[1:])}",
-        f"{time.strftime('%Y-%m-%d %H:%M')} on {platform.node()}, Python {platform.python_version()}, sizes {', '.join(map(str, sizes))}, "
+        f"{time.strftime('%Y-%m-%d %H:%MZ', time.gmtime())} on {platform.node()}, Python {platform.python_version()}, sizes {', '.join(map(str, sizes))}, "
         f"{args.expressions} expressions per cell, best of {args.repeats} repeats of {args.target * 1e3:g} ms "
         f"(a call slower than {args.repeats * args.target * 1e3:g} ms is timed once), limit {args.limit:g} s per reduction, "
         f"recursion limit {base}, took {elapsed / 60:.1f} min",
