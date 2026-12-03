@@ -11,17 +11,16 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from typing import Callable
 
-from exprcore.core import Expr, Many
+from exprcore.core import Expr, Many, is_lambda
 from engines.system import always_holds, rule_holds
-from exprcore.assumptions._domains import _evaluations
 
 __all__ = ["MathematicaEngine", "kernel_path", "stop_kernel"]
 
 _sessions = {}
 _contexts = itertools.count(1)
-_translated = None
 _limits = "$RecursionLimit = 100000, $IterationLimit = 1000000"
 _tokens = re.compile(r"[^\s\[\]{},]+|[\[\]{},]")
 
@@ -78,39 +77,23 @@ def _evaluate(code):
     return _kernel().evaluate(wlexpr(code) if isinstance(code, str) else code)
 
 
-def _translations():
-    global _translated
-    if _translated is None:
-        from engines.conformance import abstract
-        from engines.system import _closed
-
-        functions = _closed(abstract("Join", "Meet", "Scale"))
-        by_name = {F.name: F for F in functions}
-        heads = {"Join": "Plus", "Meet": "GCD", "Scale": "Times", "CountPlus": "Plus", "CountTimes": "Times"}
-        _translated = {_evaluations[by_name[name]]: head for name, head in heads.items()}
-    return _translated
-
-
-def _size(e):
-    return 1 if e.is_atom else 1 + sum(map(_size, e.args))
-
-
 def _symbols(e):
     return {e} if e.is_symbol else set() if e.is_atom else set().union(*map(_symbols, e.args))
 
 
 class MathematicaEngine:
-    """Each system is loaded once, into its own context of one kernel that the process shares."""
+    """Each system is loaded once, into its own context of one kernel that the process shares; native maps each function with an evaluate to a Wolfram Language head."""
+
+    native = {}
 
     def __init__(self, system):
         from wolframclient.language.expression import WLFunction, WLSymbol
 
-        translations = _translations()
-        untranslated = [F for F, evaluate in system.evaluators.items() if evaluate not in translations]
+        untranslated = [F for F in system.evaluators if F not in self.native]
         if untranslated:
             raise ValueError(
                 f"MathematicaEngine cannot evaluate literals of {', '.join(map(repr, untranslated))}: "
-                f"no Wolfram Language function is registered for their evaluate"
+                f"{type(self).__name__}.native gives no Wolfram Language head for them"
             )
         heads_of_rules = {r.pattern.head for r in system.rules}
         for F in system.associative:
@@ -129,12 +112,15 @@ class MathematicaEngine:
         self._wl_heads = {F: WLSymbol(head) for F, head in self._heads.items()}
         self._symbol, self._literal, self._other = f"{c}S", f"{c}L", f"{c}O"
         self._wl_symbol, self._wl_literal, self._wl_other = WLSymbol(self._symbol), WLSymbol(self._literal), WLSymbol(self._other)
-        self._conditional = [r for r in system.rules if not always_holds(r, system)]
+        self._guarded = {r for r in system.rules if r.erased and always_holds(r, system)}
+        self._conditional = [r for r in system.rules if r in self._guarded or not always_holds(r, system)]
+        self._wl_foreign = WLSymbol(f"{c}withforeign")
+        self.callback_seconds = 0.0
         self._helpers = []
         owned = {head: [] for head in self._heads.values()}
         for F in system.functions:
-            owned[self._heads[F]] += self._structure(F, translations)
-        for j, r in enumerate(sorted(system.rules, key=lambda r: -_size(r.pattern))):
+            owned[self._heads[F]] += self._structure(F)
+        for j, r in enumerate(system.rules):
             head, rule = self._rule(j, r)
             owned[head].append(rule)
         attributes = [f"SetAttributes[{self._heads[F]}, Orderless]" for F in system.commutative]
@@ -148,10 +134,6 @@ class MathematicaEngine:
             _evaluate(self._definitions)
             self._loaded_in = session
         return _evaluate(code)
-
-    def round_trip(self):
-        """One evaluation of Null in the kernel, for timing what each call costs."""
-        return _evaluate("Null")
 
     def close(self):
         """Remove this system's definitions from the kernel."""
@@ -198,8 +180,12 @@ class MathematicaEngine:
         return atom
 
     def to_engine(self, e: Expr):
-        """The expression of e, sent as WXF: the kernel's parser reads no deeper than 255; a symbol or a non-int literal is an index."""
-        done, stack = [], [e]
+        """The expression of e, sent as WXF: the kernel's parser reads no deeper than 255; a symbol, a lambda or a non-int literal is an index."""
+        term, foreign = self._converted(e)
+        return self._function(self._wl_foreign, term) if foreign and self._guarded else term
+
+    def _converted(self, e):
+        done, stack, foreign = [], [e], False
         while stack:
             item = stack.pop()
             if isinstance(item, tuple):
@@ -207,12 +193,13 @@ class MathematicaEngine:
                 args = done[len(done) - n:]
                 del done[len(done) - n:]
                 done.append(self._function(head, *args))
-            elif item.is_atom:
+            elif item.is_atom or is_lambda(item):
                 done.append(self._atom_of(item)[1])
             else:
+                foreign = foreign or not isinstance(self._heads.get(item.head), str)
                 stack.append((self._wl_head(item.head), len(item.args)))
                 stack.extend(reversed(item.args))
-        return done[0]
+        return done[0], foreign
 
     def _alternatives(self, kind, inside):
         k = self._kind(kind)
@@ -240,6 +227,9 @@ class MathematicaEngine:
         if r in self._conditional:
             names = ",".join(f"{c}v{variables.index(v)}" for v in variables)
             condition = f"{c}holds[{self._conditional.index(r)},{{{names}}}]"
+        if r in self._guarded:
+            erased = ",".join(f"{c}v{variables.index(v)}" for v in r.erased)
+            condition = f"(!{c}foreign || FreeQ[{{{erased}}}, {self._other}[__]] || {condition})"
         if F in self.system.associative and len(args) == 2:
             return head, self._pair(j, r, head, args, replacement, condition)
         if F in self.system.associative:
@@ -256,22 +246,23 @@ class MathematicaEngine:
         matched = f"{c}ok[{replacement}]" if condition is None else f"({c}ok[{replacement}] /; {condition})"
         at = f"Position[{c}l, {{p}}, {{{{1}}}}, Heads -> False][[All, 1]]"
         self._helpers.append(
-            f"{c}m{j}[{c}l_] := Catch[With[{{{c}g = GroupBy[{at.format(p=second)}, Replace[{c}l[[#]], {second} :> {key}] &]}}, "
-            f"Scan[Function[{c}i, Scan[Function[{c}k, If[{c}i =!= {c}k, "
-            f"With[{{{c}o = Replace[{{{c}l[[{c}i]], {c}l[[{c}k]]}}, {{{first}, {second}}} :> {matched}]}}, "
-            f"If[Head[{c}o] === {c}ok, Throw[Prepend[Delete[{c}l, {{{{{c}i}}, {{{c}k}}}}], First[{c}o]]]]]]], "
-            f"Lookup[{c}g, Key[Replace[{c}l[[{c}i]], {first} :> {key}]], {{}}]]], {at.format(p=first)}]; {c}no]]"
+            f"{c}m{j}[{c}l_] := {c}pairs[{c}l, {at.format(p=first)}, "
+            f"GroupBy[{at.format(p=second)}, Replace[{c}l[[#]], {second} :> {key}] &], "
+            f"Replace[#, {first} :> {key}] &, Replace[{{##}}, {{{first}, {second}}} :> {matched}] &, {r.replacement == r.pattern.args[1]}]"
         )
         return f"{head}[{c}a{j}___]", f"With[{{{c}w = {c}m{j}[{{{c}a{j}}}]}}, {head} @@ {c}w /; {c}w =!= {c}no]"
 
-    def _structure(self, F, translations):
+    def _structure(self, F):
         c, L, head, out = self.context, self._literal, self._heads[F], self._kind(F.kind.output)
-        fn = translations.get(self.system.evaluators.get(F))
+        fn = self.native.get(F) if F in self.system.evaluators else None
         if F not in self.system.associative:
             if fn is None:
                 return []
-            if any(getattr(p, "family", None) is Many for p in F.kind.inputs):
-                raise ValueError(f"MathematicaEngine evaluates {F!r} only with a fixed number of arguments")
+            many = [p for p in F.kind.inputs if getattr(p, "family", None) is Many]
+            if many and len(F.kind.inputs) == 1:
+                return [(f"{head}[{c}s:({L}[{self._kind(many[0].params[0])},_]...)]", f"{L}[{out},{fn} @@ {{{c}s}}[[All, 2]]]")]
+            if many:
+                raise ValueError(f"MathematicaEngine evaluates {F!r} only with a fixed number of arguments or one variadic parameter")
             params = [f"{L}[{self._kind(p)},{c}p{i}_]" for i, p in enumerate(F.kind.inputs)]
             values = ",".join(f"{c}p{i}" for i in range(len(params)))
             return [(f"{head}[{','.join(params)}]", f"{L}[{out},{fn}[{values}]]")]
@@ -298,11 +289,19 @@ class MathematicaEngine:
             for head, rules in owned.items() if rules
         ]
         text = "ToString[#, InputForm, PageWidth -> Infinity] &"
-        run = (f"{c}run[{c}t_, {c}k_] := Block[{{{c}known = {c}k, {_limits}}}, Module[{{{c}r, {c}q}}, "
-               f"{{{c}r, {c}q}} = Reap[Update[]; {c}t, {c}tag]; "
+        run = (f"{c}run[{c}t_, {c}k_, {c}f_, {c}u_] := Block[{{{c}known = {c}k, {c}foreign = {c}f, {_limits}}}, "
+               f"Module[{{{c}r, {c}q}}, {{{c}r, {c}q}} = Reap[If[{c}u, Update[]]; {c}t, {c}tag]; "
                f"{c}q = DeleteDuplicates[Flatten[{c}q, 1]]; "
                f"If[{c}q =!= {{}}, {c}last = {c}r]; {text} /@ {{{c}r, {c}q}}]]")
-        return [*definitions, holds, f"SetAttributes[{c}run, HoldFirst]", run]
+        pairs = (f"{c}pairs[{c}l_, {c}fs_, {c}g_, {c}kf_, {c}t_, {c}keep_] := Module[{{{c}u = ConstantArray[False, Length[{c}l]], "
+                 f"{c}c = <||>, {c}s, {c}n, {c}q, {c}o, {c}r}}, {c}r = Reap[Do[If[!{c}u[[{c}i]], "
+                 f"{c}q = {c}kf[{c}l[[{c}i]]]; {c}s = Lookup[{c}g, Key[{c}q], {{}}]; {c}n = Lookup[{c}c, Key[{c}q], 1]; "
+                 f"While[{c}n <= Length[{c}s] && {c}u[[{c}s[[{c}n]]]], {c}n++]; {c}c[{c}q] = {c}n; "
+                 f"While[{c}n <= Length[{c}s], If[{c}s[[{c}n]] =!= {c}i && !{c}u[[{c}s[[{c}n]]]], "
+                 f"{c}o = {c}t[{c}l[[{c}i]], {c}l[[{c}s[[{c}n]]]]]; If[Head[{c}o] === {c}ok, "
+                 f"{c}u[[{c}i]] = True; If[!{c}keep, {c}u[[{c}s[[{c}n]]]] = True; Sow[First[{c}o], {c}pt]]; Break[]]]; {c}n++]], "
+                 f"{{{c}i, {c}fs}}], {c}pt][[2]]; If[FreeQ[{c}u, True], {c}no, Join[Flatten[{c}r, 1], Pick[{c}l, {c}u, False]]]]")
+        return [*definitions, holds, pairs, f"SetAttributes[{c}run, HoldFirst]", run]
 
     def from_engine(self, text: str):
         """The expression, or list of them, of the InputForm text that reduce_term gave, read without recursion."""
@@ -339,17 +338,19 @@ class MathematicaEngine:
             raise ValueError(f"MathematicaEngine got {text[:200]!r} back from the kernel")
         return F(*args)
 
-    def _run(self, term, decided):
+    def _run(self, term, decided, foreign, again):
         W, S = self._function, self._symbol_of
         known = W(S("Association"), *(W(S("Rule"), [i, list(values)], holds) for i, values, holds in decided))
-        return self._call(W(S(f"{self.context}run"), term, known))
+        return self._call(W(S(f"{self.context}run"), term, known, foreign, again))
 
     def reduce_term(self, term, ask: Callable[[Expr], bool | None] | None = None) -> str:
-        """The InputForm text of the kernel's result of reducing term, an expression that to_engine gave."""
+        """The InputForm text of the kernel's result of reducing term, an expression that to_engine gave; callback_seconds adds the time spent in rule_holds."""
+        foreign = isinstance(term, self._function) and term.head == self._wl_foreign
+        term = term.args[0] if foreign else term
         known, decided = set(), []
-        result, requests = self._run(term, decided)
+        result, requests = self._run(term, decided, foreign, False)
         while requests != "{}":
-            new = False
+            start, new = time.perf_counter(), False
             for i, bindings in self.from_engine(requests):
                 if (i, tuple(bindings)) in known:
                     continue
@@ -357,17 +358,13 @@ class MathematicaEngine:
                 r = self._conditional[i]
                 holds = rule_holds(r, dict(zip(r.variables, bindings)), ask)
                 new = new or holds
-                decided.append((i, [self.to_engine(v) for v in bindings], holds))
+                decided.append((i, [self._converted(v)[0] for v in bindings], holds))
+            self.callback_seconds += time.perf_counter() - start
             if not new:
                 break
-            result, requests = self._run(self._symbol_of(f"{self.context}last"), decided)
+            result, requests = self._run(self._symbol_of(f"{self.context}last"), decided, foreign, True)
         return result
 
     def reduce(self, e: Expr, ask: Callable[[Expr], bool | None] | None = None) -> Expr:
         return self.from_engine(self.reduce_term(self.to_engine(e), ask))
 
-    def reduce_many(self, es, ask: Callable[[Expr], bool | None] | None = None) -> list:
-        """Reduce each expression of es, all in one call to the kernel."""
-        if not es:
-            return []
-        return self.from_engine(self.reduce_term(self._function(self._symbol_of("List"), *map(self.to_engine, es)), ask))
