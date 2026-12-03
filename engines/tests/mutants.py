@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from typing import NamedTuple
 
 import engines.system
 from engines.conformance import conformance_cases, engine_failures
@@ -13,9 +14,17 @@ def _with(system, **changes):
     return SimpleNamespace(**{**fields, **changes, "in_order": system.in_order})
 
 
+class _RuleWithoutErased(NamedTuple):
+    pattern: object
+    replacement: object
+    condition: object
+    variables: tuple
+    name: str
+    erased: tuple = ()
+
+
 def _without_erased(r):
-    fields = ("pattern", "replacement", "condition", "variables", "name")
-    return SimpleNamespace(**{name: getattr(r, name) for name in fields}, erased=())
+    return _RuleWithoutErased(r.pattern, r.replacement, r.condition, r.variables, r.name)
 
 
 def _wrapping(evaluator):

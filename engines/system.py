@@ -76,6 +76,11 @@ ask returns True, False or None, and only True lets a rule apply; it belongs to 
     >>> rule_holds(absorbing, {absorbing.variables[0]: inverse(z)}, lambda c: None), rule_holds(absorbing, {absorbing.variables[0]: inverse(z)}, lambda c: c == nonzero(z))
     (False, True)
 
+Conformance gives an engine inputs with heads outside its system through reduced(..., outside=...).
+
+    >>> reduced(RewriteEngine, meet(inverse(z), 1), outside=(inverse,)), inverse in functions_for(meet(inverse(z), 1))
+    (Meet(1, Inverse(z)), True)
+
 Nothing under a Lambda is rewritten.
 
     >>> normalise(Lambda((x,), Add(x, 0)))

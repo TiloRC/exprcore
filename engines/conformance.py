@@ -13,6 +13,20 @@ Seven random cases are left out, so a correct engine has no failures: there a ru
     >>> _, e, ask, chosen = list(conformance_cases(divergent=True))[DIVERGENT[4]]
     >>> e, normalise(e, ask, **chosen)
     (Meet(2, z, 2, x, y, 1, y, x, 0, y, y, Inverse(y), y, z), Meet(1, x, x, y, y, y, y, y, z, z, Inverse(y)))
+
+Accepted differences of the rules from normalise, kept out of the cases: Scale(0, x) counts, symbolic counts combine, and false is not asked.
+
+    >>> from exprcore.rewriting import rewrite
+    >>> from engines.system import rule_holds, system_of
+    >>> join, meet, scale, inverse, Term, Count, x = abstract("Join", "Meet", "Scale", "Inverse", "Term", "Count", "x")
+    >>> rules = system_of(join, meet).rules
+    >>> normalise(join(scale(0, x), x)), system_of(join).in_order(rewrite(join(scale(0, x), x), rules))
+    (x, Scale(1, x))
+    >>> normalise(join(x, scale(Count("n"), x))), rewrite(join(x, scale(Count("n"), x)), rules)
+    (Join(x, Scale(n, x)), Scale(CountPlus(1, n), x))
+    >>> absorbing = [r for r in rules if r.name == "meet_absorbing"][0]
+    >>> normalise(meet(inverse(Term(0)), 1), lambda c: True), rule_holds(absorbing, {absorbing.variables[0]: inverse(Term(0))}, lambda c: True)
+    (1, False)
     >>> join, meet, scale, x, y = abstract("Join", "Meet", "Scale", "x", "y")
     >>> join(x, scale(2, x), 0), meet(x, x, 1, y), scale(2, scale(3, y))
     (Join(x, Scale(2, x), 0), Meet(x, x, 1, y), Scale(2, Scale(3, y)))
