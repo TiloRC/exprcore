@@ -10,6 +10,8 @@ use pyo3::pyclass::CompareOp;
 use pyo3::sync::{MutexExt, PyOnceLock};
 use pyo3::types::{PyDict, PyString, PyTuple, PyType};
 
+mod streaming;
+
 struct KindData {
     id: usize,
     name: String,
@@ -1389,6 +1391,7 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Kind>()?;
     m.add_class::<KindFamily>()?;
     m.add_class::<SymbolMarker>()?;
+    m.add_class::<streaming::Streaming>()?;
     let many = MANY.get_or_try_init(m.py(), || {
         Py::new(
             m.py(),
