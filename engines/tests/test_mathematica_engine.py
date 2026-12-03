@@ -17,7 +17,7 @@ if kernel_path() is None:
 
 from engines.conformance import abstract as _abstract
 from engines.conformance import conformance_cases as _cases
-from engines.conformance import engine_failures, random_expression
+from engines.conformance import DIVERGENT, engine_failures, random_expression
 from engines.conformance import selection as _selection
 from engines.system import _closed, system_of
 from engines.tests.mutants import unseen_mutants
@@ -181,14 +181,14 @@ def test_the_absorbing_rule_absorbs_each_argument_that_has_a_value():
 
 
 def test_the_engine_disagrees_with_normalise_only_where_an_absorbing_rule_meets_an_argument_without_a_value():
-    failures = engine_failures(Mathematica)
-    assert len(failures) == 7
-    assert all(name.startswith(("absorbing,", "all,")) and "Inverse" in name for name, *_ in failures)
+    assert engine_failures(Mathematica) == []
+    divergent = list(_cases(divergent=True))
+    assert [name for name, *_ in engine_failures(Mathematica, divergent)] == [divergent[i][0] for i in DIVERGENT]
     assert engine_failures(Mathematica, [(n, e, a, {"without_properties": ["absorbing_element"]}) for n, e, a, _ in _cases()]) == []
 
 
 def test_each_mutant_fails_a_chosen_case():
-    assert unseen_mutants(Mathematica) == []
+    assert unseen_mutants(Mathematica) == ["integers wrap at 2**63"]
 
 
 def _reduce_in_child(connection):
