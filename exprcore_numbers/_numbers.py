@@ -13,6 +13,11 @@
     True
     >>> evaluate(Pow, [two, NumberKind(MAX_BITS + 1)]) is None
     True
+    >>> from exprcore_numbers import Abs, conjugate, im, sign
+    >>> [evaluate(f, [Rational(-1, 2)]) for f in (Abs, sign, im, conjugate)]
+    [Rational(1, 2), -1, 0, Rational(-1, 2)]
+    >>> evaluate(sign, [zero])
+    0
 """
 
 from fractions import Fraction
@@ -23,8 +28,8 @@ from exprcore.assumptions import false, true
 from .kinds import NumberKind
 
 __all__ = [
-    "MAX_BITS", "add_literals", "compare_literals_with", "keep_literal", "multiply_literals",
-    "raise_literal_to_power",
+    "MAX_BITS", "absolute_value_of_literal", "add_literals", "compare_literals_with", "keep_literal",
+    "multiply_literals", "raise_literal_to_power", "sign_of_literal", "zero_for_literal",
 ]
 
 MAX_BITS = 14_000
@@ -68,6 +73,18 @@ def raise_literal_to_power(base, exponent):
 
 def keep_literal(x):
     return x
+
+
+def zero_for_literal(x):
+    return NumberKind(0)
+
+
+def absolute_value_of_literal(x):
+    return NumberKind(abs(x.value))
+
+
+def sign_of_literal(x):
+    return NumberKind((x.value > 0) - (x.value < 0))
 
 
 def compare_literals_with(comparison):

@@ -54,7 +54,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.3.3
       - run: uv venv
       - run: uvx maturin develop -r
-      - run: uv pip install pytest
+      - run: uv pip install pytest mpmath
       - run: echo "SEED=${SEED:-$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')}" >> "$GITHUB_ENV"
       - run: echo "fuzz seed $SEED, examples $EXAMPLES"
       - run: .venv/bin/python -m pytest -m fuzz -rxX --fuzz-seed="$SEED" --fuzz-examples="$EXAMPLES"
