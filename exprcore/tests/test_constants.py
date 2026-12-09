@@ -1,9 +1,9 @@
 import pytest
 from exprcore.assumptions import true
 from exprcore_logic import And
-from exprcore_numbers import BoolKind, Lambda, NumberKind, declare_constant, pi, sin
+from exprcore_numbers import BoolKind, Lambda, NumberKind, declare_constant, pi, sin, symbol
 
-x = NumberKind("x")
+x = symbol("x", NumberKind)
 
 
 def test_a_constant_is_a_leaf_with_a_name_and_a_kind():
@@ -15,7 +15,7 @@ def test_a_constant_is_a_leaf_with_a_name_and_a_kind():
 def test_a_constant_is_equal_only_to_itself():
     assert pi == pi and hash(pi) == hash(pi)
     assert pi != declare_constant("pi", NumberKind)
-    assert pi != NumberKind("pi")
+    assert pi != symbol("pi", NumberKind)
 
 
 def test_a_constant_is_accepted_where_its_kind_is_expected():

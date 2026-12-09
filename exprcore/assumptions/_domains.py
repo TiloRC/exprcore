@@ -1,19 +1,19 @@
 """Each function has a declared domain.
 
     >>> from exprcore.assumptions import domain, domain_of, true
-    >>> from exprcore_numbers import Ne, NumberKind, Pow, declare_function, log, sin
+    >>> from exprcore_numbers import Ne, NumberKind, Pow, declare_function, log, sin, symbol
     >>> domain(log), domain(sin), domain(Pow)
     (Ne(x, 0), true, Or(Ne(base, 0), Gt(re(exp), 0)))
 
 domain_of puts the arguments of an application in place of the parameters.
 
-    >>> y = NumberKind("y")
+    >>> y = symbol("y", NumberKind)
     >>> domain_of(log(y + 1)), domain_of(Pow(y, -1))
     (Ne(Add(y, 1), 0), Or(Ne(y, 0), Gt(re(-1), 0)))
 
 A domain must be a BoolKind expression whose symbols are all parameters.
 
-    >>> t = NumberKind("t")
+    >>> t = symbol("t", NumberKind)
     >>> sinc = declare_function("sinc", t, returns=NumberKind, domain=true)
     >>> declare_function("f", t, returns=NumberKind, domain=log(y))
     Traceback (most recent call last):
@@ -27,13 +27,13 @@ A domain must be a BoolKind expression whose symbols are all parameters.
 A function declared with evaluate is evaluated where every argument is a literal.
 
     >>> from exprcore_numbers import Add, Lt, Rational
-    >>> half, x = Rational(1, 2), NumberKind("x")
+    >>> half, x = Rational(1, 2), symbol("x", NumberKind)
     >>> evaluate(Add, [half, half]), evaluate(Lt, [half, NumberKind(0)]), evaluate(Add, [half, x])
     (1, false, None)
 """
 
 from exprcore import core
-from exprcore.core import Expr
+from exprcore.core import Expr, symbol
 
 from ._booleans import BoolKind
 
@@ -106,7 +106,7 @@ def domain_of(e):
     condition = domain(e.head)
     if condition is None:
         return None
-    parameters = [kind(name) for kind, name in zip(e.head.kind.inputs, e.head.names)]
+    parameters = [symbol(name, kind) for kind, name in zip(e.head.kind.inputs, e.head.names)]
     return _replace(condition, dict(zip(parameters, e.args)))
 
 
@@ -130,11 +130,11 @@ def evaluate(head, args):
         evaluate(*args). None if head was declared without evaluate.
 
     >>> from exprcore.assumptions import true
-    >>> from exprcore.core import Many, declare_kind
+    >>> from exprcore.core import Many, declare_kind, symbol
     >>> Count = declare_kind("Count", literals=int)
     >>> count_terms, count_terms_as_int = lambda *terms: Count(len(terms)), lambda *terms: len(terms)
     >>> Size = declare_function("Size", Many(Count), returns=Count, domain=true, evaluate=count_terms)
-    >>> evaluate(Size, [Count(5), Count(7)]), evaluate(Size, [Count(5), Count("n")])
+    >>> evaluate(Size, [Count(5), Count(7)]), evaluate(Size, [Count(5), symbol("n", Count)])
     (2, None)
     >>> Length = declare_function("Length", Many(Count), returns=Count, domain=true, evaluate=count_terms_as_int)
     >>> evaluate(Length, [Count(5), Count(7)])

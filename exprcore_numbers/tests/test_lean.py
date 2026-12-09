@@ -10,10 +10,11 @@ from exprcore_matrices import Matrix, Trace
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.calculus import Derivative, Integral, NumberFunction
 from exprcore_numbers.lean import to_lean, to_lean_example, to_lean_facts, to_lean_rule
+from exprcore.core import symbol
 
-x, y = nr.NumberKind("x"), nr.NumberKind("y")
-p = nr.BoolKind("p")
-f = NumberFunction("f")
+x, y = nr.symbols("x y", nr.NumberKind)
+p = nr.symbol("p", nr.BoolKind)
+f = symbol("f", NumberFunction)
 
 
 def test_to_lean():
@@ -24,7 +25,7 @@ def test_to_lean():
     assert to_lean(Derivative(nr.Lambda(x, nr.sin(x)))(f(y))) == (
         "Exprcore.apply (Exprcore.Derivative (fun x => Exprcore.sin (some x))) (Exprcore.apply f (some y))"
     )
-    assert to_lean(nr.NumberKind("I") + nr.NumberKind("fun")) == "Exprcore.Add [some I, some «fun»]"
+    assert to_lean(nr.symbol("I", nr.NumberKind) + nr.symbol("fun", nr.NumberKind)) == "Exprcore.Add [some I, some «fun»]"
     assert to_lean_example(f(x) * y + nr.sin(x)) == (
         "noncomputable example (x y : ℂ) (f : ℂ → Exprcore.Number) : Exprcore.Number := "
         "Exprcore.Add [Exprcore.Mul [Exprcore.apply f (some x), some y], Exprcore.sin (some x)]"
@@ -38,16 +39,16 @@ def test_refused():
     with pytest.raises(ValueError, match="^Integral has no Lean definition"):
         to_lean(Integral(nr.sin, 0, x))
     with pytest.raises(ValueError, match="^Trace has no Lean definition"):
-        to_lean(Trace(Matrix("A")) + 1)
+        to_lean(Trace(symbol("A", Matrix)) + 1)
     other_sin = nr.declare_function("sin", nr.NumberKind, returns=nr.NumberKind, domain=true)
     with pytest.raises(ValueError, match="^sin has no Lean definition"):
         to_lean(other_sin(x))
     with pytest.raises(ValueError, match="only a Lambda of one NumberKind variable"):
         to_lean(nr.Lambda((x, y), x * y))
     with pytest.raises(ValueError, match="two free symbols are named x"):
-        to_lean_example(And(nr.BoolKind("x"), x < 1))
+        to_lean_example(And(nr.symbol("x", nr.BoolKind), x < 1))
     with pytest.raises(ValueError, match="a symbol named some cannot be written in Lean"):
-        to_lean(nr.NumberKind("some"))
+        to_lean(nr.symbol("some", nr.NumberKind))
 
 
 def test_to_lean_rule():
@@ -104,12 +105,12 @@ LEAN = Path(__file__).resolve().parents[1] / "lean_project"
 
 
 def test_names_that_are_quoted_or_refused():
-    assert to_lean(nr.NumberKind("θ")) == "some «θ»"
+    assert to_lean(nr.symbol("θ", nr.NumberKind)) == "some «θ»"
     for name in ("", "none", "Exprcore", "a»"):
         with pytest.raises(ValueError):
-            to_lean(nr.NumberKind(name))
+            to_lean(nr.symbol(name, nr.NumberKind))
     with pytest.raises(ValueError):
-        to_lean(nr.Lambda(x, NumberFunction("x")(y)))
+        to_lean(nr.Lambda(x, symbol("x", NumberFunction)(y)))
     with pytest.raises(ValueError):
         to_lean_rule(rule(x + 0, x, name="fun"))
 

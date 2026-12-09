@@ -3,10 +3,10 @@ import pytest
 from exprcore.assumptions import true
 from exprcore.normalising import declare_properties
 from exprcore_matrices import MatAdd, MatMul, Matrix
-from exprcore_numbers import Add, Mul, NumberKind, declare_function
+from exprcore_numbers import Add, Mul, NumberKind, declare_function, symbol
 
-A = Matrix("A")
-x = NumberKind("x")
+A = symbol("A", Matrix)
+x = symbol("x", NumberKind)
 
 NUMBER_EXPECTED = r"^{} expects NumberKind, got MatrixKind\(NumberKind\): A$"
 MATRIX_EXPECTED = r"^{} expects MatrixKind\(NumberKind\), got {}$"

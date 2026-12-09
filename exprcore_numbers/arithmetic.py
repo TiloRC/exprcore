@@ -1,15 +1,23 @@
 """
-    >>> from exprcore_numbers import Add, Many, NumberKind
-    >>> x, y = NumberKind("x"), NumberKind("y")
-    >>> terms = Many(NumberKind)("terms")
+    >>> from exprcore_numbers import Add, Many, NumberKind, symbol, symbols
+    >>> x, y = symbols("x y", NumberKind)
+    >>> terms = symbol("terms", Many(NumberKind))
     >>> terms.kind, Add.kind
     (Many(NumberKind), FunctionKind((Many(NumberKind),), NumberKind))
     >>> Add(x, y, 1).terms
     (x, y, 1)
+
+Sub, Div and Neg are function macros, so no node is built for them.
+
+    >>> from exprcore_numbers import Div, Neg, Sub
+    >>> Sub(x, y), Div(x, y), Neg(x)
+    (Add(x, Mul(-1, y)), Mul(x, Pow(y, -1)), Mul(-1, x))
+    >>> (x - y, x / y, -x) == (Sub(x, y), Div(x, y), Neg(x))
+    True
 """
 
 from exprcore.assumptions import declare_function, true
-from exprcore.core import Many, set_operator
+from exprcore.core import Many, declare_function_macro, set_operator, symbols
 from exprcore.normalising import declare_properties
 from exprcore_logic import Or
 
@@ -17,11 +25,11 @@ from ._numbers import add_literals, multiply_literals, raise_literal_to_power
 from .kinds import NumberKind
 from .relational import Gt, Ne, re
 
-__all__ = ["Add", "Mul", "Pow", "NegativeOne"]
+__all__ = ["Add", "Mul", "Pow", "NegativeOne", "Sub", "Div", "Neg"]
 
-base, exponent = NumberKind("base"), NumberKind("exp")
-terms, factors = Many(NumberKind)("terms"), Many(NumberKind)("factors")
-term, factor = NumberKind("term"), NumberKind("factor")
+base, exponent = symbols("base exp", NumberKind)
+terms, factors = symbols("terms factors", Many(NumberKind))
+term, factor = symbols("term factor", NumberKind)
 
 Add = declare_function("Add", terms, returns=NumberKind, domain=true, evaluate=add_literals)
 Mul = declare_function("Mul", factors, returns=NumberKind, domain=true, evaluate=multiply_literals)
@@ -41,21 +49,15 @@ declare_properties(
 NegativeOne = NumberKind(-1)
 
 
-def _subtract(a, b):
-    return Add(a, Mul(NegativeOne, b))
+a, b = symbols("a b", NumberKind)
 
+Sub = declare_function_macro("Sub", a, b, body=Add(a, Mul(NegativeOne, b)))
+Div = declare_function_macro("Div", a, b, body=Mul(a, Pow(b, NegativeOne)))
+Neg = declare_function_macro("Neg", a, body=Mul(NegativeOne, a))
 
-def _divide(a, b):
-    return Mul(a, Pow(b, NegativeOne))
-
-
-def _negate(a):
-    return Mul(NegativeOne, a)
-
-
-set_operator(NumberKind, "+", Add)
-set_operator(NumberKind, "*", Mul)
-set_operator(NumberKind, "**", Pow)
-set_operator(NumberKind, "-", _subtract)
-set_operator(NumberKind, "/", _divide)
-set_operator(NumberKind, "neg", _negate)
+set_operator(Add, "+")
+set_operator(Mul, "*")
+set_operator(Pow, "**")
+set_operator(Sub, "-")
+set_operator(Div, "/")
+set_operator(Neg, "neg")

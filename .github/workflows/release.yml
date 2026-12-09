@@ -37,9 +37,9 @@ jobs:
           cd "$RUNNER_TEMP"
           python - <<'PY'
           from exprcore_matrices import Matrix
-          from exprcore_numbers import NumberKind
+          from exprcore_numbers import NumberKind, symbol
 
-          x, A = NumberKind("x"), Matrix("A")
+          x, A = symbol("x", NumberKind), symbol("A", Matrix)
           assert repr(x * 1 + 0) == "Add(Mul(x, 1), 0)"
           assert repr(A * A) == "MatMul(A, A)"
           PY

@@ -14,12 +14,13 @@ from exprcore_numbers import (
     is_lambda,
 )
 from exprcore.assumptions import true
+from exprcore.core import symbol, symbols
 
-x, y = NumberKind("x"), NumberKind("y")
-p = BoolKind("p")
+x, y = symbols("x y", NumberKind)
+p = symbol("p", BoolKind)
 NumToNum = FunctionKind((NumberKind,), NumberKind)
-f = NumToNum("f")
-Apply = declare_function("Apply", NumToNum("fn"), NumberKind("point"), returns=NumberKind, domain=true)
+f = symbol("f", NumToNum)
+Apply = declare_function("Apply", symbol("fn", NumToNum), symbol("point", NumberKind), returns=NumberKind, domain=true)
 Derivative = declare_function("Derivative", NumberKind, Symbol(NumberKind), returns=NumberKind, domain=true)
 
 
@@ -51,7 +52,7 @@ def test_declared_and_unknown_functions_can_be_passed_and_applied():
     assert f.is_symbol and f.kind is NumToNum
     assert f(x).head is f and f(x).args == (x,) and f(x).kind is NumberKind
     assert repr(f(f(x)) + y) == "Add(f(f(x)), y)"
-    g = FunctionKind((NumToNum,), NumToNum)("g")
+    g = symbol("g", FunctionKind((NumToNum,), NumToNum))
     assert repr(g(nr.sin)(x)) == "g(sin)(x)"
     assert g(nr.sin)(x).head.head is g
 
@@ -81,18 +82,18 @@ def test_a_run_of_arguments():
 
 
 def test_a_run_variable_is_a_symbol_of_a_run_kind():
-    terms = Many(NumberKind)("terms")
+    terms = symbol("terms", Many(NumberKind))
     assert terms.is_symbol and terms.kind is Many(NumberKind)
     assert Many(NumberKind).family is Many and Many(NumberKind).params == (NumberKind,)
     assert nr.Add.kind is FunctionKind((Many(NumberKind),), NumberKind)
     assert nr.Add.names == ("terms",)
     assert nr.Add(x, y, 1).terms == (x, y, NumberKind(1)) and nr.Add().terms == ()
-    Shift = declare_function("Shift", NumberKind("by"), Many(NumberKind)("values"), returns=NumberKind, domain=true)
+    Shift = declare_function("Shift", symbol("by", NumberKind), symbol("values", Many(NumberKind)), returns=NumberKind, domain=true)
     assert (Shift(x, y, 1).by, Shift(x, y, 1).values) == (x, (y, NumberKind(1)))
 
 
 def test_a_run_variable_is_not_an_argument():
-    terms = Many(NumberKind)("terms")
+    terms = symbol("terms", Many(NumberKind))
     with pytest.raises(TypeError, match=r"^Add expects NumberKind, got Many\(NumberKind\): terms$"):
         nr.Add(x, terms)
     with pytest.raises(TypeError, match=r"^Ne expects NumberKind, got Many\(NumberKind\): terms$"):
@@ -108,7 +109,7 @@ def test_where_a_run_kind_is_refused():
         FunctionKind((Many(Many(NumberKind)),), NumberKind)
     with pytest.raises(TypeError, match=r"^f: a run cannot be marked Symbol\(Many\(NumberKind\)\)$"):
         declare_function("f", Symbol(Many(NumberKind)), returns=NumberKind, domain=true)
-    with pytest.raises(TypeError, match=r"^Many\(NumberKind\) takes a name \(a str\), got int: 1; it accepts no literals$"):
+    with pytest.raises(TypeError, match=r"^Many\(NumberKind\) takes no literals, got int: 1$"):
         Many(NumberKind)(1)
 
 
@@ -132,7 +133,7 @@ def test_symbol_positions():
         Derivative(x, nr.sin(x))
     with pytest.raises(TypeError, match=r"^Derivative expects NumberKind, got BoolKind: p$"):
         Derivative(x, p)
-    unknown = Derivative.kind("unknown")
+    unknown = symbol("unknown", Derivative.kind)
     assert repr(unknown(x, nr.sin(x))) == "unknown(x, sin(x))"
 
 
@@ -157,9 +158,9 @@ def test_lambda_errors():
     with pytest.raises(TypeError, match=r"^Lambda expects a FunctionKind\(\(NumberKind,\), NumberKind\) symbol, "):
         Lambda(nr.sin, x)
     with pytest.raises(ValueError, match=r"^Lambda variables must have different names, got x more than once$"):
-        Lambda((x, y, NumberKind("x")), x)
+        Lambda((x, y, symbol("x", NumberKind)), x)
     with pytest.raises(ValueError, match=r"^Lambda variables must have different names"):
-        Lambda((x, BoolKind("x")), x)
+        Lambda((x, symbol("x", BoolKind)), x)
     with pytest.raises(TypeError, match=r"^Lambda takes at least one variable"):
         Lambda((), x)
     with pytest.raises(TypeError, match=r"^the body of a Lambda must be an expression, got 1$"):
@@ -178,18 +179,18 @@ def test_applying_a_lambda_is_inert():
 
 
 def test_equality_and_hash_across_forms():
-    named = NumberKind("sin")
+    named = symbol("sin", NumberKind)
     sin_x = nr.sin(x)
-    forms = [named, nr.sin, sin_x, Lambda(x, sin_x), NumToNum("sin"), nr.Add(), NumberKind("Add")]
+    forms = [named, nr.sin, sin_x, Lambda(x, sin_x), symbol("sin", NumToNum), nr.Add(), symbol("Add", NumberKind)]
     for i, a in enumerate(forms):
         for j, b in enumerate(forms):
             assert (a == b) is (i == j)
-    assert repr(nr.Add()) == repr(NumberKind("Add")) == "Add"
+    assert repr(nr.Add()) == repr(symbol("Add", NumberKind)) == "Add"
     assert len(set(forms)) == len(forms)
-    assert hash(nr.sin(x)) == hash(sin_x) and hash(NumberKind("sin")) == hash(named)
-    assert hash(Lambda(x, sin_x)) == hash(Lambda(NumberKind("x"), nr.sin(x)))
+    assert hash(nr.sin(x)) == hash(sin_x) and hash(symbol("sin", NumberKind)) == hash(named)
+    assert hash(Lambda(x, sin_x)) == hash(Lambda(symbol("x", NumberKind), nr.sin(x)))
     assert Lambda(x, x) != Lambda(y, y)
-    assert hash(f(x)) == hash(NumToNum("f")(x)) and f(x) == NumToNum("f")(x)
+    assert hash(f(x)) == hash(symbol("f", NumToNum)(x)) and f(x) == symbol("f", NumToNum)(x)
 
 
 def test_named_arguments_come_from_the_head():
@@ -204,12 +205,12 @@ def test_named_arguments_come_from_the_head():
 
 def test_set_operator_takes_any_expression_of_a_function_kind():
     Point = nr.declare_kind("Point")
-    join = FunctionKind((Point, Point), Point)("join")
-    nr.set_operator(Point, "+", join)
-    P, Q = Point("P"), Point("Q")
+    join = symbol("join", FunctionKind((Point, Point), Point))
+    nr.set_operator(join, "+")
+    P, Q = symbols("P Q", Point)
     assert repr(P + Q) == "join(P, Q)" and (P + Q).head is join
-    with pytest.raises(TypeError, match=r"^set_operator expects an expression of a function kind, got x$"):
-        nr.set_operator(Point, "*", x)
+    with pytest.raises(TypeError, match=r"^set_operator expects an expression of a function kind or a function macro, got x$"):
+        nr.set_operator(x, "*")
 
 
 def test_the_same_function_kind_from_many_threads():
@@ -231,13 +232,13 @@ def test_the_same_function_kind_from_many_threads():
 
 def test_a_declared_constant_of_a_function_kind_is_a_function_without_names():
     c = nr.declare_constant("c", FunctionKind((NumberKind,), NumberKind))
-    x = NumberKind("x")
+    x = symbol("x", NumberKind)
     assert c.is_constant and c.names == () and c.params == (NumberKind,)
     assert repr(c(x)) == "c(x)"
 
 
 def test_pow_with_a_modulus_is_refused():
     with pytest.raises(TypeError, match="modulus"):
-        pow(2, NumberKind("x"), 3)
+        pow(2, symbol("x", NumberKind), 3)
     with pytest.raises(TypeError, match="modulus"):
-        pow(NumberKind("x"), 2, 3)
+        pow(symbol("x", NumberKind), 2, 3)

@@ -1,9 +1,9 @@
 """to_lean writes an expression as a Lean term.
 
-    >>> from exprcore_numbers import Lambda, NumberKind, sin
+    >>> from exprcore_numbers import Lambda, NumberKind, sin, symbol, symbols
     >>> from exprcore_numbers.calculus import Derivative, Integral, NumberFunction
     >>> from exprcore_numbers.lean import to_lean, to_lean_example
-    >>> x, y = NumberKind("x"), NumberKind("y")
+    >>> x, y = symbols("x y", NumberKind)
     >>> to_lean(x - y)
     'Exprcore.Add [some x, Exprcore.Mul [Exprcore.lit (-1), some y]]'
     >>> to_lean(x ** 2)
@@ -18,7 +18,7 @@ A call of a lambda or of a function symbol uses Exprcore.apply.
 
     >>> to_lean(Lambda(x, sin(x))(y))
     'Exprcore.apply (fun x => Exprcore.sin (some x)) (some y)'
-    >>> f = NumberFunction("f")
+    >>> f = symbol("f", NumberFunction)
     >>> to_lean(f(x) < y)
     'Exprcore.Lt (Exprcore.apply f (some x)) (some y)'
 
@@ -38,7 +38,7 @@ to_lean_rule writes the claim of a rule as a Lean proposition.
 
     >>> from exprcore.rewriting import rule
     >>> from exprcore_numbers import Add, Ne
-    >>> a = NumberKind("a")
+    >>> a = symbol("a", NumberKind)
     >>> print(to_lean_rule(rule(a / a, 1, when=Ne(a, 0), name="div_self")))
     abbrev div_self : Prop :=
       ∀ (a : Exprcore.Number), Exprcore.Holds (Exprcore.Ne a (Exprcore.lit 0)) → a ≠ none → Exprcore.Mul [a, Exprcore.Pow a (Exprcore.lit (-1))] = Exprcore.lit 1

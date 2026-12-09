@@ -7,8 +7,8 @@ from ._domains import domain_of
 def _holds(condition, ask):
     """Whether condition is true or ask(condition) returns True.
 
-    >>> from exprcore_numbers import Ne, NumberKind
-    >>> x = NumberKind("x")
+    >>> from exprcore_numbers import Ne, NumberKind, symbol
+    >>> x = symbol("x", NumberKind)
     >>> _holds(true, lambda condition: None), _holds(Ne(x, 0), lambda condition: condition == Ne(x, 0))
     (True, True)
     >>> _holds(Ne(x, 0), lambda condition: None), _holds(Ne(x, 0), lambda condition: 1)
@@ -20,9 +20,9 @@ def _holds(condition, ask):
 def _has_a_value(e, ask):
     """Whether e is known to have a value, given the conditions for which ask returns True.
 
-    >>> from exprcore_numbers import Lambda, Ne, NumberKind, log, pi, sin
+    >>> from exprcore_numbers import Lambda, Ne, NumberKind, log, pi, sin, symbols
     >>> from exprcore_numbers.calculus import Integral
-    >>> x, y = NumberKind("x"), NumberKind("y")
+    >>> x, y = symbols("x y", NumberKind)
     >>> cannot_tell = lambda condition: None
     >>> _has_a_value(x, cannot_tell), _has_a_value(NumberKind(2), cannot_tell), _has_a_value(pi, cannot_tell)
     (True, True, True)

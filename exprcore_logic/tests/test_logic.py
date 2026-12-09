@@ -2,9 +2,9 @@ import exprcore_numbers as nr
 import pytest
 from exprcore.assumptions import false, true
 from exprcore_logic import And, Not, Or
-from exprcore_numbers import BoolKind, NumberKind
+from exprcore_numbers import BoolKind, NumberKind, symbols
 
-x, y = NumberKind("x"), NumberKind("y")
+x, y = symbols("x y", NumberKind)
 
 
 def test_elementary_functions():

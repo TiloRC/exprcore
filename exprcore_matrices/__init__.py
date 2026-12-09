@@ -1,9 +1,9 @@
 """For a Matrix, + builds MatAdd and * builds MatMul.
 
-    >>> from exprcore_numbers import NumberKind
+    >>> from exprcore_numbers import NumberKind, symbol, symbols
     >>> from exprcore_matrices import Determinant, Matrix, Transpose
-    >>> A, B = Matrix("A"), Matrix("B")
-    >>> x = NumberKind("x")
+    >>> A, B = symbols("A B", Matrix)
+    >>> x = symbol("x", NumberKind)
     >>> Transpose(A + B) * A
     MatMul(Transpose(MatAdd(A, B)), A)
 
@@ -41,5 +41,5 @@ Inverse = declare_function("Inverse", Matrix, returns=Matrix, domain=None)
 Determinant = declare_function("Determinant", Matrix, returns=NumberKind, domain=None)
 Trace = declare_function("Trace", Matrix, returns=NumberKind, domain=None)
 
-set_operator(Matrix, "+", MatAdd)
-set_operator(Matrix, "*", MatMul)
+set_operator(MatAdd, "+")
+set_operator(MatMul, "*")

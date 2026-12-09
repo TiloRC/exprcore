@@ -4,10 +4,10 @@ import exprcore_numbers as nr
 import pytest
 from exprcore.assumptions import true
 from exprcore_logic import And
-from exprcore_numbers import BoolKind, NumberKind, Symbol, declare_function, declare_kind
+from exprcore_numbers import BoolKind, NumberKind, Symbol, declare_function, declare_kind, symbol, symbols
 
-x, y = NumberKind("x"), NumberKind("y")
-p = BoolKind("p")
+x, y = symbols("x y", NumberKind)
+p = symbol("p", BoolKind)
 
 
 def test_a_kind_declares_its_literal_types():
@@ -26,17 +26,17 @@ def test_calling_a_kind_with_a_value_makes_a_literal():
     assert three.is_literal and not three.is_symbol and not x.is_literal
     assert (three.value, three.kind, three.name, three.head, three.args) == (3, NumberKind, None, None, ())
     assert repr(three) == "3" and x.value is None and nr.sin(x).value is None
-    with pytest.raises(TypeError, match=r"^NumberKind takes a name \(a str\) or a literal of type int or Fraction, got bool: True$"):
+    with pytest.raises(TypeError, match=r"^NumberKind takes a literal of type int or Fraction, got bool: True$"):
         NumberKind(True)
     with pytest.raises(TypeError, match="^NumberKind takes .*, got float: 1.5$"):
         NumberKind(1.5)
-    with pytest.raises(TypeError, match=r"^BoolKind takes a name \(a str\) or True or False, got int: 1$"):
+    with pytest.raises(TypeError, match=r"^BoolKind takes True or False, got int: 1$"):
         BoolKind(1)
 
 
 def test_literal_equality_and_hash():
     assert NumberKind(3) == NumberKind(3) and hash(NumberKind(3)) == hash(NumberKind(3))
-    assert NumberKind(3) != NumberKind("3") and (NumberKind(3) == 3) is False
+    assert NumberKind(3) != symbol("3", NumberKind) and (NumberKind(3) == 3) is False
     assert NumberKind(10**30) == NumberKind(10**30)
     Other = declare_kind("Other", literals=(int, float))
     assert Other(3) != NumberKind(3)

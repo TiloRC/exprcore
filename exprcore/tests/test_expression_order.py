@@ -11,10 +11,10 @@ from exprcore_numbers import (
     declare_function, declare_kind, pi, sin,
 )
 from exprcore.assumptions import true
-from exprcore.core import _compare_expressions as compare_expressions
+from exprcore.core import _compare_expressions as compare_expressions, symbol, symbols
 from exprcore.normalising import declare_properties
 
-x, y = NumberKind("x"), NumberKind("y")
+x, y = symbols("x y", NumberKind)
 two, ten = NumberKind(2), NumberKind(10)
 
 
@@ -39,7 +39,7 @@ def test_a_rational_literal_is_ordered_by_value_among_integers():
 
 
 def test_a_literal_comes_before_a_symbol():
-    assert in_order([NumberKind("A"), ten]) == [ten, NumberKind("A")]
+    assert in_order([symbol("A", NumberKind), ten]) == [ten, symbol("A", NumberKind)]
 
 
 def test_a_literal_comes_before_a_constant():
@@ -47,7 +47,7 @@ def test_a_literal_comes_before_a_constant():
 
 
 def test_a_constant_comes_before_a_symbol():
-    assert in_order([NumberKind("a"), pi]) == [pi, NumberKind("a")]
+    assert in_order([symbol("a", NumberKind), pi]) == [pi, symbol("a", NumberKind)]
 
 
 def test_a_symbol_comes_before_an_application_that_is_not_ground():
@@ -67,7 +67,7 @@ def test_a_ground_application_comes_before_one_of_an_earlier_head_that_is_not_gr
 
 
 def test_symbols_are_ordered_by_name():
-    assert in_order([y, NumberKind("X"), x]) == [NumberKind("X"), x, y]
+    assert in_order([y, symbol("X", NumberKind), x]) == [symbol("X", NumberKind), x, y]
 
 
 Apples, Pears = declare_kind("Apples", literals=int), declare_kind("Pears", literals=int)
@@ -81,17 +81,17 @@ def test_two_literals_of_different_kinds_are_not_ordered():
 
 def test_two_symbols_with_one_name_and_different_kinds_are_not_ordered():
     with pytest.raises(TypeError, match="^s " + DIFFERENT_KINDS):
-        compare_expressions(Apples("s"), Pears("s"))
+        compare_expressions(symbol("s", Apples), symbol("s", Pears))
 
 
 def test_two_symbols_with_different_names_and_different_kinds_are_not_ordered():
     with pytest.raises(TypeError, match="^s " + DIFFERENT_KINDS):
-        compare_expressions(Apples("s"), Pears("t"))
+        compare_expressions(symbol("s", Apples), symbol("t", Pears))
 
 
 def test_a_literal_and_a_symbol_of_different_kinds_are_not_ordered():
     with pytest.raises(TypeError, match="^7 " + DIFFERENT_KINDS):
-        compare_expressions(Apples(7), Pears("s"))
+        compare_expressions(Apples(7), symbol("s", Pears))
 
 
 def test_two_applications_of_different_kinds_are_not_ordered():
@@ -109,7 +109,7 @@ def test_two_functions_of_one_kind_are_ordered_by_name():
 
 
 def test_symbols_of_a_function_kind_with_one_name_and_different_kinds_are_not_ordered_as_heads():
-    f, g = FunctionKind((NumberKind,), NumberKind)("f"), FunctionKind((NumberKind, NumberKind), NumberKind)("f")
+    f, g = symbol("f", FunctionKind((NumberKind,), NumberKind)), symbol("f", FunctionKind((NumberKind, NumberKind), NumberKind))
     with pytest.raises(TypeError, match="have different kinds and are not ordered"):
         compare_expressions(f(x), g(x, y))
 
@@ -248,7 +248,7 @@ Bag = declare_function("BagForOrder", Many(NumberKind), returns=NumberKind, doma
 declare_properties(Bag, is_associative=True, is_commutative=True)
 twin, other_twin = declare_constant("twin", NumberKind), declare_constant("twin", NumberKind)
 VARIED = [
-    two, ten, NumberKind(2), Rational(1, 2), E, pi, twin, other_twin, x, y, NumberKind("x"),
+    two, ten, NumberKind(2), Rational(1, 2), E, pi, twin, other_twin, x, y, symbol("x", NumberKind),
     sin(x), sin(y), Add(x, y), Add(y, x), Add(x, y, 2), Mul(x, y), Bag(), Bag(x), sin(sin(x)),
 ]
 
@@ -269,11 +269,11 @@ def test_the_order_is_transitive():
 PRINT_IN_ORDER = """
 from functools import cmp_to_key
 from exprcore.core import _compare_expressions as compare_expressions
-from exprcore_numbers import Add, E, NumberKind, Rational, declare_kind, pi, sin
-x, y = NumberKind("x"), NumberKind("y")
+from exprcore_numbers import Add, E, NumberKind, Rational, declare_kind, pi, sin, symbol, symbols
+x, y = symbols("x y", NumberKind)
 Other = declare_kind("Other", literals={literals}, literal_sort_key={literal_sort_key})
 numbers = [sin(x), Add(y, x), y, pi, NumberKind(10), x, E, Rational(1, 2), sin(y), Add(x, y), NumberKind(2)]
-others = [Other("b"), *map(Other, {values}), Other("a")]
+others = [symbol("b", Other), *map(Other, {values}), symbol("a", Other)]
 print(*(sorted(expressions, key=cmp_to_key(compare_expressions)) for expressions in (numbers, others)))
 """
 

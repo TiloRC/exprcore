@@ -1,9 +1,9 @@
 import exprcore_numbers as nr
 import pytest
 from exprcore.assumptions import true
-from exprcore_numbers import BoolKind, Expr, NumberKind
+from exprcore_numbers import BoolKind, Expr, NumberKind, symbol, symbols
 
-x, y, z = (NumberKind(n) for n in "xyz")
+x, y, z = symbols("x y z", NumberKind)
 
 
 def test_functions_and_operators():
@@ -53,16 +53,16 @@ def test_equality_and_hash_are_structural():
     assert (x == y) is False
     assert (x != y) is True
     assert (x == 1) is False
-    assert x == NumberKind("x") and x is not NumberKind("x")
+    assert x == symbol("x", NumberKind) and x is not symbol("x", NumberKind)
     assert hash(x + y) == hash(x + y)
     assert hash(x + y) != hash(y + x)
     assert {x + y: 1}[nr.Add(x, y)] == 1
 
 
 def test_equality_and_hash_distinguish_kinds():
-    assert NumberKind("p") != BoolKind("p")
-    assert hash(NumberKind("p")) != hash(BoolKind("p"))
-    assert len({NumberKind("p"), BoolKind("p"), NumberKind("p")}) == 2
+    assert symbol("p", NumberKind) != symbol("p", BoolKind)
+    assert hash(symbol("p", NumberKind)) != hash(symbol("p", BoolKind))
+    assert len({symbol("p", NumberKind), symbol("p", BoolKind), symbol("p", NumberKind)}) == 2
     f = nr.declare_function("f", NumberKind, returns=NumberKind, domain=true)
     g = nr.declare_function("f", NumberKind, returns=BoolKind, domain=true)
     assert f(x) == f(x)
@@ -70,7 +70,7 @@ def test_equality_and_hash_distinguish_kinds():
 
 
 def test_a_kind_with_no_operators_does_not_support_them():
-    p, q = BoolKind("p"), BoolKind("q")
+    p, q = symbols("p q", BoolKind)
     with pytest.raises(TypeError, match=r"unsupported operand type\(s\) for \+"):
         p + q
     with pytest.raises(TypeError, match="unsupported operand"):
