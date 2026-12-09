@@ -762,6 +762,9 @@ fn compare_expressions<'py, const KEYS: bool>(
     a: &Bound<'py, Expr>,
     b: &Bound<'py, Expr>,
 ) -> PyResult<cmp::Ordering> {
+    if a.is(b) {
+        return Ok(cmp::Ordering::Equal);
+    }
     if KEYS {
         if let Some(ordering) = a.get().key.settles(&b.get().key) {
             return Ok(ordering);
@@ -787,14 +790,38 @@ fn compare_expressions_py(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> PyResult<
     Ok(canonical_order(a, b)? as i8)
 }
 
+const SHORTEST_RUN: usize = 32;
+
+fn place_after_equals<'py>(run: &[Bound<'py, Expr>], item: &Bound<'py, Expr>) -> PyResult<usize> {
+    let (mut low, mut high) = (0, run.len());
+    while low < high {
+        let middle = (low + high) / 2;
+        if canonical_order(item, &run[middle])?.is_lt() {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+    Ok(low)
+}
+
 fn sort_canonically<'py>(items: Vec<Bound<'py, Expr>>) -> PyResult<Vec<Bound<'py, Expr>>> {
     let mut runs = Vec::new();
-    let mut start = 0;
-    for end in 1..=items.len() {
-        if end == items.len() || canonical_order(&items[end], &items[end - 1])?.is_lt() {
-            runs.push(items[start..end].to_vec());
-            start = end;
+    let mut rest = items.into_iter().peekable();
+    while let Some(first) = rest.next() {
+        let mut run = vec![first];
+        while let Some(next) = rest.peek() {
+            if canonical_order(next, &run[run.len() - 1])?.is_lt() {
+                break;
+            }
+            run.extend(rest.next());
         }
+        while run.len() < SHORTEST_RUN {
+            let Some(next) = rest.next() else { break };
+            let place = place_after_equals(&run, &next)?;
+            run.insert(place, next);
+        }
+        runs.push(run);
     }
     while runs.len() > 1 {
         let mut merged_runs = Vec::with_capacity(runs.len().div_ceil(2));
