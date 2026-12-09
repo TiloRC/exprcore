@@ -107,6 +107,16 @@ def test_structurally_similar_expressions_rarely_collide():
     assert len(hashes) - len(low_bits) < 60
 
 
+def test_integers_whose_products_fold_to_all_ones_under_the_golden_ratio_multiplier_hash_differently():
+    five = [-730704517569662592, -6878877579455372075, 6878877579455372074, 730704517569662591, 4112007255848680780]
+    assert len({hash(NumberKind(n)) for n in five}) == 5
+
+
+def test_integers_that_differ_in_bits_63_and_68_hash_differently():
+    assert hash(NumberKind(2**63)) != hash(NumberKind(2**68))
+    assert hash(NumberKind(2**63 + 5)) != hash(NumberKind(2**68 + 5))
+
+
 def test_powers_of_two_hash_differently():
     assert len({hash(NumberKind(1 << i)) for i in range(63)}) == 63
     assert len({hash(NumberKind(-(1 << i))) for i in range(64)}) == 64
