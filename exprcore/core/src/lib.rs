@@ -991,7 +991,8 @@ fn atom_key(py: Python<'_>, kind: KindRef, is_ground: bool, form: &Form) -> Orde
 }
 
 fn mix(hash: u64, part: u64) -> u64 {
-    (hash.rotate_left(5) ^ part).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+    let product = u128::from(hash.rotate_left(5) ^ part) * 0x9E37_79B9_7F4A_7C15;
+    product as u64 ^ (product >> 64) as u64
 }
 
 fn finish(hash: u64) -> u64 {

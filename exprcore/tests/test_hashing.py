@@ -110,6 +110,11 @@ def test_integers_that_python_hashes_alike_hash_differently():
     assert hash(NumberKind(2**200)) == hash(NumberKind(2**199 * 2)) != hash(NumberKind(-(2**200)))
 
 
+def test_powers_of_two_hash_differently():
+    assert len({hash(NumberKind(1 << i)) for i in range(400)}) == 400
+    assert len({hash(NumberKind(-(1 << i))) for i in range(400)}) == 400
+
+
 def test_hashes_do_not_depend_on_the_python_hash_seed():
     code = (
         "from exprcore_numbers import Mul, NumberKind, sin\n"
