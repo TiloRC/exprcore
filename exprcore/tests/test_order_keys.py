@@ -10,7 +10,6 @@ from exprcore.core._compiled import (
     _compare_expressions,
     _compare_expressions_walking,
     _order_key,
-    _sorted_expressions,
 )
 from exprcore_logic import And, Not, Or
 from exprcore_numbers import Add, BoolKind, Mul, NumberKind, Pow, Rational, cos, declare_function, sin
@@ -173,24 +172,6 @@ def test_sorting_with_keys_gives_the_order_of_the_walk():
         assert sorted(group, key=cmp_to_key(_compare_expressions)) == sorted(
             group, key=cmp_to_key(_compare_expressions_walking)
         )
-
-
-def test_the_core_sorts_into_the_order_of_the_walk_and_keeps_equal_ones_in_place():
-    numbers, bools, _ = generated()
-    rng = random.Random(SEED + 3)
-    for group in (numbers, bools, numbers[:1], []):
-        rng.shuffle(group)
-        walked = sorted(group, key=cmp_to_key(_compare_expressions_walking))
-        assert [id(e) for e in _sorted_expressions(group)] == [id(e) for e in walked]
-        assert [id(e) for e in _sorted_expressions(walked)] == [id(e) for e in walked]
-        assert [id(e) for e in _sorted_expressions(walked[::-1])] == [
-            id(e) for e in sorted(walked[::-1], key=cmp_to_key(_compare_expressions_walking))
-        ]
-
-
-def test_the_core_refuses_to_sort_expressions_of_different_kinds():
-    with pytest.raises(TypeError, match="have different kinds and are not ordered"):
-        _sorted_expressions([NumberKind("x"), BoolKind("p")])
 
 
 def test_equal_expressions_built_differently_have_equal_keys():

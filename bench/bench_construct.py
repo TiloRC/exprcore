@@ -33,11 +33,6 @@ STATEMENTS = [
     ("dict of 1000 terms, per insert and lookup of a twin", "table = dict.fromkeys(terms)\nfor e in twins: table[e]", 1000),
     ("== of equal 1500-node trees built separately", "big == big_twin", 1),
     ("normalise a sum of 100 polynomial terms", "normalise(polynomial_sum)", 1),
-    ("sort 200 polynomial terms in the core", "sort_in_core(polynomial)", 1),
-    ("sort 200 terms sharing a long prefix in the core", "sort_in_core(shared_prefix)", 1),
-    ("sort 50 left-nested sums 40 deep in the core", "sort_in_core(nested)", 1),
-    ("sort 200 sorted polynomial terms in the core", "sort_in_core(polynomial_sorted)", 1),
-    ("first of each of 1000 terms and their twins in the core, per term", "first_of_each(terms_and_twins)", 2000),
 ]
 
 SIZES = [
@@ -49,7 +44,7 @@ UNITS = {label: "bytes" for label, _, _ in SIZES}
 
 
 def namespace(nr):
-    from exprcore.core import _compare_expressions, _compiled
+    from exprcore.core import _compare_expressions
     from exprcore.normalising import normalise
 
     x, y, z = (nr.NumberKind(name) for name in "xyz")
@@ -92,10 +87,6 @@ def namespace(nr):
         "a": deep(), "b": deep(),
         "thousand": range(1000),
         "order": order,
-        "sort_in_core": getattr(_compiled, "_sorted_expressions", lambda items: sorted(items, key=order)),
-        "first_of_each": getattr(_compiled, "_first_of_each", lambda items: list(dict.fromkeys(items))),
-        "polynomial_sorted": sorted(polynomial(0), key=order),
-        "terms_and_twins": terms + [nr.Mul(*e.args) for e in terms],
         "rational": polynomial(4, lambda chosen: Fraction(chosen.randint(1, 9), chosen.randint(2, 9))),
         "polynomial": polynomial(0), "shared_prefix": shared_prefix, "nested": nested,
         "terms": terms, "twins": [nr.Mul(*e.args) for e in terms],
