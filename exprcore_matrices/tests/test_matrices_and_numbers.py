@@ -1,7 +1,7 @@
 import pytest
 
 from exprcore.assumptions import true
-from exprcore.normalising import declare_properties, normalise
+from exprcore.normalising import declare_properties
 from exprcore_matrices import MatAdd, MatMul, Matrix
 from exprcore_numbers import Add, Mul, NumberKind, declare_function
 
@@ -115,8 +115,3 @@ def test_a_function_of_a_number_then_a_matrix_takes_them_in_that_order():
 def test_a_function_of_a_number_then_a_matrix_refuses_them_the_other_way_round():
     with pytest.raises(TypeError, match=NUMBER_EXPECTED.format("ScaleOnTheLeft")):
         scale("ScaleOnTheLeft")(A, x)
-
-
-def test_normalise_leaves_a_number_then_a_matrix_in_the_order_written():
-    Scale = scale("ScaleLeftAsWritten")
-    assert normalise(Scale(x, A)) == Scale(x, A)

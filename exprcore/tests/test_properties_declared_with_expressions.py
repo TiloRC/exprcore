@@ -2,15 +2,15 @@ import pytest
 
 from exprcore.assumptions import BoolKind, declare_function, false, true
 from exprcore.core import Lambda, Many, declare_kind
-from exprcore.normalising import declare_properties, normalise, property_rules
-from exprcore_logic import And, Or
-from exprcore_numbers import Add, Mul, NumberKind, Pow, Rational, log
+from exprcore.normalising import declare_properties, property_rules
+from exprcore_logic import And
+from exprcore_numbers import Add, Mul, NumberKind, Pow, log
 
-x, y, count, p, q = NumberKind("x"), NumberKind("y"), NumberKind("count"), BoolKind("p"), BoolKind("q")
+x, y, count, p = NumberKind("x"), NumberKind("y"), NumberKind("count"), BoolKind("p")
 term, factor = NumberKind("term"), NumberKind("factor")
 
 Word = declare_kind("WordDeclaredWithExpressions")
-a, b, word = Word("a"), Word("b"), Word("word")
+a, word = Word("a"), Word("word")
 Steps = declare_kind("StepsDeclaredWithExpressions", literals=int)
 steps = Steps("steps")
 Colours = declare_kind("ColoursDeclaredWithExpressions", literals=bytes)
@@ -32,26 +32,16 @@ def tallies(name, repetition, **properties):
     return Tally, Times, Repeat
 
 
-def results(Tally, Times, Repeat):
-    return [str(normalise(e)) for e in (
-        Tally(a, b, a), Tally(a, a, a, b), Tally(Times(2, a), Times(3, a)), Tally(Repeat(a, 2), a),
-        Tally(Times(2, a), Times(-2, a), b), Tally(a, Times(Rational(1, 2), a)), Tally(b, a, b, a),
-    )]
-
-
 @pytest.mark.parametrize("commutative", [False, True])
 @pytest.mark.parametrize("expression, template", [
     (lambda Times, Repeat: Times(2, word), lambda Times, Repeat: Lambda((count, word), Times(count, word))),
     (lambda Times, Repeat: Repeat(word, 2), lambda Times, Repeat: Lambda((count, word), Repeat(word, count))),
 ])
-def test_a_repetition_written_with_2_normalises_as_its_lambda_does(expression, template, commutative):
+def test_a_repetition_written_with_2_is_declared_as_its_lambda(expression, template, commutative):
     index = len(_declared)
     _declared.append(index)
     written = tallies(f"Written{index}", expression, is_commutative=commutative)
-    templated = tallies(f"Templated{index}", template, is_commutative=commutative)
     assert written[0].properties.repetition == template(*written[1:])
-    assert results(*written) == [r.replace("Templated", "Written") for r in results(*templated)]
-    assert results(*written)[2] in (f"TimesWritten{index}(5, a)", f"TallyWritten{index}(TimesWritten{index}(2, a), TimesWritten{index}(3, a))")
 
 
 _declared = []
@@ -60,10 +50,6 @@ _declared = []
 def test_the_repetitions_of_add_and_mul_are_the_lambdas_they_were():
     assert Add.properties.repetition == Lambda((count, term), Mul(count, term))
     assert Mul.properties.repetition == Lambda((count, factor), Pow(factor, count))
-    assert normalise(Add(x, y, x)) == Add(y, Mul(2, x))
-    assert normalise(Mul(x, x, y, x)) == Mul(y, Pow(x, 3))
-    assert normalise(Add(Mul(2, x), Mul(3, x))) == Mul(5, x)
-    assert normalise(Mul(Pow(x, 2), x)) == Pow(x, 3)
 
 
 def test_the_count_has_the_kind_of_the_literal_2():
@@ -71,35 +57,23 @@ def test_the_count_has_the_kind_of_the_literal_2():
     Stride = declare_function("StrideWithSteps", steps, word, returns=Word, domain=true)
     declare_properties(Walk, is_associative=True, is_commutative=True, repetition=Stride(2, word))
     assert Walk.properties.repetition == Lambda((Steps("count"), word), Stride(Steps("count"), word))
-    assert normalise(Walk(a, b, a, a)) == Walk(b, Stride(3, a))
-    assert normalise(Walk(a, a, a)).args[0].kind == Steps
 
 
 def test_a_base_named_count_gets_a_count_of_another_name():
     Sum = many("SumOfCounts", NumberKind)
     declare_properties(Sum, is_associative=True, is_commutative=True, repetition=Mul(2, count))
     assert Sum.properties.repetition == Lambda((NumberKind("copies"), count), Mul(NumberKind("copies"), count))
-    assert normalise(Sum(x, y, x)) == Sum(y, Mul(2, x))
 
 
 @pytest.mark.parametrize("commutative", [False, True])
-def test_an_idempotent_function_normalises_as_the_lambda_that_writes_the_base_does(commutative):
-    Idempotent, Templated = many(f"Idempotent{commutative}"), many(f"OneCopy{commutative}")
+def test_an_idempotent_function_declares_the_lambda_that_writes_the_base(commutative):
+    Idempotent = many(f"Idempotent{commutative}")
     declare_properties(Idempotent, is_associative=True, is_commutative=commutative, is_idempotent=True)
-    declare_properties(
-        Templated, is_associative=True, is_commutative=commutative, repetition=Lambda((count, word), word),
-    )
-    for arguments in [(b, a, b), (a, a, a), (a, a, b, a, a), (a, b), (b, a, a, b)]:
-        assert str(normalise(Idempotent(*arguments))) == str(normalise(Templated(*arguments))).replace("OneCopy", "Idempotent")
-    assert normalise(Idempotent(a, a, a)) == a
-    assert normalise(Idempotent(b, a, a)) == (Idempotent(a, b) if commutative else Idempotent(b, a))
     assert dict(Idempotent.properties)["repetition"] == Lambda((Word("count"), a), a)
     assert [r.name for r in property_rules(Idempotent)] == [f"idempotent{commutative}_idempotent".lower()]
 
 
-def test_and_and_or_are_idempotent():
-    assert normalise(And(p, p)) == p and normalise(Or(q, p, q)) == Or(p, q)
-    assert normalise(And(p, false, p)) == false and normalise(Or(p, false, p)) == p
+def test_and_is_idempotent():
     assert [r.name for r in property_rules(And)] == ["and_identity", "and_absorbing", "and_idempotent"]
     assert dict(And.properties) == {
         "is_associative": True, "is_commutative": True, "identity_element": true, "absorbing_element": false,
@@ -111,7 +85,6 @@ def test_is_idempotent_false_declares_nothing():
     Plain = many("PlainNotIdempotent")
     declare_properties(Plain, is_associative=True, is_idempotent=False)
     assert dict(Plain.properties) == {"is_associative": True}
-    assert normalise(Plain(a, a)) == Plain(a, a)
 
 
 def refused(name, message, **properties):

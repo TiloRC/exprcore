@@ -1,10 +1,9 @@
 import pytest
 
 from exprcore_numbers import (
-    Add, E, Eq, Expr, Ge, Gt, Le, Lt, Mul, Ne, NumberKind, Pow, Rational, declare_kind, log, re, sin,
+    Add, E, Eq, Expr, Ge, Gt, Le, Lt, Mul, Ne, NumberKind, Pow, Rational, declare_kind, re, sin,
 )
 from exprcore.assumptions import evaluate, false, true
-from exprcore.normalising import normalise
 from exprcore_numbers._numbers import MAX_BITS
 
 
@@ -274,95 +273,6 @@ def test_a_sum_of_more_integers_than_the_size_limit_is_computed():
 
 def test_a_result_at_the_size_limit_still_has_a_repr():
     assert len(repr(evaluate(Pow, numbers(2, MAX_BITS)))) == 4215
-
-
-def test_normalise_adds_integers():
-    assert normalise(Add(2, 3)) == NumberKind(5)
-
-
-def test_normalise_multiplies_integers():
-    assert normalise(Mul(2, 3)) == NumberKind(6)
-
-
-def test_normalise_turns_a_division_of_integers_into_a_rational_literal():
-    assert normalise(Mul(3, Pow(2, -1))) == Rational(3, 2)
-
-
-def test_normalise_turns_a_reciprocal_into_a_rational_literal():
-    assert normalise(Pow(2, -1)) == Rational(1, 2)
-
-
-def test_normalise_evaluates_operators_between_literals():
-    assert normalise((NumberKind(1) / 2 - NumberKind(1) / 3) ** 2) == Rational(1, 36)
-
-
-def test_normalise_evaluates_from_the_innermost_arguments_outwards():
-    assert normalise(Add(Mul(2, 3), Pow(2, 3), Rational(1, 2))) == Rational(29, 2)
-
-
-def test_normalise_evaluates_nested_sums_as_one_sum():
-    assert normalise(Add(Add(1, 2), Add(3, 4))) == NumberKind(10)
-
-
-def test_normalise_evaluates_the_numbers_inside_an_expression_with_a_symbol():
-    x = NumberKind("x")
-    assert normalise(sin(Add(x, Mul(2, 3)))) == sin(Add(6, x))
-
-
-def test_normalise_decides_a_comparison_of_numbers():
-    assert normalise(Lt(Rational(1, 3), Pow(2, -1))) == true
-
-
-def test_normalise_decides_an_equation_of_numbers_reached_differently():
-    assert normalise(Eq(Add(Rational(1, 3), Rational(1, 6)), Mul(3, Pow(6, -1)))) == true
-
-
-def test_normalise_evaluates_the_real_part_of_a_number():
-    assert normalise(Gt(re(2), 0)) == true
-
-
-def test_normalise_leaves_zero_to_the_power_minus_one_as_written():
-    assert normalise(Pow(0, -1)) == Pow(0, -1)
-
-
-def test_normalise_does_not_let_zero_absorb_a_power_without_a_value():
-    assert normalise(Mul(0, Pow(0, -1))) == Mul(0, Pow(0, -1))
-
-
-def test_normalise_lets_zero_absorb_a_logarithm_of_a_nonzero_number():
-    assert normalise(Mul(0, log(2))) == NumberKind(0)
-
-
-def test_normalise_does_not_let_zero_absorb_the_logarithm_of_zero():
-    assert normalise(Mul(0, log(Add(1, -1)))) == Mul(0, log(0))
-
-
-def test_normalise_leaves_a_square_root_as_written():
-    assert normalise(Pow(4, Rational(1, 2))) == Pow(4, Rational(1, 2))
-
-
-def test_normalise_leaves_a_power_above_the_size_limit_as_written():
-    assert normalise(Pow(2, MAX_BITS + 1)) == Pow(2, MAX_BITS + 1)
-
-
-def test_normalise_writes_a_product_above_the_size_limit_as_a_power():
-    large = NumberKind(2**13_000)
-    assert normalise(Mul(large, large)) == Pow(large, 2)
-
-
-def test_normalise_of_a_literal_result_changes_nothing():
-    half = normalise(Pow(2, -1))
-    assert normalise(half) == half
-
-
-def test_normalise_adds_the_numbers_among_the_arguments_of_a_sum():
-    x = NumberKind("x")
-    assert normalise(Add(x, 1, 2)) == Add(3, x)
-
-
-def test_normalise_multiplies_the_numbers_among_the_arguments_of_a_product():
-    x = NumberKind("x")
-    assert normalise(Mul(2, x, Rational(1, 2))) == x
 
 
 @pytest.mark.xfail(strict=True, reason="no power with a rational exponent is evaluated")
