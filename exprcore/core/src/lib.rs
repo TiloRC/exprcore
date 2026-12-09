@@ -608,7 +608,7 @@ fn is_same_value(x: &Bound<'_, PyAny>, y: &Bound<'_, PyAny>) -> PyResult<bool> {
 
 fn arg_at<'a>(args: &'a Bound<'_, PyTuple>, index: usize) -> PyResult<&'a Expr> {
     let arg = args.get_borrowed_item(index)?.cast::<Expr>()?;
-    Ok(unsafe { &*std::ptr::from_ref(arg.get()) })
+    Ok(arg.get())
 }
 
 fn structural_eq(py: Python<'_>, a: &Expr, b: &Expr) -> PyResult<bool> {
