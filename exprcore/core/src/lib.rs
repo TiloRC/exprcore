@@ -707,12 +707,14 @@ fn compare_literals(
     }
 }
 
+const APPLY_RANK: u8 = 3;
+
 fn form_rank(form: &Form) -> u8 {
     match form {
         Form::Literal { .. } => 0,
         Form::Declared { .. } => 1,
         Form::Symbol { .. } => 2,
-        Form::Apply { .. } => 3,
+        Form::Apply { .. } => APPLY_RANK,
     }
 }
 
@@ -1033,12 +1035,12 @@ impl KeyWriter {
     }
 }
 
-fn node_tag(is_ground: bool, form: &Form) -> u8 {
-    (if is_ground { 0x10 } else { 0x20 }) | form_rank(form)
+fn node_tag(is_ground: bool, rank: u8) -> u8 {
+    (if is_ground { 0x10 } else { 0x20 }) | rank
 }
 
 fn atom_key(py: Python<'_>, kind: KindRef, is_ground: bool, form: &Form) -> OrderKey {
-    let mut key = KeyWriter::new(node_tag(is_ground, form));
+    let mut key = KeyWriter::new(node_tag(is_ground, form_rank(form)));
     match form {
         Form::Literal { value } => key.literal(kind, value.bind(py)),
         Form::Symbol { name } => {
@@ -1057,8 +1059,8 @@ fn atom_key(py: Python<'_>, kind: KindRef, is_ground: bool, form: &Form) -> Orde
     key.finish()
 }
 
-fn apply_key(head: &Expr, is_ground: bool, form: &Form, args: &Bound<'_, PyTuple>) -> PyResult<OrderKey> {
-    let mut key = KeyWriter::new(node_tag(is_ground, form));
+fn apply_key(head: &Expr, is_ground: bool, args: &Bound<'_, PyTuple>) -> PyResult<OrderKey> {
+    let mut key = KeyWriter::new(node_tag(is_ground, APPLY_RANK));
     key.key(&head.key);
     for index in 0..args.len() {
         if !key.open {
@@ -1323,15 +1325,15 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
     if let Form::Declared { symbols: Some(symbols), .. } = &expr.form {
         check_symbols(py, expr, &sig.inputs, symbols, &args)?;
     }
-    let form = Form::Apply { head: head.clone().unbind(), args: args.clone().unbind() };
+    let key = apply_key(expr, is_ground, &args)?;
     Bound::new(
         py,
         Expr {
             kind: sig.output,
             hash: hash.map(|h| finish(mix(h, given as u64)) as isize),
-            key: apply_key(expr, is_ground, &form, &args)?,
+            key,
             is_ground,
-            form,
+            form: Form::Apply { head: head.clone().unbind(), args: args.unbind() },
         },
     )
 }
