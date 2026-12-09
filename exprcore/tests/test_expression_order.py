@@ -12,7 +12,7 @@ from exprcore_numbers import (
 )
 from exprcore.assumptions import true
 from exprcore.core import _compare_expressions as compare_expressions
-from exprcore.normalising import declare_properties, normalise
+from exprcore.normalising import declare_properties
 
 x, y = NumberKind("x"), NumberKind("y")
 two, ten = NumberKind(2), NumberKind(10)
@@ -264,14 +264,6 @@ def test_swapping_the_two_expressions_negates_the_result():
 def test_the_order_is_transitive():
     ordered = in_order(VARIED)
     assert all(compare_expressions(a, b) <= 0 for i, a in enumerate(ordered) for b in ordered[i:])
-
-
-def test_normalise_puts_the_arguments_of_a_commutative_head_in_this_order():
-    assert normalise(Bag(sin(x), y, pi, ten, x, two)) == Bag(two, ten, pi, x, y, sin(x))
-
-
-def test_normalise_puts_the_ground_arguments_of_a_commutative_head_first():
-    assert normalise(Bag(x, sin(two), two, pi, y)) == Bag(two, pi, sin(two), x, y)
 
 
 PRINT_IN_ORDER = """

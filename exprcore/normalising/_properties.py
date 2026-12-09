@@ -249,7 +249,7 @@ def declare_properties(
     applied_to_each: dict | None = None,
     applied_to_each_when: Expr | None = None,
 ) -> None:
-    """Declare the properties of F that normalise applies to its arguments.
+    """Declare the algebraic properties of F.
 
     Parameters
     ==========
@@ -302,43 +302,39 @@ def declare_properties(
 
     >>> from exprcore.assumptions import declare_function, true
     >>> from exprcore.core import Many, declare_constant, declare_kind
-    >>> from exprcore.normalising import normalise
     >>> from exprcore_numbers import Add, Mul, NumberKind, Pow
     >>> Word = declare_kind("Word")
-    >>> a, b, word = Word("a"), Word("b"), Word("word")
+    >>> word = Word("word")
     >>> empty, void = declare_constant("empty", Word), declare_constant("void", Word)
     >>> Join = declare_function("Join", Many(Word), returns=Word, domain=true)
     >>> declare_properties(Join, is_associative=True, identity_element=empty)
-    >>> normalise(Join(b, Join(a, b))), normalise(Join(b, empty, a))
-    (Join(b, a, b), Join(b, a))
-
-    The arguments of a commutative function are sorted, and an absorbing element replaces them.
-
+    >>> Join.properties
+    Properties(is_associative=True, identity_element=empty)
     >>> Either = declare_function("Either", Many(Word), returns=Word, domain=true)
     >>> declare_properties(Either, is_associative=True, is_commutative=True, absorbing_element=void)
-    >>> normalise(Either(b, a, b)), normalise(Either(b, void, a))
-    (Either(a, b, b), void)
+    >>> Either.properties.is_commutative, Either.properties.absorbing_element, property_rules(Either)
+    (True, void, [Rule(Either(a, void), void, name='either_absorbing')])
 
     Two copies of an argument of an idempotent function are one.
 
     >>> Both = declare_function("Both", Many(Word), returns=Word, domain=true)
     >>> declare_properties(Both, is_associative=True, is_commutative=True, is_idempotent=True)
-    >>> normalise(Both(b, a, b)), normalise(Both(a, a, a))
-    (Both(a, b), a)
+    >>> Both.properties.repetition, property_rules(Both)
+    (Lambda(count, a, a), [Rule(Both(a, a), a, name='both_idempotent')])
 
-    Copies of one argument are counted and written as repetition writes two of them.
+    repetition is kept as a function of the count and the argument.
 
     >>> Tally = declare_function("Tally", Many(Word), returns=Word, domain=true)
     >>> Times = declare_function("Times", NumberKind("times"), word, returns=Word, domain=true)
     >>> declare_properties(Tally, is_associative=True, is_commutative=True, repetition=Times(2, word))
-    >>> normalise(Tally(a, b, a)), normalise(Tally(Times(2, a), Times(3, a)))
-    (Tally(b, Times(2, a)), Times(5, a))
+    >>> Tally.properties.repetition
+    Lambda(count, word, Times(count, word))
 
     Mul declares repetition=Pow(factor, 2) and Add declares repetition=Mul(2, term).
 
-    >>> x, y = NumberKind("x"), NumberKind("y")
-    >>> normalise(Mul(x, y, x, x)), normalise(Add(x, y, x)), normalise(Add(Mul(2, x), Mul(3, x)))
-    (Mul(y, Pow(x, 3)), Add(y, Mul(2, x)), Mul(5, x))
+    >>> x = NumberKind("x")
+    >>> Mul.properties.repetition, Add.properties.repetition
+    (Lambda(count, factor, Pow(factor, count)), Lambda(count, term, Mul(count, term)))
 
     A value of the wrong form is refused, and so is a property that is not applied yet.
 
@@ -375,8 +371,6 @@ def declare_properties(
 
     >>> declare_properties(Rotate, identity_element=Rotate(v, 0))  # doctest: +SKIP
     >>> declare_properties(Pow, identity_element=Pow(x, 1), absorbing_element=Pow(1, x))  # doctest: +SKIP
-    >>> normalise(Rotate(v, 0)), normalise(Pow(x, 1)), normalise(Pow(1, x))  # doctest: +SKIP
-    (v, x, 1)
 
     Not applied yet: a function applied twice is the function applied once.
 
@@ -385,10 +379,6 @@ def declare_properties(
     >>> declare_properties(  # doctest: +SKIP
     ...     Pow, applied_twice={Pow(Pow(x, a), b): Pow(x, Mul(a, b))}, applied_twice_when=IsInteger(b),
     ... )
-    >>> normalise(Rotate(Rotate(v, 1), 2)), normalise(Not(Not(p)))  # doctest: +SKIP
-    (Rotate(v, 3), p)
-    >>> normalise(Pow(Pow(x, 3), -1)), normalise(Pow(Pow(x, 2), Rational(1, 2)))  # doctest: +SKIP
-    (Pow(x, -3), Pow(Pow(x, 2), Rational(1, 2)))
 
     Not applied yet: a function applied to a combination is the combination of it applied to each part.
 
@@ -398,8 +388,6 @@ def declare_properties(
     >>> declare_properties(  # doctest: +SKIP
     ...     Transpose, applied_to_each={Transpose(MatAdd(A, B)): MatAdd(Transpose(A), Transpose(B))},
     ... )
-    >>> normalise(Pow(Mul(x, y), -1)), normalise(Transpose(MatAdd(A, B)))  # doctest: +SKIP
-    (Mul(Pow(x, -1), Pow(y, -1)), MatAdd(Transpose(A), Transpose(B)))
 
     Not applied yet: an argument beside its inverse, and the copies that make the identity.
 
@@ -407,8 +395,6 @@ def declare_properties(
     ...     Compose, is_associative=True, identity_element=identity, inverse=Inverse(g),
     ...     copies_that_make_the_identity=4,
     ... )
-    >>> normalise(Compose(g, Inverse(g))), normalise(Compose(g, g, g, g, h)), normalise(Compose(g, g, g))  # doctest: +SKIP
-    (identity, h, Inverse(g))
     """
     _check_declared_function("declare_properties", F)
     if F in _properties_of_function:

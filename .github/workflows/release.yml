@@ -36,12 +36,11 @@ jobs:
           python -m pip install --no-index --find-links dist exprcore
           cd "$RUNNER_TEMP"
           python - <<'PY'
-          from exprcore.normalising import normalise
           from exprcore_matrices import Matrix
           from exprcore_numbers import NumberKind
 
           x, A = NumberKind("x"), Matrix("A")
-          assert repr(normalise(x * 1 + 0)) == "x"
+          assert repr(x * 1 + 0) == "Add(Mul(x, 1), 0)"
           assert repr(A * A) == "MatMul(A, A)"
           PY
       - uses: actions/upload-artifact@v6
