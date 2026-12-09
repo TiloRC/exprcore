@@ -1,6 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::cmp;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
@@ -554,7 +554,6 @@ enum Form {
     Declared {
         name: Py<PyString>,
         declared_before: usize,
-        label: Option<u32>,
         names: Option<Py<PyTuple>>,
         symbols: Option<Box<[bool]>>,
     },
@@ -801,6 +800,7 @@ fn order_key_py<'py>(e: &Bound<'py, Expr>) -> (Bound<'py, PyBytes>, bool) {
 
 const KEY_BYTES: usize = 16;
 const END_OF_ARGS: u8 = 0;
+const SERIAL_WIDTHS: u8 = 0xF8;
 
 #[derive(Clone, Copy)]
 struct OrderKey {
@@ -906,6 +906,18 @@ impl KeyWriter {
         }
     }
 
+    fn serial(&mut self, serial: usize) {
+        match u8::try_from(serial) {
+            Ok(small) if small < SERIAL_WIDTHS => self.push(small),
+            _ => {
+                let digits = serial.to_be_bytes();
+                let digits = &digits[serial.leading_zeros() as usize / 8..];
+                self.push(SERIAL_WIDTHS - 1 + digits.len() as u8);
+                self.extend(digits);
+            }
+        }
+    }
+
     fn huge_integer(&mut self, value: &Bound<'_, PyAny>) {
         let bits = value.call_method0(intern!(value.py(), "bit_length")).and_then(|bits| bits.extract::<u64>());
         if let (Ok(bits), Ok(negative)) = (bits, value.lt(0)) {
@@ -966,39 +978,16 @@ fn atom_key(py: Python<'_>, kind: KindRef, is_ground: bool, form: &Form) -> Orde
                 key.stop();
             }
         }
-        Form::Declared { label: Some(label), .. } => key.extend(&label.to_be_bytes()),
-        Form::Declared { label: None, .. } => key.stop(),
+        Form::Declared { name, declared_before, .. } => match name.bind(py).to_str() {
+            Ok(text) => {
+                key.name(text);
+                key.serial(*declared_before);
+            }
+            Err(_) => key.stop(),
+        },
         Form::Apply { .. } => unreachable!("apply computes the key of an application"),
     }
     key.finish()
-}
-
-
-static DECLARED_LABELS: LazyLock<Mutex<BTreeMap<(String, usize), u32>>> =
-    LazyLock::new(|| Mutex::new(BTreeMap::new()));
-
-const LABEL_STEP: u64 = 1 << 12;
-
-fn declared_label(py: Python<'_>, name: &Bound<'_, PyString>, declared_before: usize) -> Option<u32> {
-    let place = (name.to_str().ok()?.to_owned(), declared_before);
-    let mut labels = DECLARED_LABELS.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
-    let below = labels.range(..&place).next_back().map_or(0, |(_, &label)| u64::from(label));
-    let above = labels.range(&place..).next().map_or(1 << 32, |(_, &label)| u64::from(label));
-    let mut prefix = [0; 4];
-    let text = place.0.as_bytes();
-    let shown = text.len().min(4);
-    prefix[..shown].copy_from_slice(&text[..shown]);
-    let preferred = u64::from(u32::from_be_bytes(prefix));
-    let label = if below < preferred && preferred < above {
-        preferred
-    } else if above - below >= 2 {
-        below + ((above - below) / 2).min(LABEL_STEP)
-    } else {
-        return None;
-    };
-    let label = u32::try_from(label).ok()?;
-    labels.insert(place, label);
-    Some(label)
 }
 
 fn mix(hash: u64, part: u64) -> u64 {
@@ -1625,8 +1614,7 @@ fn declare_function<'py>(
     };
     let kind = function_kind(py, &kinds, returns)?;
     let declared_before = DECLARED_COUNT.fetch_add(1, Ordering::Relaxed);
-    let label = declared_label(py, name.bind(py), declared_before);
-    new_expr(py, kind, Form::Declared { name, declared_before, label, names, symbols })
+    new_expr(py, kind, Form::Declared { name, declared_before, names, symbols })
 }
 
 #[pyfunction]
@@ -1637,8 +1625,7 @@ fn declare_constant<'py>(
 ) -> PyResult<Bound<'py, Expr>> {
     let kind = expect_kind(kind)?;
     let declared_before = DECLARED_COUNT.fetch_add(1, Ordering::Relaxed);
-    let label = declared_label(py, name.bind(py), declared_before);
-    new_expr(py, kind, Form::Declared { name, declared_before, label, names: None, symbols: None })
+    new_expr(py, kind, Form::Declared { name, declared_before, names: None, symbols: None })
 }
 
 #[pyfunction]

@@ -207,6 +207,16 @@ def test_true_and_one_of_a_kind_with_both_are_still_refused():
     assert _compare_expressions(Mixed(True), Mixed(2)) == -1
 
 
+def test_declarations_have_whole_keys_in_the_order_of_their_names_and_declarations():
+    Declared = declare_kind("Declared")
+    names = [f"lab_{i:03d}" for i in range(80, 0, -1)] + ["m", "m\x00", "m\x01", "", "é"] * 120
+    constants = [declare_constant(name, Declared) for name in names]
+    assert all(_order_key(c)[1] for c in constants)
+    by_key = sorted(constants, key=lambda c: _order_key(c)[0])
+    walked = sorted(constants, key=cmp_to_key(_compare_expressions_walking))
+    assert [id(c) for c in by_key] == [id(c) for c in walked]
+
+
 def test_keys_of_deep_expressions_are_built_without_recursion():
     x, y = NumberKind("x"), NumberKind("y")
     deep_sum, deep_product = left_nested(100_000, x), left_nested(100_000, x, Mul)
