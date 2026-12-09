@@ -5,8 +5,8 @@ from fractions import Fraction
 import pytest
 from exprcore.assumptions import declare_function, evaluate, false, true
 from exprcore.core import (
-    Expr, Literal, Many, accept_plain_values, declare_function_macro, declare_kind, literal_constant, set_operator,
-    symbol,
+    Expr, Kind, Literal, Many, accept_plain_values, accepts_plain_values, declare_function_macro, declare_kind,
+    literal_constant, set_operator, symbol,
 )
 from exprcore.rewriting import rewrite, rule
 from exprcore_logic import Or
@@ -44,7 +44,7 @@ def test_a_literal_has_no_operators():
 
 
 def test_a_literal_is_refused_as_an_operand_and_as_an_argument_even_where_plain_values_are_accepted():
-    assert NumberKind.accepts_plain_values and x + 3 == Add(x, node)
+    assert accepts_plain_values(NumberKind) and x + 3 == Add(x, node)
     holds = r"; literal_constant\(NumberKind\(3\)\) is the expression that holds it$"
     with pytest.raises(TypeError, match=r"^Add expects NumberKind, got Literal: NumberKind\(3\)" + holds):
         x + three
@@ -122,7 +122,7 @@ a, w = symbol("a", Length), symbol("w", Weight)
 
 def test_plain_values_are_refused_until_the_kind_accepts_them_and_then_its_constructor_reads_them():
     holds = r"; literal_constant\({}, LengthOfLiteralTests\) is the expression that holds it$"
-    assert not Length.accepts_plain_values and not Weight.accepts_plain_values
+    assert not accepts_plain_values(Length) and not accepts_plain_values(Weight)
     with pytest.raises(TypeError, match=r"^JoinOfLiteralTests expects LengthOfLiteralTests, got int: 1" + holds.format(1)):
         a + 1
     with pytest.raises(TypeError, match=r"^unsupported operand type\(s\) for \+: 'int' and 'exprcore.Expr'$"):
@@ -136,7 +136,7 @@ def test_plain_values_are_refused_until_the_kind_accepts_them_and_then_its_const
     with pytest.raises(TypeError, match=r"unsupported operand type\(s\) for \*"):
         2 * w
 
-    assert accept_plain_values(Length) is None and Length.accepts_plain_values and not Weight.accepts_plain_values
+    assert accept_plain_values(Length) is None and accepts_plain_values(Length) and not accepts_plain_values(Weight)
     one, two = literal_constant(1, Length), literal_constant(2, Length)
     assert (a + 1, 1 + a, Join(a, 1, 2), Twice(1)) == (Join(a, one), Join(one, a), Join(a, one, two), Join(one, one))
     assert Join(a, 1.6) == Join(a, two) and type(Join(a, 1.6).args[1].literal.value) is int
@@ -149,16 +149,34 @@ def test_plain_values_are_refused_until_the_kind_accepts_them_and_then_its_const
         a + Length(1)
 
 
-def test_accept_plain_values_takes_a_kind():
-    with pytest.raises(TypeError, match="^expected a kind, got 3$"):
-        accept_plain_values(3)
+def test_accept_plain_values_and_accepts_plain_values_take_a_kind():
+    for function in (accept_plain_values, accepts_plain_values):
+        with pytest.raises(TypeError, match="^expected a kind, got 3$"):
+            function(3)
+
+
+def test_whether_plain_values_are_accepted_is_not_kept_on_the_kind():
+    assert not hasattr(Kind, "accepts_plain_values") and not hasattr(NumberKind, "accepts_plain_values")
+
+
+def test_accepting_plain_values_for_some_kinds_leaves_every_other_kind_as_it_was():
+    kinds = [declare_kind(f"Kind{position}OfManyOfLiteralTests", literals=int) for position in range(300)]
+    assert not any(accepts_plain_values(kind) for kind in kinds)
+    for kind in kinds[::7]:
+        accept_plain_values(kind)
+        accept_plain_values(kind)
+    assert [position for position, kind in enumerate(kinds) if accepts_plain_values(kind)] == list(range(0, 300, 7))
+    Take = declare_function("TakeOfManyOfLiteralTests", kinds[7], kinds[8], returns=kinds[7], domain=true)
+    assert Take(1, literal_constant(2, kinds[8])) == Take(literal_constant(1, kinds[7]), literal_constant(2, kinds[8]))
+    with pytest.raises(TypeError, match=r"^TakeOfManyOfLiteralTests expects Kind8OfManyOfLiteralTests, got int: 2; "):
+        Take(1, 2)
 
 
 DEFAULT = """
 from exprcore.assumptions import true
 from exprcore.rewriting import rule
 from exprcore_logic import Or
-from exprcore_numbers import Add, BoolKind, NumberKind, Pow, accept_plain_values, literal_constant, symbols
+from exprcore_numbers import Add, BoolKind, NumberKind, Pow, accept_plain_values, accepts_plain_values, literal_constant, symbols
 from exprcore_numbers.arithmetic_rules import rules
 x, y = symbols("x y", NumberKind)
 refused = [
@@ -171,10 +189,10 @@ for build in refused:
         print("built", build())
     except TypeError:
         pass
-print(NumberKind.accepts_plain_values, BoolKind.accepts_plain_values, len(rules))
+print(accepts_plain_values(NumberKind), accepts_plain_values(BoolKind), len(rules))
 print(x + literal_constant(1, NumberKind), -x, x - y, Or(x < y, true))
 accept_plain_values(NumberKind)
-print(x + 1, 1 + x, x ** 2, Pow(x, 2), x < 1, rule(x + x, 2), NumberKind.accepts_plain_values)
+print(x + 1, 1 + x, x ** 2, Pow(x, 2), x < 1, rule(x + x, 2), accepts_plain_values(NumberKind))
 """
 
 

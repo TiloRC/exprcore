@@ -3,7 +3,7 @@ use std::cmp;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::{LazyLock, Mutex, OnceLock, PoisonError};
 
 use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -22,7 +22,6 @@ struct KindData {
     literal_sort_key: PyOnceLock<Py<PyAny>>,
     print_literal: PyOnceLock<Py<PyAny>>,
     convert: PyOnceLock<Box<[(Py<PyType>, Py<PyAny>)]>>,
-    accepts_plain_values: AtomicBool,
 }
 
 struct Signature {
@@ -75,7 +74,6 @@ fn new_kind_data(
         literal_sort_key: PyOnceLock::new(),
         print_literal: PyOnceLock::new(),
         convert: PyOnceLock::new(),
-        accepts_plain_values: AtomicBool::new(false),
     }))
 }
 
@@ -156,19 +154,6 @@ fn value_read<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResult<Bound<'
     )))
 }
 
-fn literal_constant_for_plain_value<'py>(
-    kind: KindRef,
-    value: &Bound<'py, PyAny>,
-) -> PyResult<Option<Bound<'py, Expr>>> {
-    if !kind.accepts_plain_values.load(Ordering::Relaxed) || value.cast_exact::<Literal>().is_ok() {
-        return Ok(None);
-    }
-    match value_if_read(kind, value)? {
-        Some(value) => literal_constant_of(kind, &value).map(Some),
-        None => Ok(None),
-    }
-}
-
 fn kind_object(py: Python<'_>, data: KindRef) -> PyResult<Py<Kind>> {
     let object = data.object.get_or_try_init(py, || Py::new(py, Kind { data }))?;
     Ok(object.clone_ref(py))
@@ -239,17 +224,6 @@ impl Kind {
     fn literals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         PyTuple::new(py, self.data.literals.iter().map(|t| t.clone_ref(py)))
     }
-
-    #[getter]
-    fn accepts_plain_values(&self) -> bool {
-        self.data.accepts_plain_values.load(Ordering::Relaxed)
-    }
-}
-
-#[pyfunction]
-fn accept_plain_values(kind: &Bound<'_, PyAny>) -> PyResult<()> {
-    expect_kind(kind)?.accepts_plain_values.store(true, Ordering::Relaxed);
-    Ok(())
 }
 
 #[pyclass(frozen, module = "exprcore")]
@@ -864,6 +838,49 @@ fn new_expr(py: Python<'_>, kind: KindRef, form: Form) -> PyResult<Bound<'_, Exp
     let hash = form_hash(py, kind, &form);
     let is_ground = !matches!(form, Form::Symbol { .. });
     Bound::new(py, Expr { kind, hash, is_ground, form })
+}
+
+const KIND_ID_BLOCKS: usize = usize::BITS as usize;
+
+static PLAIN_VALUES_ACCEPTED: [OnceLock<Box<[AtomicBool]>>; KIND_ID_BLOCKS] =
+    [const { OnceLock::new() }; KIND_ID_BLOCKS];
+
+fn block_and_offset(kind: KindRef) -> (usize, usize) {
+    let place = kind.id + 1;
+    let block = place.ilog2() as usize;
+    (block, place - (1 << block))
+}
+
+fn plain_values_accepted(kind: KindRef) -> bool {
+    let (block, offset) = block_and_offset(kind);
+    PLAIN_VALUES_ACCEPTED[block].get().is_some_and(|accepted| accepted[offset].load(Ordering::Relaxed))
+}
+
+#[pyfunction]
+fn accept_plain_values(kind: &Bound<'_, PyAny>) -> PyResult<()> {
+    let (block, offset) = block_and_offset(expect_kind(kind)?);
+    let accepted = PLAIN_VALUES_ACCEPTED[block]
+        .get_or_init(|| (0..1usize << block).map(|_| AtomicBool::new(false)).collect());
+    accepted[offset].store(true, Ordering::Relaxed);
+    Ok(())
+}
+
+#[pyfunction]
+fn accepts_plain_values(kind: &Bound<'_, PyAny>) -> PyResult<bool> {
+    Ok(plain_values_accepted(expect_kind(kind)?))
+}
+
+fn literal_constant_for_plain_value<'py>(
+    kind: KindRef,
+    value: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, Expr>>> {
+    if !plain_values_accepted(kind) || value.cast_exact::<Literal>().is_ok() {
+        return Ok(None);
+    }
+    match value_if_read(kind, value)? {
+        Some(value) => literal_constant_of(kind, &value).map(Some),
+        None => Ok(None),
+    }
 }
 
 enum Piece<'py> {
@@ -1868,6 +1885,7 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(declare_function_macro, m)?)?;
     m.add_function(wrap_pyfunction!(literal_constant, m)?)?;
     m.add_function(wrap_pyfunction!(accept_plain_values, m)?)?;
+    m.add_function(wrap_pyfunction!(accepts_plain_values, m)?)?;
     m.add_function(wrap_pyfunction!(set_properties, m)?)?;
     Ok(())
 }
