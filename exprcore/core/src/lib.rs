@@ -604,20 +604,23 @@ fn is_same_value(x: &Bound<'_, PyAny>, y: &Bound<'_, PyAny>) -> PyResult<bool> {
     Ok(x.get_type().is(&y.get_type()) && x.eq(y)?)
 }
 
-fn structural_eq<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyResult<bool> {
-    let py = a.py();
-    let mut pending = vec![(a.clone(), b.clone())];
+fn arg_at<'a>(args: &'a Bound<'_, PyTuple>, index: usize) -> PyResult<&'a Expr> {
+    let arg = args.get_borrowed_item(index)?.cast::<Expr>()?;
+    Ok(unsafe { &*std::ptr::from_ref(arg.get()) })
+}
+
+fn structural_eq(py: Python<'_>, a: &Expr, b: &Expr) -> PyResult<bool> {
+    let mut pending = vec![(a, b)];
     while let Some((a, b)) = pending.pop() {
-        if a.is(&b) {
+        if std::ptr::eq(a, b) {
             continue;
         }
-        let (a, b) = (a.get(), b.get());
         if !same_kind(a.kind, b.kind) || matches!((a.hash, b.hash), (Some(x), Some(y)) if x != y) {
             return Ok(false);
         }
         let equal = match (&a.form, &b.form) {
             (Form::Symbol { name: x }, Form::Symbol { name: y }) => {
-                x.bind(py).as_any().eq(y.bind(py))?
+                x.is(y) || x.bind(py).as_any().eq(y.bind(py))?
             }
             (Form::Literal { value: x }, Form::Literal { value: y }) => {
                 is_same_value(x.bind(py), y.bind(py))?
@@ -627,10 +630,10 @@ fn structural_eq<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyResult<bo
                 if a1.len() != a2.len() {
                     return Ok(false);
                 }
-                for (x, y) in a1.iter().zip(a2.iter()).rev() {
-                    pending.push((x.cast_into()?, y.cast_into()?));
+                for index in (0..a1.len()).rev() {
+                    pending.push((arg_at(a1, index)?, arg_at(a2, index)?));
                 }
-                pending.push((h1.bind(py).clone(), h2.bind(py).clone()));
+                pending.push((h1.get(), h2.get()));
                 true
             }
             _ => false,
@@ -645,7 +648,7 @@ fn structural_eq<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyResult<bo
 fn compare(slf: &Bound<'_, Expr>, other: &Bound<'_, PyAny>, op: CompareOp) -> PyResult<Py<PyAny>> {
     let py = other.py();
     let equal = match other.cast_exact::<Expr>() {
-        Ok(other) => structural_eq(slf, other)?,
+        Ok(other) => structural_eq(py, slf.get(), other.get())?,
         Err(_) => return Ok(py.NotImplemented()),
     };
     Ok(match op {
