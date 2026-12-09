@@ -66,7 +66,7 @@ def test_a_python_value_is_converted_to_the_kind_of_the_other_operand():
     assert x * 2 == nr.Mul(x, 2) and 2 * x == nr.Mul(2, x)
     with pytest.raises(TypeError, match=r"unsupported operand type\(s\) for \+"):
         2 + u
-    with pytest.raises(TypeError, match=r"unsupported operand type\(s\) for \+"):
+    with pytest.raises(TypeError, match=r"^Join expects VectorOfOperatorTests, got int: 2$"):
         u + 2
 
 
