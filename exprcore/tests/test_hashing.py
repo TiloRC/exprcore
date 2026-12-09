@@ -35,6 +35,36 @@ def test_equal_expressions_built_differently_are_equal_and_hash_equally():
         assert a == b and hash(a) == hash(b)
 
 
+class CaseFolded(str):
+    def __eq__(self, other):
+        return isinstance(other, str) and self.casefold() == other.casefold()
+
+    def __hash__(self):
+        return hash(self.casefold())
+
+
+class NeverEqual(str):
+    def __eq__(self, other):
+        return False
+
+    __hash__ = str.__hash__
+
+
+class Unhashable(str):
+    __hash__ = None
+
+
+def test_a_name_of_a_str_subclass_is_compared_and_hashed_by_its_own_methods():
+    a, b = NumberKind(CaseFolded("X")), NumberKind(CaseFolded("x"))
+    assert a == b and hash(a) == hash(b) and {a: 1}[b] == 1
+    assert sin(a) == sin(b) and hash(sin(a)) == hash(sin(b))
+    never = NeverEqual("x")
+    assert NumberKind(never) != NumberKind(never)
+    assert sin(NumberKind(never)) != sin(NumberKind(never))
+    with pytest.raises(TypeError, match="unhashable literal in expression"):
+        hash(sin(NumberKind(Unhashable("x"))))
+
+
 def test_minus_one_and_minus_two_hash_differently():
     assert hash(NumberKind(-1)) != hash(NumberKind(-2))
     assert hash(Mul(-1, x)) != hash(Mul(-2, x))

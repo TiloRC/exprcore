@@ -624,7 +624,7 @@ fn structural_eq(py: Python<'_>, a: &Expr, b: &Expr) -> PyResult<bool> {
         }
         let equal = match (&a.form, &b.form) {
             (Form::Symbol { name: x }, Form::Symbol { name: y }) => {
-                x.is(y) || x.bind(py).as_any().eq(y.bind(py))?
+                x.bind(py).as_any().eq(y.bind(py))?
             }
             (Form::Literal { value: x }, Form::Literal { value: y }) => {
                 is_same_value(x.bind(py), y.bind(py))?
@@ -1145,8 +1145,8 @@ fn hash_of_bytes(bytes: &[u8]) -> u64 {
 
 fn hash_of_name(name: &Bound<'_, PyString>) -> Option<u64> {
     match name.to_str() {
-        Ok(text) => Some(hash_of_bytes(text.as_bytes())),
-        Err(_) => name.hash().ok().map(|hash| hash as u64),
+        Ok(text) if name.is_exact_instance_of::<PyString>() => Some(hash_of_bytes(text.as_bytes())),
+        _ => name.hash().ok().map(|hash| hash as u64),
     }
 }
 
