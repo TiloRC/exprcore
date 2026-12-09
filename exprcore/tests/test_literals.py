@@ -172,6 +172,40 @@ def test_accepting_plain_values_for_some_kinds_leaves_every_other_kind_as_it_was
         Take(1, 2)
 
 
+Word = declare_kind("WordOfLiteralTests", literals=str)
+Concat = declare_function("ConcatOfLiteralTests", Many(Word), returns=Word, domain=true)
+set_operator(Concat, "+")
+
+
+def test_a_kind_may_have_str_literals_and_a_str_is_then_a_literal_and_never_a_symbol():
+    abc, leaf, named = Word("abc"), literal_constant("abc", Word), symbol("abc", Word)
+    assert isinstance(abc, Literal) and (abc.value, abc.kind, repr(abc)) == ("abc", Word, "WordOfLiteralTests('abc')")
+    assert isinstance(leaf, Expr) and leaf.is_literal_constant and not leaf.is_symbol and leaf.is_ground
+    assert (leaf.literal, leaf.head, leaf.name, leaf.args, repr(leaf)) == (abc, abc, None, (), "'abc'")
+    assert named.is_symbol and not named.is_literal_constant and (named.name, named.head, repr(named)) == ("abc", None, "abc")
+    assert named != leaf and len({named, leaf}) == 2 and leaf == literal_constant(abc) and named == symbol("abc", Word)
+    assert repr(Concat(named, leaf)) == "ConcatOfLiteralTests(abc, 'abc')" and Concat(named, leaf) != Concat(named, named)
+    with pytest.raises(TypeError, match=r"^WordOfLiteralTests takes a literal of type str, got int: 3$"):
+        Word(3)
+
+
+def test_a_plain_str_is_refused_until_its_kind_accepts_plain_values_and_then_it_is_wrapped_as_a_literal_constant():
+    leaf, named = literal_constant("abc", Word), symbol("abc", Word)
+    holds = r"; literal_constant\('abc', WordOfLiteralTests\) is the expression that holds it$"
+    with pytest.raises(TypeError, match=r"^ConcatOfLiteralTests expects WordOfLiteralTests, got str: 'abc'" + holds):
+        Concat(named, "abc")
+    with pytest.raises(TypeError, match=r"^ConcatOfLiteralTests expects WordOfLiteralTests, got str: 'abc'" + holds):
+        named + "abc"
+    with pytest.raises(TypeError):
+        "abc" + named
+    accept_plain_values(Word)
+    assert Concat(named, "abc") == Concat(named, leaf) and Concat("abc") == Concat(leaf) and Concat("abc") != Concat(named)
+    assert (named + "abc", "abc" + named) == (Concat(named, leaf), Concat(leaf, named))
+    assert rule(Concat(named, named), "abc").replacement == leaf
+    with pytest.raises(TypeError, match=r"^ConcatOfLiteralTests expects WordOfLiteralTests, got int: 3$"):
+        Concat(named, 3)
+
+
 DEFAULT = """
 from exprcore.assumptions import true
 from exprcore.rewriting import rule

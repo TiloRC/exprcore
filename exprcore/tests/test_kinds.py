@@ -53,7 +53,7 @@ def test_calling_a_kind_makes_a_leaf_of_that_kind():
 
 
 def test_calling_a_kind_takes_only_one_value():
-    message = r"^{} takes 1 argument, the value of a literal, got {}; a node is built by calling a function$"
+    message = r"^{} takes 1 argument, the value of a literal, got {}$"
     with pytest.raises(TypeError, match=message.format("NumberKind", 4)):
         NumberKind("Add", x, 1, [2])
     with pytest.raises(TypeError, match=message.format("NumberKind", 3)):

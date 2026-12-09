@@ -59,17 +59,14 @@ def test_symbol_takes_a_name_and_a_kind():
         symbols("x y", x)
 
 
-def test_calling_a_kind_with_a_name_is_refused_and_names_symbol():
-    message = r"^NumberKind takes a literal of type int or Fraction, got str: 'x'; a symbol is made with symbol\('x', NumberKind\)$"
-    with pytest.raises(TypeError, match=message):
+def test_calling_a_kind_with_a_name_is_refused_like_any_value_it_does_not_take():
+    with pytest.raises(TypeError, match=r"^NumberKind takes a literal of type int or Fraction, got str: 'x'$"):
         NumberKind("x")
-    with pytest.raises(TypeError, match=r"^BoolKind takes a literal of type bool, got str: 'p'; a symbol is made with symbol\('p', BoolKind\)$"):
+    with pytest.raises(TypeError, match=r"^BoolKind takes a literal of type bool, got str: 'p'$"):
         BoolKind("p")
-    message = r"^PlainKindWithNoLiterals takes no literals, got str: 's'; a symbol is made with symbol\('s', PlainKindWithNoLiterals\)$"
-    with pytest.raises(TypeError, match=message):
+    with pytest.raises(TypeError, match=r"^PlainKindWithNoLiterals takes no literals, got str: 's'$"):
         Plain("s")
-    message = r"^Many\(NumberKind\) takes no literals, got str: 'terms'; a symbol is made with symbol\('terms', Many\(NumberKind\)\)$"
-    with pytest.raises(TypeError, match=message):
+    with pytest.raises(TypeError, match=r"^Many\(NumberKind\) takes no literals, got str: 'terms'$"):
         Many(NumberKind)("terms")
 
 

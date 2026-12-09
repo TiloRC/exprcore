@@ -139,18 +139,12 @@ fn value_read<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResult<Bound<'
         accepted.push(format!("a value of type {} to convert", names.join(" or ")));
     }
     let takes = if accepted.is_empty() { "no literals".to_string() } else { accepted.join(" or ") };
-    let hint = if value.is_instance_of::<PyString>() {
-        format!("; a symbol is made with symbol({}, {})", describe(value), kind.name)
-    } else {
-        String::new()
-    };
     Err(PyTypeError::new_err(format!(
-        "{} takes {}, got {}: {}{}",
+        "{} takes {}, got {}: {}",
         kind.name,
         takes,
         value.get_type().name()?,
-        describe(value),
-        hint
+        describe(value)
     )))
 }
 
@@ -174,21 +168,20 @@ struct Kind {
 
 #[pymethods]
 impl Kind {
-    #[pyo3(signature = (head, *extra))]
+    #[pyo3(signature = (value, *extra))]
     fn __call__<'py>(
         &self,
-        head: &Bound<'py, PyAny>,
+        value: &Bound<'py, PyAny>,
         extra: &Bound<'py, PyTuple>,
     ) -> PyResult<Literal> {
         if !extra.is_empty() {
             return Err(PyTypeError::new_err(format!(
-                "{} takes 1 argument, the value of a literal, got {}; \
-                 a node is built by calling a function",
+                "{} takes 1 argument, the value of a literal, got {}",
                 self.data.name,
                 extra.len() + 1
             )));
         }
-        Ok(Literal { kind: self.data, value: value_read(self.data, head)?.unbind() })
+        Ok(Literal { kind: self.data, value: value_read(self.data, value)?.unbind() })
     }
 
     #[getter]
@@ -305,11 +298,6 @@ fn literal_types(name: &str, literals: Option<&Bound<'_, PyAny>>) -> PyResult<Bo
                 describe(literals)
             )));
         };
-        if t.is_subclass_of::<PyString>()? {
-            return Err(PyValueError::new_err(format!(
-                "{name}: str cannot be a literal type, since a str names a symbol"
-            )));
-        }
         types.push(t.clone().unbind());
     }
     Ok(types.into_boxed_slice())

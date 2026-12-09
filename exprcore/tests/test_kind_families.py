@@ -94,7 +94,7 @@ def test_a_symbol_of_an_instantiated_kind_is_a_leaf():
     assert type(A) is Expr
     assert A.kind is MatrixKind(NumberKind)
     assert (A.head, A.name, A.args, repr(A)) == (None, "A", (), "A")
-    with pytest.raises(TypeError, match=r"^MatrixKind\(NumberKind\) takes 1 argument, the value of a literal, got 2; "):
+    with pytest.raises(TypeError, match=r"^MatrixKind\(NumberKind\) takes 1 argument, the value of a literal, got 2$"):
         MatrixKind(NumberKind)("MatMul", A)
 
 

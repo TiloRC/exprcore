@@ -10,7 +10,7 @@
     >>> NumberKind("x")
     Traceback (most recent call last):
         ...
-    TypeError: NumberKind takes a literal of type int or Fraction, got str: 'x'; a symbol is made with symbol('x', NumberKind)
+    TypeError: NumberKind takes a literal of type int or Fraction, got str: 'x'
 
 Calling a function macro builds its body with the arguments in place of its parameters.
 
