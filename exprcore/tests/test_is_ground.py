@@ -1,10 +1,10 @@
 import pytest
 from exprcore.assumptions import false, true
 from exprcore_logic import And
-from exprcore_numbers import Add, Lambda, NumberKind, Rational, pi, sin
+from exprcore_numbers import Add, Lambda, NumberKind, Rational, pi, sin, symbol
 from exprcore_numbers.calculus import Integral
 
-x = NumberKind("x")
+x = symbol("x", NumberKind)
 
 
 def test_a_product_of_a_literal_and_a_constant_is_ground():

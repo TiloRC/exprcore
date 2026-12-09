@@ -1,7 +1,7 @@
 import operator
 
 from exprcore.assumptions import BoolKind, declare_function, true
-from exprcore.core import set_operator
+from exprcore.core import set_operator, symbol, symbols
 from exprcore_logic import And
 
 from ._numbers import compare_literals_with, keep_literal
@@ -9,8 +9,8 @@ from .kinds import NumberKind
 
 __all__ = ["Eq", "Ge", "Gt", "Le", "Lt", "Ne", "re"]
 
-x = NumberKind("x")
-lhs, rhs = NumberKind("lhs"), NumberKind("rhs")
+x = symbol("x", NumberKind)
+lhs, rhs = symbols("lhs rhs", NumberKind)
 
 re = declare_function("re", x, returns=NumberKind, domain=true, evaluate=keep_literal)
 Eq = declare_function(

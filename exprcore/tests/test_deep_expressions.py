@@ -8,7 +8,7 @@ import pytest
 
 from exprcore.assumptions import true
 from exprcore.rewriting import rewrite, rule
-from exprcore_numbers import Add, Lambda, NumberKind, declare_function, declare_kind, sin
+from exprcore_numbers import Add, Lambda, NumberKind, declare_function, declare_kind, sin, symbol, symbols
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.lean import to_lean
 
@@ -24,12 +24,12 @@ PRELUDE = f"""
 import ctypes, sys
 if sys.platform == "linux":
     ctypes.CDLL(None).prctl({PR_SET_DUMPABLE}, 0, 0, 0, 0)
-from exprcore.core import _compare_expressions as compare_expressions
+from exprcore.core import _compare_expressions as compare_expressions, symbol, symbols
 from exprcore.rewriting import rewrite, rule
 from exprcore_numbers import Add, Lambda, NumberKind, cos, sin
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.lean import to_lean
-x, y, z = NumberKind("x"), NumberKind("y"), NumberKind("z")
+x, y, z = symbols("x y z", NumberKind)
 
 
 def left(n, inner=x, outer=x):
@@ -188,7 +188,7 @@ def test_works(case, outcomes):
     assert result == expected, f"{operation} of a {shape} chain at depth {depth_of(operation)}: {result}"
 
 
-x, y, z = NumberKind("x"), NumberKind("y"), NumberKind("z")
+x, y, z = symbols("x y z", NumberKind)
 
 
 def left(n, inner=x):
@@ -219,12 +219,12 @@ def test_shallow_chains(build):
 
 @pytest.fixture(scope="module")
 def wide():
-    return Add(x, *(NumberKind(f"x{i}") for i in range(WIDTH - 2)), x)
+    return Add(x, *(symbol(f"x{i}", NumberKind) for i in range(WIDTH - 2)), x)
 
 
 @pytest.fixture(scope="module")
 def wide_twin():
-    return Add(x, *(NumberKind(f"x{i}") for i in range(WIDTH - 2)), x)
+    return Add(x, *(symbol(f"x{i}", NumberKind) for i in range(WIDTH - 2)), x)
 
 
 def test_wide_top(wide):

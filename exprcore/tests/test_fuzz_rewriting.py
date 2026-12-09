@@ -3,12 +3,12 @@ from fractions import Fraction
 import pytest
 
 from exprcore.rewriting import rewrite
-from exprcore_numbers import Add, Mul, NumberKind, Pow, log, sin
+from exprcore_numbers import Add, Mul, NumberKind, Pow, log, sin, symbol
 from exprcore_numbers.arithmetic_rules import rules
 
 pytestmark = pytest.mark.fuzz
 
-symbols = [NumberKind(name) for name in "xyz"]
+symbols = [symbol(name, NumberKind) for name in "xyz"]
 literals = [NumberKind(n) for n in (0, 1, -1, 2)]
 
 

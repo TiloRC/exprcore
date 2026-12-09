@@ -7,14 +7,15 @@ from exprcore_numbers import (
     declare_kind_family, set_operator,
 )
 from exprcore.assumptions import true
+from exprcore.core import symbol, symbols
 
 TupleKind = declare_kind_family("TupleKind")
 MatrixKind = declare_kind_family("MatrixKind", params=1)
 
 Pair = TupleKind(NumberKind, BoolKind)
-Piece = declare_function("Piece", NumberKind("expr"), BoolKind("condition"), returns=Pair, domain=true)
+Piece = declare_function("Piece", symbol("expr", NumberKind), symbol("condition", BoolKind), returns=Pair, domain=true)
 
-x, y = NumberKind("x"), NumberKind("y")
+x, y = symbols("x y", NumberKind)
 
 
 def test_a_family_is_an_object_declared_with_declare_kind_family():
@@ -88,12 +89,12 @@ def test_a_kind_shows_its_family_and_parameters():
     assert declare_kind("Plain").family is None
 
 
-def test_calling_an_instantiated_kind_makes_a_leaf():
-    A = MatrixKind(NumberKind)("A")
+def test_a_symbol_of_an_instantiated_kind_is_a_leaf():
+    A = symbol("A", MatrixKind(NumberKind))
     assert type(A) is Expr
     assert A.kind is MatrixKind(NumberKind)
     assert (A.head, A.name, A.args, repr(A)) == (None, "A", (), "A")
-    with pytest.raises(TypeError, match=r"^MatrixKind\(NumberKind\) takes 1 argument, the name of a leaf, got 2; "):
+    with pytest.raises(TypeError, match=r"^MatrixKind\(NumberKind\) takes 1 argument, the value of a literal, got 2; "):
         MatrixKind(NumberKind)("MatMul", A)
 
 
@@ -106,12 +107,12 @@ def test_an_instantiated_kind_in_signatures():
     MatAdd = declare_function("MatAdd", nr.Many(Matrix), returns=Matrix, domain=true)
     Trace = declare_function("Trace", Matrix, returns=NumberKind, domain=true)
     First = declare_function("First", Pair, returns=NumberKind, domain=true)
-    A, B = Matrix("A"), Matrix("B")
+    A, B = symbols("A B", Matrix)
     assert MatAdd(A, B).kind is Matrix
     assert Trace(MatAdd(A, B)).kind is NumberKind
     assert repr(First(p) + x) == "Add(First(Piece(x, Lt(x, y))), x)"
-    assert MatrixKind(NumberKind)("C").kind is Matrix
-    assert Trace(MatrixKind(NumberKind)("C")).kind is NumberKind
+    assert symbol("C", MatrixKind(NumberKind)).kind is Matrix
+    assert Trace(symbol("C", MatrixKind(NumberKind))).kind is NumberKind
 
 
 def test_a_function_shows_what_was_declared():
@@ -131,7 +132,7 @@ def test_an_instantiated_kind_is_checked():
     Matrix = MatrixKind(NumberKind)
     Trace = declare_function("Trace", Matrix, returns=NumberKind, domain=true)
     with pytest.raises(TypeError, match=r"^Trace expects MatrixKind\(NumberKind\), got MatrixKind\(BoolKind\): P$"):
-        Trace(MatrixKind(BoolKind)("P"))
+        Trace(symbol("P", MatrixKind(BoolKind)))
     with pytest.raises(TypeError, match=r"^Trace expects MatrixKind\(NumberKind\), got NumberKind: x$"):
         Trace(x)
     with pytest.raises(TypeError, match=r"^sin expects NumberKind, got TupleKind\(NumberKind, BoolKind\): Piece\(x, Lt\(x, y\)\)$"):
@@ -142,34 +143,34 @@ def test_an_instantiated_kind_is_checked():
 
 def test_the_result_kind_is_the_declared_one():
     Wrap = declare_function("Wrap", nr.Many(MatrixKind(NumberKind)), returns=Pair, domain=true)
-    assert Wrap(MatrixKind(NumberKind)("A")).kind is Pair
+    assert Wrap(symbol("A", MatrixKind(NumberKind))).kind is Pair
 
 
 def test_an_instantiated_kind_has_its_own_operators():
     Matrix = MatrixKind(declare_kind("Scalar"))
     MatMul = declare_function("MatMul", nr.Many(Matrix), returns=Matrix, domain=true)
     set_operator(Matrix, "*", MatMul)
-    A, B = Matrix("A"), MatrixKind(Matrix.params[0])("B")
+    A, B = symbol("A", Matrix), symbol("B", MatrixKind(Matrix.params[0]))
     assert repr(A * B) == "MatMul(A, B)"
     assert (A * B).kind is Matrix
     with pytest.raises(ValueError, match=r"^the \* operator is already set for MatrixKind\(Scalar\)$"):
         set_operator(MatrixKind(Matrix.params[0]), "*", MatMul)
     with pytest.raises(TypeError, match="unsupported operand"):
-        MatrixKind(BoolKind)("P") * MatrixKind(BoolKind)("Q")
+        symbol("P", MatrixKind(BoolKind)) * symbol("Q", MatrixKind(BoolKind))
     with pytest.raises(TypeError, match="unsupported operand"):
-        Pair("p") + Pair("q")
+        symbol("p", Pair) + symbol("q", Pair)
 
 
 def test_equality_and_hash_distinguish_parameters():
-    a, b = MatrixKind(NumberKind)("p"), MatrixKind(BoolKind)("p")
+    a, b = symbol("p", MatrixKind(NumberKind)), symbol("p", MatrixKind(BoolKind))
     assert a != b
     assert hash(a) != hash(b)
-    assert a == MatrixKind(NumberKind)("p")
-    assert hash(a) == hash(MatrixKind(NumberKind)("p"))
-    assert TupleKind(NumberKind, BoolKind)("p") != TupleKind(BoolKind, NumberKind)("p")
-    assert MatrixKind(NumberKind)("p") != TupleKind(NumberKind)("p")
-    assert MatrixKind(NumberKind)("p") != NumberKind("p")
-    assert len({a, b, MatrixKind(NumberKind)("p"), NumberKind("p")}) == 3
+    assert a == symbol("p", MatrixKind(NumberKind))
+    assert hash(a) == hash(symbol("p", MatrixKind(NumberKind)))
+    assert symbol("p", TupleKind(NumberKind, BoolKind)) != symbol("p", TupleKind(BoolKind, NumberKind))
+    assert symbol("p", MatrixKind(NumberKind)) != symbol("p", TupleKind(NumberKind))
+    assert symbol("p", MatrixKind(NumberKind)) != symbol("p", NumberKind)
+    assert len({a, b, symbol("p", MatrixKind(NumberKind)), symbol("p", NumberKind)}) == 3
 
 
 def test_wrong_number_of_parameters():

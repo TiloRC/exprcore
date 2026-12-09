@@ -1,11 +1,11 @@
 from exprcore.rewriting import rewrite, rule
-from exprcore_numbers import Add, Lambda, Mul, Ne, NumberKind, Pow, cos, log, sin, tan
+from exprcore_numbers import Add, Lambda, Mul, Ne, NumberKind, Pow, cos, log, sin, symbol, symbols, tan
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.calculus import Integral, NumberFunction
 
-x, y, z, a = NumberKind("x"), NumberKind("y"), NumberKind("z"), NumberKind("a")
-b = NumberKind("b")
-f = NumberFunction("f")
+x, y, z, a = symbols("x y z a", NumberKind)
+b = symbol("b", NumberKind)
+f = symbol("f", NumberFunction)
 
 
 def test_unordered_and_flat_matching():

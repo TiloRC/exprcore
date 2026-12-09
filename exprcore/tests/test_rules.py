@@ -3,9 +3,9 @@ import pytest
 from exprcore.assumptions import true
 from exprcore.rewriting import flat, is_flat, is_unordered, rule, unordered
 from exprcore_logic import And
-from exprcore_numbers import Add, BoolKind, Lambda, Mul, Ne, NumberKind, Pow, declare_function
+from exprcore_numbers import Add, BoolKind, Lambda, Mul, Ne, NumberKind, Pow, declare_function, symbol, symbols
 
-a, b = NumberKind("a"), NumberKind("b")
+a, b = symbols("a b", NumberKind)
 
 
 def test_stored_fields():
@@ -27,7 +27,7 @@ def test_arithmetic_rules():
 
 
 def test_rule_on_booleans():
-    p = BoolKind("p")
+    p = symbol("p", BoolKind)
     r = rule(And(p, true), p)
     assert r.replacement.kind is BoolKind and r.variables == (p,)
 
@@ -42,7 +42,7 @@ def test_refusals():
     with pytest.raises(TypeError, match="must be a BoolKind expression, got True"):
         rule(a + 0, a, when=True)
     with pytest.raises(ValueError, match="two symbols named a of different kinds"):
-        rule(Ne(a, 0), BoolKind("a"))
+        rule(Ne(a, 0), symbol("a", BoolKind))
     with pytest.raises(ValueError, match="cannot contain a Lambda yet"):
         rule(Lambda(b, b)(a), a)
     with pytest.raises(ValueError, match="already recorded as unordered"):

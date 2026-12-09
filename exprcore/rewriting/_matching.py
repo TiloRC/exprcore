@@ -1,9 +1,9 @@
 """rewrite applies the rules until none applies.
 
     >>> from exprcore.rewriting import rewrite
-    >>> from exprcore_numbers import NumberKind, log, sin
+    >>> from exprcore_numbers import NumberKind, log, sin, symbols
     >>> from exprcore_numbers.arithmetic_rules import rules
-    >>> x, y = NumberKind("x"), NumberKind("y")
+    >>> x, y = symbols("x y", NumberKind)
     >>> rewrite((x + 0) * 1 + y * 0, rules)
     x
 

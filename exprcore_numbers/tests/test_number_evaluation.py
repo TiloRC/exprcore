@@ -5,6 +5,7 @@ from exprcore_numbers import (
 )
 from exprcore.assumptions import evaluate, false, true
 from exprcore_numbers._numbers import MAX_BITS
+from exprcore.core import symbol
 
 
 def numbers(*values):
@@ -167,7 +168,7 @@ def test_rationals_that_differ_only_far_from_the_leading_digits_are_compared_exa
 
 
 def test_a_symbol_among_the_arguments_gives_none():
-    assert evaluate(Add, [NumberKind(1), NumberKind("x")]) is None
+    assert evaluate(Add, [NumberKind(1), symbol("x", NumberKind)]) is None
 
 
 def test_a_constant_among_the_arguments_gives_none():

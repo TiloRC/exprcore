@@ -1,11 +1,11 @@
 import pytest
-from exprcore_numbers import Lambda, NumberKind, sin
+from exprcore_numbers import Lambda, NumberKind, sin, symbol, symbols
 from exprcore_numbers.calculus import (
     Antiderivative, Derivative, Integral, Limit, NumberFunction, Product, Sum,
 )
 
-x, y, a, b = (NumberKind(n) for n in "xyab")
-f = NumberFunction("f")
+x, y, a, b = symbols("x y a b", NumberKind)
+f = symbol("f", NumberFunction)
 
 
 def test_each_function_and_its_result_kind():

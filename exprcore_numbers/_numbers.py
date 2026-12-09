@@ -1,8 +1,8 @@
 """Exact arithmetic on number literals.
 
-    >>> from exprcore_numbers import Add, Lt, Mul, NumberKind, Pow, Rational
+    >>> from exprcore_numbers import Add, Lt, Mul, NumberKind, Pow, Rational, symbol
     >>> from exprcore.assumptions import evaluate
-    >>> half, zero, two, x = Rational(1, 2), NumberKind(0), NumberKind(2), NumberKind("x")
+    >>> half, zero, two, x = Rational(1, 2), NumberKind(0), NumberKind(2), symbol("x", NumberKind)
     >>> evaluate(Add, [half, two]), evaluate(Mul, [half, two]), evaluate(Pow, [half, two])
     (Rational(5, 2), 1, Rational(1, 4))
     >>> evaluate(Lt, [half, two]), evaluate(Pow, [two, NumberKind(-1)])

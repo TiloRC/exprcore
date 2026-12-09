@@ -1,11 +1,11 @@
 import pytest
-from exprcore_numbers import NumberKind
+from exprcore_numbers import NumberKind, symbols
 from exprcore_matrices import (
     Determinant, Inverse, MatAdd, MatMul, Matrix, MatrixKind, Trace, Transpose,
 )
 
-A, B = Matrix("A"), Matrix("B")
-x, y = NumberKind("x"), NumberKind("y")
+A, B = symbols("A B", Matrix)
+x, y = symbols("x y", NumberKind)
 
 
 def test_each_function_and_its_result_kind():
