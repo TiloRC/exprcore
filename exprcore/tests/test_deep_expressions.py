@@ -8,7 +8,9 @@ import pytest
 
 from exprcore.assumptions import true
 from exprcore.rewriting import rewrite, rule
-from exprcore_numbers import Add, Lambda, NumberKind, declare_function, declare_kind, sin, symbol, symbols
+from exprcore_numbers import (
+    Add, Lambda, NumberKind, declare_function, declare_kind, literal_constant, sin, symbol, symbols,
+)
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.lean import to_lean
 
@@ -73,7 +75,7 @@ other_outer = {{"left": y, "right": y, "sin": cos}}
 """
 
 TOP = {"left": "Add 2 NumberKind False", "right": "Add 2 NumberKind False", "sin": "sin 1 NumberKind False"}
-TOP_OF = "print(e.head, len(e.args), e.kind, e.is_atom)"
+TOP_OF = "print(e.head, len(e.args), e.kind, e.is_leaf)"
 
 OPERATIONS = {
     "build": ("e = chain[shape](n)\n" + TOP_OF, TOP),
@@ -228,7 +230,7 @@ def wide_twin():
 
 
 def test_wide_top(wide):
-    assert (wide.head, len(wide.args), wide.kind, wide.is_atom) == (Add, WIDTH, NumberKind, False)
+    assert (wide.head, len(wide.args), wide.kind, wide.is_leaf) == (Add, WIDTH, NumberKind, False)
 
 
 def test_wide_hash(wide, wide_twin):
@@ -269,7 +271,7 @@ grow = declare_function("grow", TallyKind, returns=TallyKind, domain=true)
 
 
 def test_hashing_every_subterm_of_a_chain_is_linear():
-    subterms = [TallyKind(Tally())]
+    subterms = [literal_constant(Tally(), TallyKind)]
     for _ in range(COST_DEPTH - 1):
         subterms.append(grow(subterms[-1]))
     Tally.hashed = 0

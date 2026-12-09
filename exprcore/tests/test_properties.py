@@ -10,6 +10,7 @@ from exprcore_numbers import Add, Lambda, Many, Mul, NumberKind, Pow, declare_fu
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.calculus import Derivative, NumberFunction
 from exprcore_numbers.relational import Ne
+from exprcore.core import literal_constant
 
 a = symbol("a", NumberKind)
 
@@ -34,8 +35,8 @@ def test_attribute_access():
     add, mul, pow = Add.properties, Mul.properties, Pow.properties
     assert add.is_associative is True and add.is_commutative is True
     assert mul.is_associative is True and mul.is_commutative is True
-    assert add.identity_element == NumberKind(0) and add.absorbing_element is None
-    assert mul.identity_element == NumberKind(1) and mul.absorbing_element == NumberKind(0)
+    assert add.identity_element == literal_constant(0, NumberKind) and add.absorbing_element is None
+    assert mul.identity_element == literal_constant(1, NumberKind) and mul.absorbing_element == literal_constant(0, NumberKind)
     assert mul.identity_element.kind is NumberKind
     assert pow.is_associative is False and pow.is_commutative is False
     assert pow.identity_element is None and pow.absorbing_element is None
@@ -46,7 +47,7 @@ def test_attribute_access():
 
 def test_only_a_declared_function_has_properties():
     x = symbol("x", NumberKind)
-    for e in (x, NumberKind(1), pi, Pow(x, 2), Add(x, 1)):
+    for e in (x, literal_constant(1, NumberKind), pi, Pow(x, 2), Add(x, 1)):
         with pytest.raises(AttributeError, match="no attribute 'properties'"):
             e.properties.identity_element
         with pytest.raises(AttributeError, match="no attribute 'properties'"):
@@ -55,8 +56,8 @@ def test_only_a_declared_function_has_properties():
 
 def test_argument_names_still_resolve():
     x = symbol("x", NumberKind)
-    assert Pow(x, 2).base == x and Pow(x, 2).exp == NumberKind(2)
-    assert Add(x, 1).terms == (x, NumberKind(1)) and Mul().factors == ()
+    assert Pow(x, 2).base == x and Pow(x, 2).exp == literal_constant(2, NumberKind)
+    assert Add(x, 1).terms == (x, literal_constant(1, NumberKind)) and Mul().factors == ()
     with pytest.raises(AttributeError, match="no attribute 'terms'"):
         Pow(x, 2).terms
 
@@ -70,7 +71,7 @@ def test_every_function_has_the_defaults():
         with pytest.raises(AttributeError, match="is_asociative is not a property"):
             F.properties.is_asociative
     assert Derivative(f).function == f
-    for e in (x, NumberKind(1), x + symbol("y", NumberKind), f(x)):
+    for e in (x, literal_constant(1, NumberKind), x + symbol("y", NumberKind), f(x)):
         with pytest.raises(AttributeError, match="no attribute 'properties'"):
             e.properties.is_commutative
 
@@ -82,10 +83,10 @@ def test_import_exprcore_numbers_alone_declares_add_and_mul():
         "assert 'exprcore_numbers.arithmetic_rules' not in sys.modules\n"
         "assert exprcore_numbers.Mul.properties.is_associative is True\n"
         "zero = exprcore_numbers.Add.properties.identity_element\n"
-        "assert zero == exprcore_numbers.NumberKind(0) and zero.kind is exprcore_numbers.NumberKind\n"
+        "assert zero.literal == exprcore_numbers.NumberKind(0) and zero.kind is exprcore_numbers.NumberKind\n"
         "assert all(is_flat(F) and is_unordered(F) for F in (exprcore_numbers.Add, exprcore_numbers.Mul))\n"
         "assert not is_flat(exprcore_numbers.Pow) and not is_unordered(exprcore_numbers.Pow)\n"
-        "one, zero = exprcore_numbers.NumberKind(1), exprcore_numbers.NumberKind(0)\n"
+        "one, zero = (exprcore_numbers.literal_constant(n, exprcore_numbers.NumberKind) for n in (1, 0))\n"
         "count, factor = exprcore_numbers.symbols('count factor', exprcore_numbers.NumberKind)\n"
         "assert dict(exprcore_numbers.Mul.properties) == {'is_associative': True, 'is_commutative': True,"
         " 'identity_element': one, 'absorbing_element': zero,"
@@ -100,12 +101,12 @@ def test_import_exprcore_numbers_alone_declares_add_and_mul():
 def test_properties_in_the_order_of_the_parameters_of_declare_properties():
     count, term, factor = symbols("count term factor", NumberKind)
     assert list(Add.properties) == [
-        ("is_associative", True), ("is_commutative", True), ("identity_element", NumberKind(0)),
+        ("is_associative", True), ("is_commutative", True), ("identity_element", literal_constant(0, NumberKind)),
         ("repetition", Lambda((count, term), count * term)),
     ]
     assert list(Mul.properties) == [
         ("is_associative", True), ("is_commutative", True),
-        ("identity_element", NumberKind(1)), ("absorbing_element", NumberKind(0)),
+        ("identity_element", literal_constant(1, NumberKind)), ("absorbing_element", literal_constant(0, NumberKind)),
         ("repetition", Lambda((count, factor), factor ** count)),
     ]
     assert Mul.properties.identity_element.kind is NumberKind
@@ -114,7 +115,7 @@ def test_properties_in_the_order_of_the_parameters_of_declare_properties():
         Q, absorbing_element=0, is_associative=False, repetition=None, is_commutative=True
     )
     assert list(Q.properties) == [
-        ("is_commutative", True), ("absorbing_element", NumberKind(0)),
+        ("is_commutative", True), ("absorbing_element", literal_constant(0, NumberKind)),
     ]
     assert "is_associative" not in dict(Q.properties) and "repetition" not in dict(Q.properties)
     assert Q.properties.is_associative is False and Q.properties.repetition is None
@@ -125,7 +126,7 @@ def test_properties_of_functions_that_declared_nothing():
     f = symbol("f", NumberFunction)
     for F in (Pow, f, Lambda(x, x * x), Derivative(f)):
         assert dict(F.properties) == {}
-    for e in (x, NumberKind(1), pi, Add(x, 1), f(x)):
+    for e in (x, literal_constant(1, NumberKind), pi, Add(x, 1), f(x)):
         with pytest.raises(AttributeError, match="no attribute 'properties'"):
             e.properties
 
@@ -140,7 +141,7 @@ def test_properties_are_read_only():
             F.properties = {}
     assert len(list(Mul.properties)) == 5 and dict(Pow.properties) == {}
     assert Pow.properties.repetition is None
-    assert Mul.properties.identity_element == NumberKind(1)
+    assert Mul.properties.identity_element == literal_constant(1, NumberKind)
 
 
 def test_a_property_cannot_be_named_after_an_attribute_of_properties():
@@ -153,9 +154,9 @@ def test_a_function_that_declares_after_it_was_read():
     assert R.properties.is_commutative is False and R.properties.identity_element is None
     assert dict(R.properties) == {}
     declare_properties(R, is_commutative=True, identity_element=0)
-    assert R.properties.is_commutative is True and R.properties.identity_element == NumberKind(0)
+    assert R.properties.is_commutative is True and R.properties.identity_element == literal_constant(0, NumberKind)
     assert R.properties.is_associative is False
-    assert dict(R.properties) == {"is_commutative": True, "identity_element": NumberKind(0)}
+    assert dict(R.properties) == {"is_commutative": True, "identity_element": literal_constant(0, NumberKind)}
 
 
 def test_refusals_record_nothing():
@@ -168,14 +169,14 @@ def test_refusals_record_nothing():
         declare_properties(P, is_commutative=True, identity_element=true)
     with pytest.raises(TypeError, match="is_commutative must be True or False, got 1"):
         declare_properties(P, identity_element=0, is_commutative=1)
-    for name in ("name", "kind", "args", "is_atom"):
+    for name in ("name", "kind", "args", "is_leaf"):
         with pytest.raises(TypeError, match=f"unexpected keyword argument '{name}'"):
             declare_properties(P, **{name: 0})
     assert Add.properties.absorbing_element is None
     assert P.properties.is_commutative is False and P.properties.identity_element is None
     assert not is_unordered(P)
     declare_properties(P, is_commutative=True, identity_element=0)
-    assert P.properties.is_commutative is True and P.properties.identity_element == NumberKind(0)
+    assert P.properties.is_commutative is True and P.properties.identity_element == literal_constant(0, NumberKind)
     assert [repr(r) for r in property_rules(P)] == ["Rule(P(a, 0), a, name='p_identity')"]
 
 

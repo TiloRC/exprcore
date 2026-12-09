@@ -62,6 +62,6 @@ def Lambda(variables, body):
 
 
 def is_lambda(e):
-    if not isinstance(e, Expr) or e.is_atom:
+    if not isinstance(e, Expr) or e.is_leaf:
         return False
     return _lambda_functions.get(e.head.kind.inputs) is e.head

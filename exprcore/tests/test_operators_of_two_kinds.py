@@ -112,7 +112,7 @@ def test_a_plain_value_beside_another_kind_becomes_a_literal_of_the_kind_the_fun
     Power = declare_function("Power", Turn, NumberKind, returns=Turn, domain=true)
     set_operator(Power, "**")
     r = symbol("r", Turn)
-    assert r ** 3 == Power(r, 3) and (r ** 3).args[1].is_literal
+    assert r ** 3 == Power(r, 3) and (r ** 3).args[1].is_literal_constant
     with pytest.raises(TypeError, match="unsupported operand"):
         r ** "three"
     with pytest.raises(TypeError, match="unsupported operand"):

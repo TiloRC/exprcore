@@ -7,17 +7,21 @@
     >>> And(x < y, Not(nr.Eq(x, y)), true)
     And(Lt(x, y), Not(Eq(x, y)), true)
 
-A Python bool is not accepted where a BoolKind is required.
+A Python bool is not accepted where a BoolKind is required, and neither is a literal.
 
     >>> Or(x < y, True)
     Traceback (most recent call last):
         ...
-    TypeError: Or expects BoolKind, got bool: True
+    TypeError: Or expects BoolKind, got bool: True; literal_constant(True, BoolKind) is the expression that holds it
+    >>> Or(x < y, nr.BoolKind(True))
+    Traceback (most recent call last):
+        ...
+    TypeError: Or expects BoolKind, got Literal: BoolKind(True); literal_constant(BoolKind(True)) is the expression that holds it
 
-Calling BoolKind with a Python bool gives true or false.
+true and false are the literal constants that hold the literals of BoolKind.
 
-    >>> nr.BoolKind(True), nr.BoolKind(x == y), Or(x < y, nr.BoolKind(True))
-    (true, false, Or(Lt(x, y), true))
+    >>> true.literal, nr.literal_constant(nr.BoolKind(x == y)), true == nr.BoolKind(True)
+    (BoolKind(True), false, False)
 """
 
 from exprcore.assumptions import BoolKind, declare_function, false, true

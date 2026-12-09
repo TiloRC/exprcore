@@ -4,6 +4,7 @@ import exprcore_numbers as nr
 from exprcore.assumptions import declare_function, true
 from exprcore.core import Expr, FunctionMacro, Many, declare_function_macro, symbol, symbols
 from exprcore_numbers import Add, BoolKind, Mul, NumberKind, Pow, Rational, sin
+from exprcore.core import literal_constant
 
 a, b = symbols("a b", NumberKind)
 x, y = symbols("x y", NumberKind)
@@ -32,8 +33,8 @@ def test_a_macro_is_not_an_expression():
 
 
 def test_a_macro_converts_a_python_value_like_a_function_does():
-    assert Mean(x, 3) == Mul(Add(x, NumberKind(3)), Rational(1, 2))
-    assert Mean(1, 2).args[0].args == (NumberKind(1), NumberKind(2))
+    assert Mean(x, 3) == Mul(Add(x, literal_constant(3, NumberKind)), Rational(1, 2))
+    assert Mean(1, 2).args[0].args == (literal_constant(1, NumberKind), literal_constant(2, NumberKind))
 
 
 def test_a_macro_checks_the_kinds_of_its_arguments():
@@ -75,8 +76,8 @@ def test_a_parameter_that_the_body_does_not_use_is_still_checked():
 
 
 def test_a_body_with_no_parameter_in_it_is_returned_as_it_is():
-    Two = declare_function_macro("Two", a, body=NumberKind(2))
-    assert Two(x) == NumberKind(2)
+    Two = declare_function_macro("Two", a, body=literal_constant(2, NumberKind))
+    assert Two(x) == literal_constant(2, NumberKind)
 
 
 def test_a_macro_can_be_used_in_the_body_of_another():
@@ -96,7 +97,7 @@ def test_the_parameters_must_be_different_symbols():
 def test_a_parameter_cannot_be_a_run():
     terms = symbol("terms", Many(NumberKind))
     with pytest.raises(TypeError, match=r"^a parameter of Broken cannot be a run, got terms of kind Many\(NumberKind\)$"):
-        declare_function_macro("Broken", terms, body=NumberKind(0))
+        declare_function_macro("Broken", terms, body=literal_constant(0, NumberKind))
 
 
 def test_the_body_must_be_an_expression_in_the_parameters():

@@ -15,6 +15,7 @@ import Exprcore.Facts
 import Exprcore.Logic
 """
 
+nr.accept_plain_values(nr.NumberKind)
 x, y = nr.symbols("x y", nr.NumberKind)
 p, q = nr.symbols("p q", nr.BoolKind)
 f = nr.symbol("f", NumberFunction)

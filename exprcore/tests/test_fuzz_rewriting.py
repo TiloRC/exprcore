@@ -3,13 +3,13 @@ from fractions import Fraction
 import pytest
 
 from exprcore.rewriting import rewrite
-from exprcore_numbers import Add, Mul, NumberKind, Pow, log, sin, symbol
+from exprcore_numbers import Add, Mul, NumberKind, Pow, literal_constant, log, sin, symbol
 from exprcore_numbers.arithmetic_rules import rules
 
 pytestmark = pytest.mark.fuzz
 
 symbols = [symbol(name, NumberKind) for name in "xyz"]
-literals = [NumberKind(n) for n in (0, 1, -1, 2)]
+literals = [literal_constant(n, NumberKind) for n in (0, 1, -1, 2)]
 
 
 def polynomial(rng, depth=3):
@@ -32,11 +32,11 @@ def with_partial_parts(rng, depth=3):
 
 
 def rebuilt(e, args):
-    return e if e.is_atom else e.head(*args)
+    return e if e.is_leaf else e.head(*args)
 
 
 def shuffled(e, rng):
-    if e.is_atom:
+    if e.is_leaf:
         return e
     args = [shuffled(arg, rng) for arg in e.args]
     if e.head.properties.is_commutative:
@@ -45,7 +45,7 @@ def shuffled(e, rng):
 
 
 def flat_args(head, e):
-    if e.is_atom or e.head != head:
+    if e.is_leaf or e.head != head:
         return [e]
     return [leaf for arg in e.args for leaf in flat_args(head, arg)]
 
@@ -61,7 +61,7 @@ def bracketed(head, args, rng):
 
 
 def rebracketed(e, rng):
-    if e.is_atom:
+    if e.is_leaf:
         return e
     if e.head.properties.is_associative:
         return bracketed(e.head, [rebracketed(arg, rng) for arg in flat_args(e.head, e)], rng)
@@ -69,7 +69,7 @@ def rebracketed(e, rng):
 
 
 def canonical(e):
-    if e.is_atom:
+    if e.is_leaf:
         return repr(e)
     args = flat_args(e.head, e) if e.head.properties.is_associative else e.args
     keys = [canonical(arg) for arg in args]
@@ -79,8 +79,8 @@ def canonical(e):
 
 
 def value(e, at):
-    if e.is_literal:
-        return Fraction(e.value)
+    if e.is_literal_constant:
+        return Fraction(e.literal.value)
     if e.is_symbol:
         return at[e]
     args = [value(arg, at) for arg in e.args]

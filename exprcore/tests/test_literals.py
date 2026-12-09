@@ -1,0 +1,187 @@
+import subprocess
+import sys
+from fractions import Fraction
+
+import pytest
+from exprcore.assumptions import declare_function, evaluate, false, true
+from exprcore.core import (
+    Expr, Literal, Many, accept_plain_values, declare_function_macro, declare_kind, literal_constant, set_operator,
+    symbol,
+)
+from exprcore.rewriting import rewrite, rule
+from exprcore_logic import Or
+from exprcore_numbers import Add, BoolKind, Lt, NumberKind, Pow, Rational
+from exprcore_numbers.arithmetic_rules import rules
+
+x, y = symbol("x", NumberKind), symbol("y", NumberKind)
+three, node = NumberKind(3), literal_constant(3, NumberKind)
+
+
+def test_calling_a_kind_makes_a_literal_that_is_not_an_expression():
+    assert isinstance(three, Literal) and not isinstance(three, Expr)
+    assert (three.value, three.kind, repr(three)) == (3, NumberKind, "NumberKind(3)")
+    assert (BoolKind(True).value, BoolKind(True).kind, repr(BoolKind(True))) == (True, BoolKind, "BoolKind(True)")
+
+
+def test_a_literal_has_none_of_the_attributes_of_an_expression():
+    for name in ("head", "args", "name", "is_leaf", "is_constant", "is_symbol", "literal"):
+        assert not hasattr(three, name)
+
+
+def test_literals_are_equal_by_kind_and_value():
+    Other = declare_kind("OtherKindOfLiteralTests", literals=(int, float))
+    assert three == NumberKind(3) and hash(three) == hash(NumberKind(3)) and three is not NumberKind(3)
+    assert three != NumberKind(4) and three != Other(3) and Other(1) != Other(1.0) and three != 3
+    assert NumberKind(Fraction(6, 2)) == three and len({three, NumberKind(3), Other(3)}) == 2
+
+
+def test_a_literal_has_no_operators():
+    with pytest.raises(TypeError, match=r"^unsupported operand type\(s\) for \+: 'exprcore.Literal' and 'exprcore.Literal'$"):
+        three + NumberKind(4)
+    for operate in (lambda: three * 2, lambda: 2 - three, lambda: -three, lambda: three < three, lambda: three ** 2):
+        with pytest.raises(TypeError):
+            operate()
+
+
+def test_a_literal_is_refused_as_an_operand_and_as_an_argument_even_where_plain_values_are_accepted():
+    assert NumberKind.accepts_plain_values and x + 3 == Add(x, node)
+    holds = r"; literal_constant\(NumberKind\(3\)\) is the expression that holds it$"
+    with pytest.raises(TypeError, match=r"^Add expects NumberKind, got Literal: NumberKind\(3\)" + holds):
+        x + three
+    with pytest.raises(TypeError, match=r"unsupported operand type\(s\) for \+"):
+        three + x
+    with pytest.raises(TypeError, match=r"^Pow expects NumberKind, got Literal: NumberKind\(3\)" + holds):
+        Pow(x, three)
+    Half = declare_function_macro("HalfOfLiteralTests", x, body=x / 2)
+    with pytest.raises(TypeError, match=r"^HalfOfLiteralTests expects NumberKind, got Literal: NumberKind\(3\)" + holds):
+        Half(three)
+    with pytest.raises(TypeError, match=r"^the replacement must be an expression or a value that NumberKind accepts"):
+        rule(x + 0, three)
+
+
+def test_literal_constant_makes_the_leaf_from_a_value_and_a_kind_or_from_a_literal():
+    assert isinstance(node, Expr) and node == literal_constant(three) == literal_constant(three, NumberKind)
+    assert hash(node) == hash(literal_constant(three)) and repr(node) == "3"
+    assert (node.head, node.args, node.literal, node.literal.value, node.kind) == (three, (), three, 3, NumberKind)
+    assert literal_constant(Fraction(4, 2), NumberKind) == literal_constant(2, NumberKind)
+    assert Rational(1, 2) == literal_constant(NumberKind(Fraction(1, 2)))
+
+
+def test_literal_constant_refuses_what_it_cannot_read():
+    with pytest.raises(TypeError, match=r"^literal_constant expects a literal, or a value and a kind, got 3$"):
+        literal_constant(3)
+    with pytest.raises(TypeError, match=r"^literal_constant expects a literal of BoolKind, got NumberKind\(3\)$"):
+        literal_constant(three, BoolKind)
+    with pytest.raises(TypeError, match=r"^NumberKind takes a literal of type int or Fraction, got float: 0.5$"):
+        literal_constant(0.5, NumberKind)
+    with pytest.raises(TypeError, match=r"^NumberKind takes .*, got Expr: 3$"):
+        literal_constant(node, NumberKind)
+    with pytest.raises(TypeError, match=r"^expected a kind, got 3$"):
+        literal_constant(3, 3)
+
+
+def test_only_a_literal_constant_has_a_literal():
+    for e in (x, Add, x + 3, Add(), declare_function("NoLiteral", returns=NumberKind, domain=true)()):
+        with pytest.raises(AttributeError, match="^'Expr' object has no attribute 'literal'$"):
+            e.literal
+    for e in (node, x, x + 3):
+        for name in ("value", "is_literal"):
+            with pytest.raises(AttributeError):
+                getattr(e, name)
+
+
+def test_a_literal_constant_and_a_literal_are_not_equal():
+    assert (node == three, three == node, node != three, three != node) == (False, False, True, True)
+    assert node not in {three} and three not in {node}
+
+
+def test_a_literal_constant_is_an_operand_and_an_argument():
+    assert repr(x + node) == "Add(x, 3)" and repr(node + node) == "Add(3, 3)" and repr(Pow(x, node)) == "Pow(x, 3)"
+    assert repr(Or(x < y, literal_constant(True, BoolKind))) == "Or(Lt(x, y), true)"
+
+
+def test_what_takes_expressions_gives_expressions_and_evaluate_takes_and_gives_literals():
+    one = literal_constant(1, NumberKind)
+    rewritten = rewrite(x * 0 + one * one, rules)
+    assert rewritten == one and isinstance(rewritten, Expr) and rewritten.is_literal_constant
+    assert evaluate(Add, [three, NumberKind(4)]) == NumberKind(7) and evaluate(Lt, [three, NumberKind(4)]) == BoolKind(True)
+    assert evaluate(Lt, [three, three]) != false
+    with pytest.raises(TypeError, match=r"^evaluate of Add expects a literal of NumberKind, got 3$"):
+        evaluate(Add, [three, node])
+
+
+Length = declare_kind("LengthOfLiteralTests", literals=(int, float), convert={float: round})
+Weight = declare_kind("WeightOfLiteralTests", literals=int)
+Join = declare_function("JoinOfLiteralTests", Many(Length), returns=Length, domain=true)
+Load = declare_function("LoadOfLiteralTests", Length, Weight, returns=Weight, domain=true)
+Twice = declare_function_macro("TwiceOfLiteralTests", symbol("a", Length), body=Join(symbol("a", Length), symbol("a", Length)))
+set_operator(Join, "+")
+set_operator(Load, "*")
+a, w = symbol("a", Length), symbol("w", Weight)
+
+
+def test_plain_values_are_refused_until_the_kind_accepts_them_and_then_its_constructor_reads_them():
+    holds = r"; literal_constant\({}, LengthOfLiteralTests\) is the expression that holds it$"
+    assert not Length.accepts_plain_values and not Weight.accepts_plain_values
+    with pytest.raises(TypeError, match=r"^JoinOfLiteralTests expects LengthOfLiteralTests, got int: 1" + holds.format(1)):
+        a + 1
+    with pytest.raises(TypeError, match=r"^unsupported operand type\(s\) for \+: 'int' and 'exprcore.Expr'$"):
+        1 + a
+    with pytest.raises(TypeError, match=r"^JoinOfLiteralTests expects LengthOfLiteralTests, got float: 1.6" + holds.format(1.6)):
+        Join(a, 1.6)
+    with pytest.raises(TypeError, match=r"^TwiceOfLiteralTests expects LengthOfLiteralTests, got int: 1" + holds.format(1)):
+        Twice(1)
+    with pytest.raises(TypeError, match="^the replacement must be an expression or a value that LengthOfLiteralTests accepts, got int: 1$"):
+        rule(Join(a, a), 1)
+    with pytest.raises(TypeError, match=r"unsupported operand type\(s\) for \*"):
+        2 * w
+
+    assert accept_plain_values(Length) is None and Length.accepts_plain_values and not Weight.accepts_plain_values
+    one, two = literal_constant(1, Length), literal_constant(2, Length)
+    assert (a + 1, 1 + a, Join(a, 1, 2), Twice(1)) == (Join(a, one), Join(one, a), Join(a, one, two), Join(one, one))
+    assert Join(a, 1.6) == Join(a, two) and type(Join(a, 1.6).args[1].literal.value) is int
+    assert rule(Join(a, a), 1).replacement == one and 2 * w == Load(two, w)
+    with pytest.raises(TypeError, match=r"^JoinOfLiteralTests expects LengthOfLiteralTests, got str: 'b'$"):
+        Join(a, "b")
+    with pytest.raises(TypeError, match=r"^LoadOfLiteralTests expects WeightOfLiteralTests, got int: 2; literal_constant"):
+        Load(a, 2)
+    with pytest.raises(TypeError, match=r"^JoinOfLiteralTests expects LengthOfLiteralTests, got Literal: LengthOfLiteralTests\(1\); "):
+        a + Length(1)
+
+
+def test_accept_plain_values_takes_a_kind():
+    with pytest.raises(TypeError, match="^expected a kind, got 3$"):
+        accept_plain_values(3)
+
+
+DEFAULT = """
+from exprcore.assumptions import true
+from exprcore.rewriting import rule
+from exprcore_logic import Or
+from exprcore_numbers import Add, BoolKind, NumberKind, Pow, accept_plain_values, literal_constant, symbols
+from exprcore_numbers.arithmetic_rules import rules
+x, y = symbols("x y", NumberKind)
+refused = [
+    lambda: x + 1, lambda: 1 + x, lambda: x - 1, lambda: x / 2, lambda: x ** 2, lambda: x < 1, lambda: Pow(x, 2),
+    lambda: Add(x, 1), lambda: rule(x + x, 2), lambda: Or(x < y, True), lambda: Or(x < y, BoolKind(True)),
+    lambda: x + NumberKind(3), lambda: NumberKind(3) + NumberKind(4),
+]
+for build in refused:
+    try:
+        print("built", build())
+    except TypeError:
+        pass
+print(NumberKind.accepts_plain_values, BoolKind.accepts_plain_values, len(rules))
+print(x + literal_constant(1, NumberKind), -x, x - y, Or(x < y, true))
+accept_plain_values(NumberKind)
+print(x + 1, 1 + x, x ** 2, Pow(x, 2), x < 1, rule(x + x, 2), NumberKind.accepts_plain_values)
+"""
+
+
+def test_by_default_plain_values_and_literals_are_refused_where_a_number_or_a_bool_is_expected():
+    printed = subprocess.run([sys.executable, "-c", DEFAULT], check=True, capture_output=True, text=True).stdout
+    assert printed == (
+        "False False 9\n"
+        "Add(x, 1) Mul(-1, x) Add(x, Mul(-1, y)) Or(Lt(x, y), true)\n"
+        "Add(x, 1) Add(1, x) Pow(x, 2) Pow(x, 2) Lt(x, 1) Rule(Add(x, x), 2) True\n"
+    )

@@ -7,7 +7,8 @@ from ._domains import domain_of
 def _holds(condition, ask):
     """Whether condition is true or ask(condition) returns True.
 
-    >>> from exprcore_numbers import Ne, NumberKind, symbol
+    >>> from exprcore_numbers import Ne, NumberKind, accept_plain_values, symbol
+    >>> accept_plain_values(NumberKind)
     >>> x = symbol("x", NumberKind)
     >>> _holds(true, lambda condition: None), _holds(Ne(x, 0), lambda condition: condition == Ne(x, 0))
     (True, True)
@@ -20,11 +21,12 @@ def _holds(condition, ask):
 def _has_a_value(e, ask):
     """Whether e is known to have a value, given the conditions for which ask returns True.
 
-    >>> from exprcore_numbers import Lambda, Ne, NumberKind, log, pi, sin, symbols
+    >>> from exprcore_numbers import Lambda, Ne, NumberKind, accept_plain_values, literal_constant, log, pi, sin, symbols
     >>> from exprcore_numbers.calculus import Integral
+    >>> accept_plain_values(NumberKind)
     >>> x, y = symbols("x y", NumberKind)
     >>> cannot_tell = lambda condition: None
-    >>> _has_a_value(x, cannot_tell), _has_a_value(NumberKind(2), cannot_tell), _has_a_value(pi, cannot_tell)
+    >>> _has_a_value(x, cannot_tell), _has_a_value(literal_constant(2, NumberKind), cannot_tell), _has_a_value(pi, cannot_tell)
     (True, True, True)
 
     An application has a value when its arguments do and its domain holds.
@@ -44,11 +46,11 @@ def _has_a_value(e, ask):
     >>> _has_a_value(Lambda(y, sin(y)), cannot_tell), _has_a_value(Lambda(y, log(y)), cannot_tell)
     (True, False)
     """
-    if e.is_symbol or e.is_literal or e.is_constant:
+    if e.is_leaf:
         return True
     if is_lambda(e):
         return _has_a_value(e.args[-1], ask)
-    if not e.head.is_constant:
+    if not e.head.is_declared_constant:
         return False
     condition = domain_of(e)
     if condition is None:

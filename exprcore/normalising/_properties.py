@@ -83,12 +83,13 @@ def _bind(F, name, value):
 
 def _is_at_one_position(F, element):
     """
-    >>> from exprcore_numbers import Mul, NumberKind, Pow, symbols
+    >>> from exprcore_numbers import Mul, NumberKind, Pow, accept_plain_values, symbols
+    >>> accept_plain_values(NumberKind)
     >>> x, y = symbols("x y", NumberKind)
     >>> [_is_at_one_position(Pow, element) for element in (Pow(x, 1), Pow(1, x), Pow(x, y), Pow(2, 1), Mul(x, 1), x, 1)]
     [True, True, False, False, False, False, False]
     """
-    if not isinstance(element, core.Expr) or element.is_atom or element.head != F:
+    if not isinstance(element, core.Expr) or element.is_leaf or element.head != F:
         return False
     symbols = [argument for argument in element.args if argument.is_symbol]
     return len(symbols) == 1 and all(argument.is_ground for argument in element.args if not argument.is_symbol)
@@ -97,7 +98,8 @@ def _is_at_one_position(F, element):
 def _repetition_template(F, two_copies):
     """
     >>> from exprcore.assumptions import true
-    >>> from exprcore_numbers import BoolKind, Lambda, Mul, NumberKind, Pow, declare_function, log, symbol
+    >>> from exprcore_numbers import BoolKind, Lambda, Mul, NumberKind, Pow, accept_plain_values, declare_function, log, symbol
+    >>> accept_plain_values(NumberKind)
     >>> x, y, count, p = symbol("x", NumberKind), symbol("y", NumberKind), symbol("count", NumberKind), symbol("p", BoolKind)
     >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind, domain=true)
     >>> Scale = declare_function("Scale", NumberKind, BoolKind, returns=BoolKind, domain=true)
@@ -140,14 +142,14 @@ def _repetition_template(F, two_copies):
     """
     if is_lambda(two_copies):
         return two_copies
-    if not isinstance(two_copies, core.Expr) or two_copies.is_atom:
+    if not isinstance(two_copies, core.Expr) or two_copies.is_leaf:
         raise TypeError(f"the repetition of {F!r} must be a function applied to a symbol and 2, got {two_copies!r}")
     if len(two_copies.args) != 2:
         raise TypeError(
             f"the repetition of {F!r} must have 2 arguments, a symbol and 2, "
             f"got {len(two_copies.args)}: {two_copies!r}"
         )
-    literals = [argument for argument in two_copies.args if argument.is_literal]
+    literals = [argument for argument in two_copies.args if argument.is_literal_constant]
     if len(literals) != 1:
         raise TypeError(f"the repetition of {F!r} must write 2 copies with the literal 2, got {two_copies!r}")
     literal, = literals
@@ -156,7 +158,7 @@ def _repetition_template(F, two_copies):
         raise TypeError(f"the repetition of {F!r} must write 2 copies of a symbol, got {two_copies!r}")
     _check_counts_add(F, literal.kind)
     one = literal.kind(1).value
-    if literal != literal.kind(one + one):
+    if literal.literal != literal.kind(one + one):
         raise TypeError(f"the repetition of {F!r} must write 2 copies with the literal 2, got {two_copies!r}")
     count = symbol("copies" if base.name == "count" else "count", literal.kind)
     written = two_copies.head(*(count if argument is literal else base for argument in two_copies.args))
@@ -176,7 +178,8 @@ def _one_copy(F):
 def _checked_repetition(F, template):
     """
     >>> from exprcore.assumptions import true
-    >>> from exprcore_numbers import BoolKind, Lambda, Mul, NumberKind, declare_function, log, symbol
+    >>> from exprcore_numbers import BoolKind, Lambda, Mul, NumberKind, accept_plain_values, declare_function, log, symbol
+    >>> accept_plain_values(NumberKind)
     >>> count, term, p = symbol("count", NumberKind), symbol("term", NumberKind), symbol("p", BoolKind)
     >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind, domain=true)
     >>> _checked_repetition(G, Lambda((count, p), p))
@@ -206,7 +209,7 @@ def _checked_repetition(F, template):
             f"but {F!r} returns {kind!r}"
         )
     F(symbol("a", kind), symbol("b", kind))
-    if written != base and (written.is_atom or written.args not in ((count, base), (base, count))):
+    if written != base and (written.is_leaf or written.args not in ((count, base), (base, count))):
         raise TypeError(
             f"the repetition of {F!r} must write copies as the base or as a function of "
             f"the count and the base, got {written!r}"
@@ -301,8 +304,9 @@ def declare_properties(
         the symbols of applied_to_each, such as IsInteger(n).
 
     >>> from exprcore.assumptions import declare_function, true
-    >>> from exprcore.core import Many, declare_constant, declare_kind, symbol
+    >>> from exprcore.core import Many, accept_plain_values, declare_constant, declare_kind, symbol
     >>> from exprcore_numbers import Add, Mul, NumberKind, Pow
+    >>> accept_plain_values(NumberKind)
     >>> Word = declare_kind("Word")
     >>> word = symbol("word", Word)
     >>> empty, void = declare_constant("empty", Word), declare_constant("void", Word)

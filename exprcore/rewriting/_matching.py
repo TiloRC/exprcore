@@ -1,8 +1,9 @@
 """rewrite applies the rules until none applies.
 
     >>> from exprcore.rewriting import rewrite
-    >>> from exprcore_numbers import NumberKind, log, sin, symbols
+    >>> from exprcore_numbers import NumberKind, accept_plain_values, log, sin, symbols
     >>> from exprcore_numbers.arithmetic_rules import rules
+    >>> accept_plain_values(NumberKind)
     >>> x, y = symbols("x y", NumberKind)
     >>> rewrite((x + 0) * 1 + y * 0, rules)
     x
@@ -50,7 +51,7 @@ def rewrite(e, rules, ask=None):
 
 
 def _rewrite(e, rules, ask):
-    if e.is_atom or is_lambda(e):
+    if e.is_leaf or is_lambda(e):
         return e
     head = _rewrite(e.head, rules, ask)
     args = tuple(_rewrite(arg, rules, ask) for arg in e.args)
@@ -93,7 +94,7 @@ def _flatten(e):
 
 
 def _is_declared(head):
-    return head is not None and head.is_constant
+    return isinstance(head, Expr) and head.is_declared_constant
 
 
 def _match_top(pattern, e):
@@ -119,10 +120,10 @@ def _match(pattern, e, bindings):
             yield {**bindings, pattern: e}
         elif bindings[pattern] == e:
             yield bindings
-    elif pattern.is_atom:
+    elif pattern.is_leaf:
         if pattern == e:
             yield bindings
-    elif not e.is_atom:
+    elif not e.is_leaf:
         for with_head in _match(pattern.head, e.head, bindings):
             if _is_declared(pattern.head) and is_unordered(pattern.head):
                 for new, used in _match_unordered(pattern.args, e.args, with_head, ()):
@@ -153,6 +154,6 @@ def _match_unordered(patterns, args, bindings, used):
 def _substitute(e, bindings):
     if e.is_symbol:
         return bindings.get(e, e)
-    if e.is_atom:
+    if e.is_leaf:
         return e
     return _substitute(e.head, bindings)(*(_substitute(arg, bindings) for arg in e.args))

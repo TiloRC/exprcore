@@ -1,6 +1,7 @@
 import pytest
 
 import exprcore_numbers as nr
+from exprcore.core import literal_constant
 
 x, y, z = nr.symbols("x y z", nr.NumberKind)
 p, q = nr.symbols("p q", nr.BoolKind)
@@ -34,8 +35,8 @@ def test_subtraction_division_and_negation_are_built_from_add_mul_and_pow():
     assert (x - y).kind is (x / y).kind is (-x).kind is nr.NumberKind
 
 
-def test_negative_one_is_a_literal():
-    assert nr.NegativeOne == nr.NumberKind(-1) and nr.NegativeOne.is_literal
+def test_negative_one_is_a_literal_constant():
+    assert nr.NegativeOne == literal_constant(-1, nr.NumberKind) and nr.NegativeOne.is_literal_constant
     assert repr(nr.NegativeOne) == "-1" and nr.NegativeOne.kind is nr.NumberKind
 
 

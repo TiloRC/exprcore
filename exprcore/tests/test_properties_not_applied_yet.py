@@ -6,6 +6,7 @@ from exprcore.assumptions import declare_function, true
 from exprcore.core import Many, symbols
 from exprcore.normalising import declare_properties
 from exprcore_numbers import Mul, Ne, NumberKind, Pow
+from exprcore.core import literal_constant
 
 x, y = symbols("x y", NumberKind)
 a, b, n = symbols("a b n", NumberKind)
@@ -71,7 +72,7 @@ def test_an_element_at_one_position_is_refused_and_nothing_is_recorded(name, pos
         declare_properties(Refused, **{name: position(Refused)})
     assert dict(Refused.properties) == {}
     declare_properties(Refused, **{name: 1})
-    assert dict(Refused.properties) == {name: NumberKind(1)}
+    assert dict(Refused.properties) == {name: literal_constant(1, NumberKind)}
 
 
 _declared = []

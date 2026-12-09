@@ -1,7 +1,8 @@
 """Each function has a declared domain.
 
     >>> from exprcore.assumptions import domain, domain_of, true
-    >>> from exprcore_numbers import Ne, NumberKind, Pow, declare_function, log, sin, symbol
+    >>> from exprcore_numbers import Ne, NumberKind, Pow, accept_plain_values, declare_function, log, sin, symbol
+    >>> accept_plain_values(NumberKind)
     >>> domain(log), domain(sin), domain(Pow)
     (Ne(x, 0), true, Or(Ne(base, 0), Gt(re(exp), 0)))
 
@@ -24,16 +25,17 @@ A domain must be a BoolKind expression whose symbols are all parameters.
         ...
     ValueError: the domain of f mentions y, which is not one of its parameters
 
-A function declared with evaluate is evaluated where every argument is a literal.
+A function declared with evaluate is evaluated on literals and gives a literal.
 
-    >>> from exprcore_numbers import Add, Lt, Rational
-    >>> half, x = Rational(1, 2), symbol("x", NumberKind)
-    >>> evaluate(Add, [half, half]), evaluate(Lt, [half, NumberKind(0)]), evaluate(Add, [half, x])
-    (1, false, None)
+    >>> from fractions import Fraction
+    >>> from exprcore_numbers import Add, Lt
+    >>> half = NumberKind(Fraction(1, 2))
+    >>> evaluate(Add, [half, half]), evaluate(Lt, [half, NumberKind(0)])
+    (NumberKind(1), BoolKind(False))
 """
 
 from exprcore import core
-from exprcore.core import Expr, symbol
+from exprcore.core import Expr, Literal, Many, symbol
 
 from ._booleans import BoolKind
 
@@ -84,14 +86,14 @@ def declare_function(name, *parameters, returns, domain, evaluate=None):
 
 def _subexpressions(e):
     yield e
-    if not e.is_atom:
+    if not e.is_leaf:
         yield from _subexpressions(e.head)
         for arg in e.args:
             yield from _subexpressions(arg)
 
 
 def _is_declared_function(e):
-    return isinstance(e, Expr) and e.is_constant and e.kind.inputs is not None
+    return isinstance(e, Expr) and e.is_declared_constant and e.kind.inputs is not None
 
 
 def domain(function):
@@ -113,41 +115,52 @@ def domain_of(e):
 def _replace(e, replacements):
     if e.is_symbol:
         return replacements.get(e, e)
-    if e.is_atom:
+    if e.is_leaf:
         return e
     return _replace(e.head, replacements)(*(_replace(arg, replacements) for arg in e.args))
 
 
 def evaluate(head, args):
-    """The expression that head(*args) is equal to, or None to leave head(*args) as written.
+    """The literal that head applied to the literals args is equal to, or None where there is none.
 
     Args:
         head: A function.
-        args: Arguments that head accepts. Unless each is a literal, the result is None.
+        args: Literals of the kinds that head takes.
 
     Returns:
         What the evaluate given to declare_function for head returns when called as
         evaluate(*args). None if head was declared without evaluate.
 
     >>> from exprcore.assumptions import true
-    >>> from exprcore.core import Many, declare_kind, symbol
+    >>> from exprcore.core import Many, declare_kind, literal_constant, symbol
     >>> Count = declare_kind("Count", literals=int)
     >>> count_terms, count_terms_as_int = lambda *terms: Count(len(terms)), lambda *terms: len(terms)
     >>> Size = declare_function("Size", Many(Count), returns=Count, domain=true, evaluate=count_terms)
-    >>> evaluate(Size, [Count(5), Count(7)]), evaluate(Size, [Count(5), symbol("n", Count)])
-    (2, None)
+    >>> evaluate(Size, [Count(5), Count(7)])
+    Count(2)
+    >>> evaluate(Size, [Count(5), literal_constant(7, Count)])
+    Traceback (most recent call last):
+        ...
+    TypeError: evaluate of Size expects a literal of Count, got 7
     >>> Length = declare_function("Length", Many(Count), returns=Count, domain=true, evaluate=count_terms_as_int)
     >>> evaluate(Length, [Count(5), Count(7)])
     Traceback (most recent call last):
         ...
-    TypeError: evaluate of Length returned 2, which is not a Count expression
+    TypeError: evaluate of Length returned 2, which is not a literal of Count
     """
+    inputs = head.kind.inputs
+    for position, arg in enumerate(args):
+        kind = inputs[min(position, len(inputs) - 1)] if inputs else None
+        if kind is not None and kind.family is Many:
+            kind = kind.params[0]
+        if not (isinstance(arg, Literal) and arg.kind is kind):
+            raise TypeError(f"evaluate of {head!r} expects a literal of {kind!r}, got {arg!r}")
     evaluate_literals = _evaluations.get(head)
-    if evaluate_literals is None or not all(arg.is_literal for arg in args):
+    if evaluate_literals is None:
         return None
     result = evaluate_literals(*args)
-    if result is not None and not (isinstance(result, Expr) and result.kind == head.kind.output):
+    if result is not None and not (isinstance(result, Literal) and result.kind is head.kind.output):
         raise TypeError(
-            f"evaluate of {head!r} returned {result!r}, which is not a {head.kind.output!r} expression"
+            f"evaluate of {head!r} returned {result!r}, which is not a literal of {head.kind.output!r}"
         )
     return result

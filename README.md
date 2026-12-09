@@ -8,7 +8,7 @@ The example below illustrates the direction the project is taking. It doesn't ru
 from typing import NamedTuple
 
 from exprcore.assumptions import declare_function, true
-from exprcore.core import declare_kind, set_operator, symbols
+from exprcore.core import declare_kind, literal_constant, set_operator, symbols
 from exprcore.normalising import declare_properties, normalise
 from exprcore_numbers import NumberKind
 
@@ -27,15 +27,15 @@ def element(rotations, flipped):
 
 
 DihedralKind = declare_kind("DihedralKind", literals=(Element,))
-identity = DihedralKind(element(0, False))
-r = DihedralKind(element(1, False))
-s = DihedralKind(element(0, True))
+identity = literal_constant(element(0, False), DihedralKind)
+r = literal_constant(element(1, False), DihedralKind)
+s = literal_constant(element(0, True), DihedralKind)
 
 
 def composed(first, second):
     first, second = first.value, second.value
     turn = -second.rotations if first.flipped else second.rotations
-    return element(first.rotations + turn, first.flipped ^ second.flipped)
+    return DihedralKind(element(first.rotations + turn, first.flipped ^ second.flipped))
 
 
 Compose = declare_function(
@@ -80,7 +80,7 @@ Compose(r, x, s)
 Compose(Inverse(y), Inverse(x))
 >>> normalise(x * x * x)
 Inverse(x)
->>> normalise(r ** 3)
+>>> normalise(r ** literal_constant(3, NumberKind))
 r^3
 ```
 
