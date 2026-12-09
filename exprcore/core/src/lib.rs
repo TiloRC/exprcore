@@ -1001,16 +1001,6 @@ fn finish(hash: u64) -> u64 {
     hash ^ (hash >> 33)
 }
 
-fn hash_of_bytes(bytes: &[u8]) -> u64 {
-    let mut hash = mix(0, bytes.len() as u64);
-    for chunk in bytes.chunks(8) {
-        let mut word = [0; 8];
-        word[..chunk.len()].copy_from_slice(chunk);
-        hash = mix(hash, u64::from_le_bytes(word));
-    }
-    finish(hash)
-}
-
 fn int_value(value: &Bound<'_, PyAny>) -> Option<i128> {
     match value.extract::<i64>() {
         Ok(n) => Some(i128::from(n)),
@@ -1018,25 +1008,16 @@ fn int_value(value: &Bound<'_, PyAny>) -> Option<i128> {
     }
 }
 
-fn huge_integer_bytes<'py>(value: &Bound<'py, PyAny>) -> Option<Bound<'py, PyBytes>> {
-    let py = value.py();
-    let bits = value.call_method0(intern!(py, "bit_length")).ok()?.extract::<usize>().ok()?;
-    let signed = PyDict::new(py);
-    signed.set_item(intern!(py, "signed"), true).ok()?;
-    let bytes = value.call_method(intern!(py, "to_bytes"), (bits / 8 + 1, intern!(py, "little")), Some(&signed));
-    bytes.ok()?.cast_into::<PyBytes>().ok()
-}
-
 fn hash_of_literal(value: &Bound<'_, PyAny>) -> Option<u64> {
     let py = value.py();
     let value_type = value.get_type();
+    if value_type.is(py.get_type::<PyBool>()) {
+        return Some(mix(mix(0, 2), u64::from(value.is(PyBool::new(py, true)))));
+    }
     if value_type.is(py.get_type::<PyInt>()) {
-        return Some(match int_value(value) {
-            Some(n) => mix(mix(mix(0, 1), n as u64), (n >> 64) as u64),
-            None => mix(mix(0, 5), hash_of_bytes(huge_integer_bytes(value)?.as_bytes())),
-        });
-    } else if value_type.is(py.get_type::<PyBool>()) {
-        return Some(mix(mix(0, 2), u64::from(value.is_truthy().ok()?)));
+        if let Ok(n) = value.extract::<i64>() {
+            return Some(mix(mix(0, 1), n as u64));
+        }
     }
     Some(mix(mix(0, 4), value.hash().ok()? as u64))
 }
