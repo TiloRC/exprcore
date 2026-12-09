@@ -1,9 +1,11 @@
 import argparse
 import importlib
 import json
+import random
 import sys
 import timeit
 from fractions import Fraction
+from functools import cmp_to_key
 
 STATEMENTS = [
     ("Add(x, y, z)", "Add(x, y, z)", 1),
@@ -22,17 +24,49 @@ STATEMENTS = [
     ("x * half + 2", "x * half + 2", 1),
     ("repr of a sum of x, 2 rationals and 8 integers", "repr(literals)", 1),
     ("sum of 1000 terms with +, per term", "e = x\nfor _ in thousand: e = e + y", 1000),
+    ("sort 200 polynomial terms", "sorted(polynomial, key=order)", 1),
+    ("sort 200 terms sharing a long prefix", "sorted(shared_prefix, key=order)", 1),
+    ("sort 50 left-nested sums 40 deep", "sorted(nested, key=order)", 1),
+    ("dict of 1000 terms, per insert and lookup of a twin", "table = dict.fromkeys(terms)\nfor e in twins: table[e]", 1000),
+    ("== of equal 1500-node trees built separately", "big == big_twin", 1),
+    ("normalise a sum of 100 polynomial terms", "normalise(polynomial_sum)", 1),
 ]
 
 
 def namespace(nr):
+    from exprcore.core import _compare_expressions
+    from exprcore.normalising import normalise
+
     x, y, z = (nr.NumberKind(name) for name in "xyz")
+    symbols = [nr.NumberKind(f"v{i}") for i in range(50)]
 
     def deep():
         e = x
         for _ in range(30):
             e = nr.sin(e) * y + z
         return e
+
+    def polynomial(seed):
+        chosen = random.Random(seed)
+        return [
+            nr.Mul(chosen.randint(-9, 9), nr.Pow(x, chosen.randint(0, 9)), nr.Pow(y, chosen.randint(0, 9)))
+            for _ in range(200)
+        ]
+
+    def left_nested(inner, depth=40):
+        e = inner
+        for _ in range(depth):
+            e = nr.Add(e, x)
+        return e
+
+    def big_tree():
+        return nr.Add(*(nr.Mul(i, nr.Pow(symbols[i % 50], i), nr.sin(nr.Add(x, i))) for i in range(150)))
+
+    shared_prefix = [nr.Add(nr.sin(nr.sin(nr.sin(x))), i) for i in range(200)]
+    nested = [left_nested(symbol) for symbol in symbols]
+    random.Random(1).shuffle(shared_prefix)
+    random.Random(2).shuffle(nested)
+    terms = list(dict.fromkeys(nr.Mul(i, nr.Pow(symbols[i % 50], i % 7), z) for i in range(1000)))
 
     return {
         "Add": nr.Add, "Eq": nr.Eq, "sin": nr.sin, "NumberKind": nr.NumberKind,
@@ -41,6 +75,11 @@ def namespace(nr):
         "literals": nr.Add(x, Fraction(1, 2), Fraction(-3, 4), *range(8)),
         "a": deep(), "b": deep(),
         "thousand": range(1000),
+        "order": cmp_to_key(_compare_expressions),
+        "polynomial": polynomial(0), "shared_prefix": shared_prefix, "nested": nested,
+        "terms": terms, "twins": [nr.Mul(*e.args) for e in terms],
+        "big": big_tree(), "big_twin": big_tree(),
+        "normalise": normalise, "polynomial_sum": nr.Add(*polynomial(3)[:100]),
     }
 
 
