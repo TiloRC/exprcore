@@ -206,11 +206,11 @@ def test_named_arguments_come_from_the_head():
 def test_set_operator_takes_any_expression_of_a_function_kind():
     Point = nr.declare_kind("Point")
     join = symbol("join", FunctionKind((Point, Point), Point))
-    nr.set_operator(Point, "+", join)
+    nr.set_operator(join, "+")
     P, Q = symbols("P Q", Point)
     assert repr(P + Q) == "join(P, Q)" and (P + Q).head is join
-    with pytest.raises(TypeError, match=r"^set_operator expects an expression of a function kind, got x$"):
-        nr.set_operator(Point, "*", x)
+    with pytest.raises(TypeError, match=r"^set_operator expects an expression of a function kind or a function macro, got x$"):
+        nr.set_operator(x, "*")
 
 
 def test_the_same_function_kind_from_many_threads():

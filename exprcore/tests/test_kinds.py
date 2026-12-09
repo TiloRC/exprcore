@@ -9,7 +9,7 @@ SetKind = declare_kind("SetKind")
 Union = declare_function("Union", nr.Many(SetKind), returns=SetKind, domain=true)
 Interval = declare_function("Interval", symbol("start", NumberKind), symbol("end", NumberKind), returns=SetKind, domain=true)
 Contains = declare_function("Contains", NumberKind, SetKind, returns=BoolKind, domain=true)
-set_operator(SetKind, "+", Union)
+set_operator(Union, "+")
 
 x, y = symbols("x y", NumberKind)
 
@@ -17,9 +17,9 @@ x, y = symbols("x y", NumberKind)
 def test_the_core_defines_no_kind_and_no_named_function():
     public = {name for name in dir(core) if not name.startswith("_")}
     assert public == set(core.__all__) == {
-        "Expr", "FunctionKind", "Kind", "KindFamily", "Lambda", "Many", "Symbol",
-        "declare_constant", "declare_function", "declare_kind", "declare_kind_family",
-        "is_lambda", "set_operator", "symbol", "symbols",
+        "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Lambda", "Many", "Symbol",
+        "declare_constant", "declare_function", "declare_function_macro", "declare_kind",
+        "declare_kind_family", "is_lambda", "set_operator", "symbol", "symbols",
     }
     assert not any(isinstance(getattr(core, name), (Kind, Expr)) for name in dir(core))
 
@@ -140,13 +140,13 @@ def test_operators_are_registered_for_each_kind():
 
 def test_set_operator_once_for_each_kind_and_operator():
     with pytest.raises(ValueError, match=r"^the \+ operator is already set for NumberKind$"):
-        set_operator(NumberKind, "+", nr.Add)
+        set_operator(nr.Add, "+")
     with pytest.raises(ValueError, match=r"^the \+ operator is already set for SetKind$"):
-        set_operator(SetKind, "+", Union)
+        set_operator(Union, "+")
     with pytest.raises(ValueError, match='^unknown operator "%"$'):
-        set_operator(NumberKind, "%", nr.Add)
+        set_operator(nr.Add, "%")
     with pytest.raises(TypeError):
-        set_operator(NumberKind, "*", "Mul")
+        set_operator("Mul", "*")
 
 
 def test_only_a_kind_is_accepted_where_a_kind_is_expected():
@@ -157,8 +157,6 @@ def test_only_a_kind_is_accepted_where_a_kind_is_expected():
             nr.Many(not_a_kind)
         with pytest.raises(ValueError, match=f"^returns must be a kind, got {text}$"):
             declare_function("f", NumberKind, returns=not_a_kind, domain=true)
-        with pytest.raises(TypeError, match=f"^expected a kind, got {text}$"):
-            set_operator(not_a_kind, "+", nr.Add)
 
 
 def test_an_argument_must_be_an_expression():

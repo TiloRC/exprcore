@@ -8,9 +8,9 @@ from exprcore_numbers import relational
 
 LAYERS = [core, assumptions, rewriting, normalising]
 MACHINERY_NAMES = {
-    "Expr", "FunctionKind", "Kind", "KindFamily", "Symbol",
-    "declare_constant", "declare_function", "declare_kind", "declare_kind_family",
-    "set_operator", "symbol", "symbols", "Lambda", "is_lambda", "BoolKind", "Many",
+    "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Symbol",
+    "declare_constant", "declare_function", "declare_function_macro", "declare_kind",
+    "declare_kind_family", "set_operator", "symbol", "symbols", "Lambda", "is_lambda", "BoolKind", "Many",
 }
 NUMBER_NAMES = {"NumberKind", "Rational", "Add", "Mul", "Pow", "sin", "Lt", "Eq", "pi", "E", "I"}
 ASSUMPTIONS_NAMES = {
