@@ -6,12 +6,12 @@ import pytest
 from exprcore.assumptions import true
 from exprcore.normalising import declare_properties, property_rules
 from exprcore.rewriting import is_flat, is_unordered, rule
-from exprcore_numbers import Add, Lambda, Many, Mul, NumberKind, Pow, declare_function, exp, log, pi
+from exprcore_numbers import Add, Lambda, Many, Mul, NumberKind, Pow, declare_function, exp, log, pi, symbol, symbols
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.calculus import Derivative, NumberFunction
 from exprcore_numbers.relational import Ne
 
-a = NumberKind("a")
+a = symbol("a", NumberKind)
 
 
 def test_the_rules_are_those_before_properties():
@@ -45,7 +45,7 @@ def test_attribute_access():
 
 
 def test_only_a_declared_function_has_properties():
-    x = NumberKind("x")
+    x = symbol("x", NumberKind)
     for e in (x, NumberKind(1), pi, Pow(x, 2), Add(x, 1)):
         with pytest.raises(AttributeError, match="no attribute 'properties'"):
             e.properties.identity_element
@@ -54,7 +54,7 @@ def test_only_a_declared_function_has_properties():
 
 
 def test_argument_names_still_resolve():
-    x = NumberKind("x")
+    x = symbol("x", NumberKind)
     assert Pow(x, 2).base == x and Pow(x, 2).exp == NumberKind(2)
     assert Add(x, 1).terms == (x, NumberKind(1)) and Mul().factors == ()
     with pytest.raises(AttributeError, match="no attribute 'terms'"):
@@ -62,15 +62,15 @@ def test_argument_names_still_resolve():
 
 
 def test_every_function_has_the_defaults():
-    x = NumberKind("x")
-    f = NumberFunction("f")
+    x = symbol("x", NumberKind)
+    f = symbol("f", NumberFunction)
     for F in (f, Lambda(x, x * x), Derivative(f)):
         assert F.properties.is_associative is False and F.properties.is_commutative is False
         assert F.properties.identity_element is None and F.properties.absorbing_element is None
         with pytest.raises(AttributeError, match="is_asociative is not a property"):
             F.properties.is_asociative
     assert Derivative(f).function == f
-    for e in (x, NumberKind(1), x + NumberKind("y"), f(x)):
+    for e in (x, NumberKind(1), x + symbol("y", NumberKind), f(x)):
         with pytest.raises(AttributeError, match="no attribute 'properties'"):
             e.properties.is_commutative
 
@@ -86,7 +86,7 @@ def test_import_exprcore_numbers_alone_declares_add_and_mul():
         "assert all(is_flat(F) and is_unordered(F) for F in (exprcore_numbers.Add, exprcore_numbers.Mul))\n"
         "assert not is_flat(exprcore_numbers.Pow) and not is_unordered(exprcore_numbers.Pow)\n"
         "one, zero = exprcore_numbers.NumberKind(1), exprcore_numbers.NumberKind(0)\n"
-        "count, factor = exprcore_numbers.NumberKind('count'), exprcore_numbers.NumberKind('factor')\n"
+        "count, factor = exprcore_numbers.symbols('count factor', exprcore_numbers.NumberKind)\n"
         "assert dict(exprcore_numbers.Mul.properties) == {'is_associative': True, 'is_commutative': True,"
         " 'identity_element': one, 'absorbing_element': zero,"
         " 'repetition': exprcore_numbers.Lambda((count, factor), exprcore_numbers.Pow(factor, count))}\n"
@@ -98,7 +98,7 @@ def test_import_exprcore_numbers_alone_declares_add_and_mul():
 
 
 def test_properties_in_the_order_of_the_parameters_of_declare_properties():
-    count, term, factor = NumberKind("count"), NumberKind("term"), NumberKind("factor")
+    count, term, factor = symbols("count term factor", NumberKind)
     assert list(Add.properties) == [
         ("is_associative", True), ("is_commutative", True), ("identity_element", NumberKind(0)),
         ("repetition", Lambda((count, term), count * term)),
@@ -121,8 +121,8 @@ def test_properties_in_the_order_of_the_parameters_of_declare_properties():
 
 
 def test_properties_of_functions_that_declared_nothing():
-    x = NumberKind("x")
-    f = NumberFunction("f")
+    x = symbol("x", NumberKind)
+    f = symbol("f", NumberFunction)
     for F in (Pow, f, Lambda(x, x * x), Derivative(f)):
         assert dict(F.properties) == {}
     for e in (x, NumberKind(1), pi, Add(x, 1), f(x)):
@@ -180,7 +180,7 @@ def test_refusals_record_nothing():
 
 
 def test_a_repetition_that_writes_the_base_gives_the_rule_that_two_copies_are_one():
-    one_copy = Lambda((NumberKind("count"), a), a)
+    one_copy = Lambda((symbol("count", NumberKind), a), a)
     T = declare_function("T", Many(NumberKind), returns=NumberKind, domain=true)
     declare_properties(T, is_associative=True, repetition=one_copy)
     assert T.properties.repetition == one_copy and Pow.properties.repetition is None

@@ -146,14 +146,11 @@ impl Kind {
         let py = head.py();
         if !extra.is_empty() {
             return Err(PyTypeError::new_err(format!(
-                "{} takes 1 argument, the name of a leaf, got {}; \
+                "{} takes 1 argument, the value of a literal, got {}; \
                  a node is built by calling a function",
                 self.data.name,
                 extra.len() + 1
             )));
-        }
-        if let Ok(name) = head.cast::<PyString>() {
-            return new_expr(py, self.data, Form::Symbol { name: name.clone().unbind() });
         }
         if let Some(node) = literal_if_accepted(self.data, head)? {
             return Ok(node);
@@ -163,7 +160,7 @@ impl Kind {
             return Ok(expr.bind(py).clone());
         }
         let types = literal_type_names(py, &self.data.literals)?;
-        let mut accepted = vec!["a name (a str)".to_string()];
+        let mut accepted = Vec::new();
         if !types.is_empty() {
             accepted.push(format!("a literal of type {}", types.join(" or ")));
         }
@@ -178,14 +175,19 @@ impl Kind {
             accepted.push(format!("a value of type {} to convert", names.join(" or ")));
         }
         accepted.extend(exprs_for_values.iter().map(|(value, _)| describe(value.bind(py))));
-        let note = if accepted.len() == 1 { "; it accepts no literals" } else { "" };
+        let takes = if accepted.is_empty() { "no literals".to_string() } else { accepted.join(" or ") };
+        let hint = if head.is_instance_of::<PyString>() {
+            format!("; a symbol is made with symbol({}, {})", describe(head), self.data.name)
+        } else {
+            String::new()
+        };
         Err(PyTypeError::new_err(format!(
             "{} takes {}, got {}: {}{}",
             self.data.name,
-            accepted.join(" or "),
+            takes,
             head.get_type().name()?,
             describe(head),
-            note
+            hint
         )))
     }
 
@@ -1346,6 +1348,34 @@ fn declare_constant<'py>(
 }
 
 #[pyfunction]
+fn symbol<'py>(name: &Bound<'py, PyAny>, kind: &Bound<'py, PyAny>) -> PyResult<Bound<'py, Expr>> {
+    let Ok(name) = name.cast::<PyString>() else {
+        return Err(PyTypeError::new_err(format!(
+            "symbol expects a name (a str) and a kind, got {}",
+            describe(name)
+        )));
+    };
+    new_expr(name.py(), expect_kind(kind)?, Form::Symbol { name: name.clone().unbind() })
+}
+
+#[pyfunction]
+fn symbols<'py>(names: &Bound<'py, PyAny>, kind: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
+    let py = names.py();
+    let Ok(names) = names.cast::<PyString>() else {
+        return Err(PyTypeError::new_err(format!(
+            "symbols expects names separated by spaces (a str) and a kind, got {}",
+            describe(names)
+        )));
+    };
+    let kind = expect_kind(kind)?;
+    let mut made = Vec::new();
+    for name in names.to_cow()?.split_whitespace() {
+        made.push(new_expr(py, kind, Form::Symbol { name: PyString::new(py, name).unbind() })?);
+    }
+    PyTuple::new(py, made)
+}
+
+#[pyfunction]
 fn set_operator(
     py: Python<'_>,
     kind: &Bound<'_, PyAny>,
@@ -1403,6 +1433,8 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(declare_function, m)?)?;
     m.add_function(wrap_pyfunction!(declare_constant, m)?)?;
     m.add_function(wrap_pyfunction!(set_operator, m)?)?;
+    m.add_function(wrap_pyfunction!(symbol, m)?)?;
+    m.add_function(wrap_pyfunction!(symbols, m)?)?;
     m.add_function(wrap_pyfunction!(calling_with_returns, m)?)?;
     m.add_function(wrap_pyfunction!(set_properties, m)?)?;
     Ok(())

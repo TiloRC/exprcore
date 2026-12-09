@@ -1,9 +1,9 @@
 import pytest
 from exprcore.assumptions import domain, domain_of, true
-from exprcore_numbers import BoolKind, Eq, Lambda, Lt, Ne, NumberKind, Pow, Symbol, declare_function, log, sin, tan
+from exprcore_numbers import BoolKind, Eq, Lambda, Lt, Ne, NumberKind, Pow, Symbol, declare_function, log, sin, symbol, symbols, tan
 from exprcore_numbers.calculus import Derivative, Integral
 
-x, y = NumberKind("x"), NumberKind("y")
+x, y = symbols("x y", NumberKind)
 
 
 def test_declared_domains():
@@ -17,7 +17,7 @@ def test_declared_domains():
 
 def test_the_domain_of_an_application():
     assert repr(domain_of(Pow(y, -1))) == "Or(Ne(y, 0), Gt(re(-1), 0))"
-    base, exp = NumberKind("base"), NumberKind("exp")
+    base, exp = symbols("base exp", NumberKind)
     assert repr(domain_of(Pow(exp, base))) == "Or(Ne(exp, 0), Gt(re(base), 0))"
     assert repr(domain_of(tan(log(x)))) == "Ne(cos(log(x)), 0)"
     assert domain_of(Integral(sin, 0, x)) is None
@@ -34,11 +34,11 @@ def test_what_a_declaration_refuses():
     with pytest.raises(ValueError, match="mentions y, which is not one of its parameters"):
         declare_function("f", x, returns=NumberKind, domain=Ne(y, 0))
     with pytest.raises(ValueError, match="mentions x, which is not one of its parameters"):
-        declare_function("f", BoolKind("x"), returns=NumberKind, domain=Eq(x, 0))
+        declare_function("f", symbol("x", BoolKind), returns=NumberKind, domain=Eq(x, 0))
     with pytest.raises(ValueError, match="mentions x, which is not one of its parameters"):
         declare_function("f", NumberKind, returns=NumberKind, domain=Ne(x, 0))
     with pytest.raises(ValueError, match="f has two parameters named x"):
-        declare_function("f", x, BoolKind("x"), returns=NumberKind, domain=true)
+        declare_function("f", x, symbol("x", BoolKind), returns=NumberKind, domain=true)
     with pytest.raises(TypeError, match="either every parameter of f is a symbol or none is"):
         declare_function("f", x, Symbol(NumberKind), returns=NumberKind, domain=true)
     with pytest.raises(TypeError, match="domain expects a declared function, got x"):

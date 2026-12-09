@@ -8,7 +8,7 @@ The example below illustrates the direction the project is taking. It doesn't ru
 from typing import NamedTuple
 
 from exprcore.assumptions import declare_function, true
-from exprcore.core import declare_kind, set_operator
+from exprcore.core import declare_kind, set_operator, symbols
 from exprcore.normalising import declare_properties, normalise
 from exprcore_numbers import NumberKind
 
@@ -60,7 +60,7 @@ declare_properties(
 With that declared, these simplifications would follow. `x` and `y` stand for any elements.
 
 ```python
->>> x, y = DihedralKind("x"), DihedralKind("y")
+>>> x, y = symbols("x y", DihedralKind)
 
 >>> r * s
 Compose(r, s)

@@ -4,7 +4,7 @@ import pytest
 
 from exprcore.assumptions import _has_a_value, true
 from exprcore.rewriting import rewrite, rule
-from exprcore_numbers import Add, E, Many, Mul, NumberKind, Pow, Rational, declare_function, declare_kind, sin
+from exprcore_numbers import Add, E, Many, Mul, NumberKind, Pow, Rational, declare_function, declare_kind, sin, symbol
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.lean import to_lean
 
@@ -66,7 +66,7 @@ def test_repr_of_a_rational_literal_too_long_to_print_raises_as_it_does_for_an_i
 def test_repr_of_a_fraction_literal_of_another_kind_is_the_repr_of_the_fraction():
     Real = declare_kind("Real", literals=(int, float, Fraction))
     Plus = declare_function("Plus", Many(Real), returns=Real, domain=true)
-    r = Real("r")
+    r = symbol("r", Real)
     e = Plus(r, Fraction(1, 2))
     assert repr(e) == "Plus(r, Fraction(1, 2))" and eval(repr(e)) == e
 
@@ -98,7 +98,7 @@ def test_a_fraction_that_reduces_to_denominator_one_is_the_integer_literal():
 
 
 def test_a_fraction_argument_with_denominator_one_is_the_integer_literal():
-    x = NumberKind("x")
+    x = symbol("x", NumberKind)
     assert Add(x, Fraction(2, 1)) == Add(x, 2)
 
 
@@ -113,17 +113,17 @@ def test_zero_denominator_raises():
 
 
 def test_a_fraction_is_accepted_as_an_argument():
-    x = NumberKind("x")
+    x = symbol("x", NumberKind)
     assert Add(x, Fraction(1, 2)).args == (x, NumberKind(Fraction(1, 2)))
 
 
 def test_a_fraction_is_accepted_on_the_left_of_an_operator():
-    x = NumberKind("x")
+    x = symbol("x", NumberKind)
     assert Fraction(1, 2) * x == Mul(Fraction(1, 2), x)
 
 
 def test_a_fraction_is_accepted_as_the_replacement_of_a_rule():
-    x = NumberKind("x")
+    x = symbol("x", NumberKind)
     halve = rule(Mul(x, Pow(2, -1)), Mul(Fraction(1, 2), x))
     assert rewrite(sin(x) / 2, [halve]) == Mul(Fraction(1, 2), sin(x))
 
@@ -135,7 +135,7 @@ def test_a_float_is_still_rejected():
 
 def test_a_float_argument_is_still_rejected():
     with pytest.raises(TypeError, match="^Add expects NumberKind, got float: 0.5$"):
-        Add(NumberKind("x"), 0.5)
+        Add(symbol("x", NumberKind), 0.5)
 
 
 def test_a_subclass_of_fraction_is_rejected_as_bool_is_for_int():
@@ -186,7 +186,7 @@ def test_dividing_integer_literals_still_builds_the_division_tree():
 
 
 def test_dividing_by_a_rational_literal_builds_a_tree():
-    x = NumberKind("x")
+    x = symbol("x", NumberKind)
     assert repr(x / Fraction(1, 2)) == "Mul(x, Pow(Rational(1, 2), -1))"
 
 
@@ -203,7 +203,7 @@ def test_to_lean_of_a_negative_rational_literal():
 
 
 def test_to_lean_as_an_argument():
-    x = NumberKind("x")
+    x = symbol("x", NumberKind)
     assert to_lean(Pow(x, Fraction(1, 2))) == "Exprcore.Pow (some x) (Exprcore.rat (1/2))"
 
 
@@ -216,11 +216,11 @@ def test_rewrite_removes_the_identity_of_mul():
 
 
 def test_rewrite_does_not_treat_a_rational_exponent_as_the_exponent_one():
-    x = NumberKind("x")
+    x = symbol("x", NumberKind)
     assert rewrite(Pow(x, Fraction(1, 2)), rules) == Pow(x, Fraction(1, 2))
 
 
 def test_rewrite_does_not_cancel_against_a_power_with_a_rational_exponent():
-    x = NumberKind("x")
+    x = symbol("x", NumberKind)
     e = Mul(x, Pow(x, Fraction(-1, 2)))
     assert rewrite(e, rules, ask=lambda condition: True) == e

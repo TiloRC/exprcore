@@ -3,7 +3,7 @@
     >>> import exprcore_numbers as nr
     >>> from exprcore.assumptions import true
     >>> from exprcore_logic import And, Not, Or
-    >>> x, y = nr.NumberKind("x"), nr.NumberKind("y")
+    >>> x, y = nr.symbols("x y", nr.NumberKind)
     >>> And(x < y, Not(nr.Eq(x, y)), true)
     And(Lt(x, y), Not(Eq(x, y)), true)
 

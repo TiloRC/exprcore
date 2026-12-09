@@ -1,7 +1,7 @@
 """
-    >>> from exprcore_numbers import Add, Many, NumberKind
-    >>> x, y = NumberKind("x"), NumberKind("y")
-    >>> terms = Many(NumberKind)("terms")
+    >>> from exprcore_numbers import Add, Many, NumberKind, symbol, symbols
+    >>> x, y = symbols("x y", NumberKind)
+    >>> terms = symbol("terms", Many(NumberKind))
     >>> terms.kind, Add.kind
     (Many(NumberKind), FunctionKind((Many(NumberKind),), NumberKind))
     >>> Add(x, y, 1).terms
@@ -9,7 +9,7 @@
 """
 
 from exprcore.assumptions import declare_function, true
-from exprcore.core import Many, set_operator
+from exprcore.core import Many, set_operator, symbols
 from exprcore.normalising import declare_properties
 from exprcore_logic import Or
 
@@ -19,9 +19,9 @@ from .relational import Gt, Ne, re
 
 __all__ = ["Add", "Mul", "Pow", "NegativeOne"]
 
-base, exponent = NumberKind("base"), NumberKind("exp")
-terms, factors = Many(NumberKind)("terms"), Many(NumberKind)("factors")
-term, factor = NumberKind("term"), NumberKind("factor")
+base, exponent = symbols("base exp", NumberKind)
+terms, factors = symbols("terms factors", Many(NumberKind))
+term, factor = symbols("term factor", NumberKind)
 
 Add = declare_function("Add", terms, returns=NumberKind, domain=true, evaluate=add_literals)
 Mul = declare_function("Mul", factors, returns=NumberKind, domain=true, evaluate=multiply_literals)

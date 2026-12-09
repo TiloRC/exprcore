@@ -1,5 +1,5 @@
 """
-    >>> from exprcore.core import Lambda
+    >>> from exprcore.core import Lambda, symbol
     >>> from exprcore_numbers import Add, Mul, NumberKind, Pow
     >>> from exprcore_numbers.calculus import NumberFunction
     >>> Mul.properties
@@ -10,8 +10,8 @@
     (False, None)
     >>> list(Add.properties)
     [('is_associative', True), ('is_commutative', True), ('identity_element', 0), ('repetition', Lambda(count, term, Mul(count, term)))]
-    >>> x = NumberKind("x")
-    >>> f, square = NumberFunction("f"), Lambda(x, x * x)
+    >>> x = symbol("x", NumberKind)
+    >>> f, square = symbol("f", NumberFunction), Lambda(x, x * x)
     >>> Pow.properties, list(f.properties), square.properties.is_associative
     (Properties(), [], False)
     >>> Mul.properties.is_comutative
@@ -29,7 +29,7 @@
 """
 
 from exprcore import core
-from exprcore.core import Expr, is_lambda
+from exprcore.core import Expr, is_lambda, symbol
 from exprcore.rewriting import _check_declared_function, flat, rule, unordered
 
 __all__ = ["declare_properties", "property_rules"]
@@ -75,7 +75,7 @@ def _bind(F, name, value):
     if name.startswith("is_"):
         _check_true_or_false(name, value)
     if name in _elements:
-        return F(F.kind.output("a"), value).args[1]
+        return F(symbol("a", F.kind.output), value).args[1]
     if name == "repetition" and value is not None:
         return _checked_repetition(F, _repetition_template(F, value))
     return value
@@ -83,8 +83,8 @@ def _bind(F, name, value):
 
 def _is_at_one_position(F, element):
     """
-    >>> from exprcore_numbers import Mul, NumberKind, Pow
-    >>> x, y = NumberKind("x"), NumberKind("y")
+    >>> from exprcore_numbers import Mul, NumberKind, Pow, symbols
+    >>> x, y = symbols("x y", NumberKind)
     >>> [_is_at_one_position(Pow, element) for element in (Pow(x, 1), Pow(1, x), Pow(x, y), Pow(2, 1), Mul(x, 1), x, 1)]
     [True, True, False, False, False, False, False]
     """
@@ -97,8 +97,8 @@ def _is_at_one_position(F, element):
 def _repetition_template(F, two_copies):
     """
     >>> from exprcore.assumptions import true
-    >>> from exprcore_numbers import BoolKind, Lambda, Mul, NumberKind, Pow, declare_function, log
-    >>> x, y, count, p = NumberKind("x"), NumberKind("y"), NumberKind("count"), BoolKind("p")
+    >>> from exprcore_numbers import BoolKind, Lambda, Mul, NumberKind, Pow, declare_function, log, symbol
+    >>> x, y, count, p = symbol("x", NumberKind), symbol("y", NumberKind), symbol("count", NumberKind), symbol("p", BoolKind)
     >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind, domain=true)
     >>> Scale = declare_function("Scale", NumberKind, BoolKind, returns=BoolKind, domain=true)
     >>> _repetition_template(G, Pow(x, 2)), _repetition_template(G, Mul(2, x))
@@ -158,7 +158,7 @@ def _repetition_template(F, two_copies):
     one = literal.kind(1).value
     if literal != literal.kind(one + one):
         raise TypeError(f"the repetition of {F!r} must write 2 copies with the literal 2, got {two_copies!r}")
-    count = literal.kind("copies" if base.name == "count" else "count")
+    count = symbol("copies" if base.name == "count" else "count", literal.kind)
     written = two_copies.head(*(count if argument is literal else base for argument in two_copies.args))
     return core.Lambda((count, base), written)
 
@@ -170,14 +170,14 @@ def _one_copy(F):
     Lambda(count, a, a)
     """
     kind = F.kind.output
-    return core.Lambda((kind("count"), kind("a")), kind("a"))
+    return core.Lambda((symbol("count", kind), symbol("a", kind)), symbol("a", kind))
 
 
 def _checked_repetition(F, template):
     """
     >>> from exprcore.assumptions import true
-    >>> from exprcore_numbers import BoolKind, Lambda, Mul, NumberKind, declare_function, log
-    >>> count, term, p = NumberKind("count"), NumberKind("term"), BoolKind("p")
+    >>> from exprcore_numbers import BoolKind, Lambda, Mul, NumberKind, declare_function, log, symbol
+    >>> count, term, p = symbol("count", NumberKind), symbol("term", NumberKind), symbol("p", BoolKind)
     >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind, domain=true)
     >>> _checked_repetition(G, Lambda((count, p), p))
     Traceback (most recent call last):
@@ -205,7 +205,7 @@ def _checked_repetition(F, template):
             f"the repetition of {F!r} writes copies of {base.kind!r} as {written.kind!r}, "
             f"but {F!r} returns {kind!r}"
         )
-    F(kind("a"), kind("b"))
+    F(symbol("a", kind), symbol("b", kind))
     if written != base and (written.is_atom or written.args not in ((count, base), (base, count))):
         raise TypeError(
             f"the repetition of {F!r} must write copies as the base or as a function of "
@@ -301,10 +301,10 @@ def declare_properties(
         the symbols of applied_to_each, such as IsInteger(n).
 
     >>> from exprcore.assumptions import declare_function, true
-    >>> from exprcore.core import Many, declare_constant, declare_kind
+    >>> from exprcore.core import Many, declare_constant, declare_kind, symbol
     >>> from exprcore_numbers import Add, Mul, NumberKind, Pow
     >>> Word = declare_kind("Word")
-    >>> word = Word("word")
+    >>> word = symbol("word", Word)
     >>> empty, void = declare_constant("empty", Word), declare_constant("void", Word)
     >>> Join = declare_function("Join", Many(Word), returns=Word, domain=true)
     >>> declare_properties(Join, is_associative=True, identity_element=empty)
@@ -325,14 +325,14 @@ def declare_properties(
     repetition is kept as a function of the count and the argument.
 
     >>> Tally = declare_function("Tally", Many(Word), returns=Word, domain=true)
-    >>> Times = declare_function("Times", NumberKind("times"), word, returns=Word, domain=true)
+    >>> Times = declare_function("Times", symbol("times", NumberKind), word, returns=Word, domain=true)
     >>> declare_properties(Tally, is_associative=True, is_commutative=True, repetition=Times(2, word))
     >>> Tally.properties.repetition
     Lambda(count, word, Times(count, word))
 
     Mul declares repetition=Pow(factor, 2) and Add declares repetition=Mul(2, term).
 
-    >>> x = NumberKind("x")
+    >>> x = symbol("x", NumberKind)
     >>> Mul.properties.repetition, Add.properties.repetition
     (Lambda(count, factor, Pow(factor, count)), Lambda(count, term, Mul(count, term)))
 
@@ -428,7 +428,7 @@ core._set_properties(_properties_of)
 
 
 def property_rules(F):
-    a, prefix = F.kind.output("a"), F.name.lower()
+    a, prefix = symbol("a", F.kind.output), F.name.lower()
     unit, zero = F.properties.identity_element, F.properties.absorbing_element
     repetition = F.properties.repetition
     rules = []

@@ -2,8 +2,8 @@
 
     >>> from exprcore.rewriting import rule
     >>> from exprcore_logic import Not
-    >>> from exprcore_numbers import BoolKind, Ne, NumberKind
-    >>> a, p = NumberKind("a"), BoolKind("p")
+    >>> from exprcore_numbers import BoolKind, Ne, NumberKind, symbol
+    >>> a, p = symbol("a", NumberKind), symbol("p", BoolKind)
     >>> r = rule(a / a, 1, when=Ne(a, 0))
     >>> r
     Rule(Mul(a, Pow(a, -1)), 1, when=Ne(a, 0))
@@ -25,7 +25,7 @@ A rule can have a name.
 
 Every symbol of the replacement must be in the pattern.
 
-    >>> rule(a + 0, a + NumberKind("b"))
+    >>> rule(a + 0, a + symbol("b", NumberKind))
     Traceback (most recent call last):
         ...
     ValueError: every symbol of a rule must appear in its pattern, but b is in the replacement only

@@ -2,8 +2,8 @@ import pytest
 
 import exprcore_numbers as nr
 
-x, y, z = (nr.NumberKind(n) for n in "xyz")
-p, q = nr.BoolKind("p"), nr.BoolKind("q")
+x, y, z = nr.symbols("x y z", nr.NumberKind)
+p, q = nr.symbols("p q", nr.BoolKind)
 
 
 def test_new_operators_build_their_functions():
@@ -52,7 +52,7 @@ def test_a_python_operator_must_return_an_expression():
     Point = nr.declare_kind("Point")
     nr.set_operator(Point, "-", lambda a, b: (a, b))
     nr.set_operator(Point, "neg", lambda a: nr.Symbol)
-    P, Q = Point("P"), Point("Q")
+    P, Q = nr.symbols("P Q", Point)
     with pytest.raises(TypeError, match=r"^the - operator for Point must return an expression, got tuple: \(P, Q\)$"):
         P - Q
     with pytest.raises(TypeError, match="^the neg operator for Point must return an expression"):

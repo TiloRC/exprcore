@@ -15,9 +15,9 @@ import Exprcore.Facts
 import Exprcore.Logic
 """
 
-x, y = nr.NumberKind("x"), nr.NumberKind("y")
-p, q = nr.BoolKind("p"), nr.BoolKind("q")
-f = NumberFunction("f")
+x, y = nr.symbols("x y", nr.NumberKind)
+p, q = nr.symbols("p q", nr.BoolKind)
+f = nr.symbol("f", NumberFunction)
 
 EXAMPLES = [
     x - y,
@@ -33,9 +33,9 @@ EXAMPLES = [
     f(x) + Derivative(f)(y),
     Derivative(Derivative(nr.sin)),
     nr.Lambda(y, Derivative(nr.Lambda(x, x * y))(y)),
-    nr.NumberKind("I") * nr.I + nr.NumberKind("pi") + nr.NumberKind("fun")
-    + nr.NumberKind("at") + nr.NumberKind("x 1") + nr.NumberKind("θ"),
-    And(nr.BoolKind("true"), nr.BoolKind("Not"), true),
+    nr.symbol("I", nr.NumberKind) * nr.I + nr.symbol("pi", nr.NumberKind) + nr.symbol("fun", nr.NumberKind)
+    + nr.symbol("at", nr.NumberKind) + nr.symbol("x 1", nr.NumberKind) + nr.symbol("θ", nr.NumberKind),
+    And(nr.symbol("true", nr.BoolKind), nr.symbol("Not", nr.BoolKind), true),
 ]
 
 

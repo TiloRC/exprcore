@@ -1,8 +1,8 @@
 """A lambda of one variable has a function kind.
 
-    >>> from exprcore.core import Lambda, is_lambda
+    >>> from exprcore.core import Lambda, is_lambda, symbols
     >>> from exprcore_numbers import NumberKind
-    >>> x, y = NumberKind("x"), NumberKind("y")
+    >>> x, y = symbols("x y", NumberKind)
     >>> square = Lambda(x, x * x)
     >>> square, square.kind
     (Lambda(x, Mul(x, x)), FunctionKind((NumberKind,), NumberKind))

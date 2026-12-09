@@ -6,10 +6,10 @@ import pytest
 from exprcore import core
 from exprcore.assumptions import false, true
 from exprcore_logic import And, Not, Or
-from exprcore_numbers import BoolKind, NumberKind, declare_constant, declare_kind
+from exprcore_numbers import BoolKind, NumberKind, declare_constant, declare_kind, symbol
 from exprcore_numbers.lean import to_lean
 
-x, p = NumberKind("x"), BoolKind("p")
+x, p = symbol("x", NumberKind), symbol("p", BoolKind)
 
 
 def test_bool_kind_of_true_is_the_constant_true():
@@ -63,7 +63,7 @@ def test_true_is_not_copied_as_before():
         copy.copy(true)
 
 
-def test_bool_kind_of_a_str_is_a_symbol():
+def test_a_symbol_of_bool_kind():
     assert (p.is_symbol, p.name, p.kind, repr(p)) == (True, "p", BoolKind, "p")
 
 
@@ -83,27 +83,27 @@ def test_not_rejects_a_python_bool_argument():
 
 
 def test_number_kind_rejects_a_python_bool():
-    with pytest.raises(TypeError, match=r"^NumberKind takes a name \(a str\) or a literal of type int or Fraction, got bool: True$"):
+    with pytest.raises(TypeError, match=r"^NumberKind takes a literal of type int or Fraction, got bool: True$"):
         NumberKind(True)
 
 
 def test_bool_kind_rejects_the_int_1():
-    with pytest.raises(TypeError, match=r"^BoolKind takes a name \(a str\) or True or False, got int: 1$"):
+    with pytest.raises(TypeError, match=r"^BoolKind takes True or False, got int: 1$"):
         BoolKind(1)
 
 
 def test_bool_kind_rejects_the_int_0():
-    with pytest.raises(TypeError, match=r"^BoolKind takes a name \(a str\) or True or False, got int: 0$"):
+    with pytest.raises(TypeError, match=r"^BoolKind takes True or False, got int: 0$"):
         BoolKind(0)
 
 
 def test_bool_kind_rejects_none():
-    with pytest.raises(TypeError, match=r"^BoolKind takes a name \(a str\) or True or False, got NoneType: None$"):
+    with pytest.raises(TypeError, match=r"^BoolKind takes True or False, got NoneType: None$"):
         BoolKind(None)
 
 
 def test_a_declared_kind_rejects_a_python_bool():
-    with pytest.raises(TypeError, match=r"^SetKind takes a name \(a str\), got bool: True; it accepts no literals$"):
+    with pytest.raises(TypeError, match=r"^SetKind takes no literals, got bool: True$"):
         declare_kind("SetKind")(True)
 
 

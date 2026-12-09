@@ -1,9 +1,9 @@
 """Integral takes a function, here a lambda, and two numbers.
 
-    >>> from exprcore_numbers import Lambda, NumberKind, sin
+    >>> from exprcore_numbers import Lambda, NumberKind, sin, symbol, symbols
     >>> from exprcore_numbers.calculus import Derivative, Integral, Limit, NumberFunction
-    >>> x, a, b = NumberKind("x"), NumberKind("a"), NumberKind("b")
-    >>> f = NumberFunction("f")
+    >>> x, a, b = symbols("x a b", NumberKind)
+    >>> f = symbol("f", NumberFunction)
     >>> Integral(Lambda(x, x * x), a, b)
     Integral(Lambda(x, Mul(x, x)), a, b)
 
@@ -36,7 +36,7 @@ An expression is not accepted where a function is expected.
 """
 
 from exprcore.assumptions import declare_function, names_awaiting_a_domain, true
-from exprcore.core import FunctionKind
+from exprcore.core import FunctionKind, symbols
 
 from .kinds import NumberKind
 
@@ -47,9 +47,9 @@ __all__ = [
 
 NumberFunction = FunctionKind((NumberKind,), NumberKind)
 
-integrand, summand = NumberFunction("integrand"), NumberFunction("summand")
-factor, function = NumberFunction("factor"), NumberFunction("function")
-lower, upper, point = NumberKind("lower"), NumberKind("upper"), NumberKind("point")
+integrand, summand = symbols("integrand summand", NumberFunction)
+factor, function = symbols("factor function", NumberFunction)
+lower, upper, point = symbols("lower upper point", NumberKind)
 
 names_awaiting_a_domain.update({"Integral", "Sum", "Product", "Limit"})
 Integral = declare_function("Integral", integrand, lower, upper, returns=NumberKind, domain=None)

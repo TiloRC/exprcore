@@ -12,6 +12,8 @@ from exprcore.core import (
     declare_kind_family,
     is_lambda,
     set_operator,
+    symbol,
+    symbols,
 )
 
 from . import arithmetic, constants, elementary, kinds, relational
@@ -24,7 +26,7 @@ from .relational import *  # noqa: F403
 __all__ = [
     "Expr", "FunctionKind", "Kind", "KindFamily", "Symbol",
     "declare_constant", "declare_function", "declare_kind", "declare_kind_family",
-    "set_operator", "BoolKind", "Many", "Lambda", "is_lambda",
+    "set_operator", "symbol", "symbols", "BoolKind", "Many", "Lambda", "is_lambda",
     *kinds.__all__,
     *arithmetic.__all__,
     *constants.__all__,
