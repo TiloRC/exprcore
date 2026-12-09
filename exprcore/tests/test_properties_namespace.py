@@ -1,6 +1,7 @@
 import pytest
 
 from exprcore_numbers import Lambda, Mul, NumberKind, Pow, symbol, symbols
+from exprcore.core import literal_constant
 
 
 def test_a_declared_flag_is_read_from_properties():
@@ -8,7 +9,7 @@ def test_a_declared_flag_is_read_from_properties():
 
 
 def test_a_declared_element_is_read_from_properties():
-    assert Mul.properties.identity_element == NumberKind(1)
+    assert Mul.properties.identity_element == literal_constant(1, NumberKind)
 
 
 def test_a_flag_nobody_declared_is_false():
@@ -24,8 +25,8 @@ def test_iterating_lists_what_was_declared_in_the_order_declared():
     assert list(Mul.properties) == [
         ("is_associative", True),
         ("is_commutative", True),
-        ("identity_element", NumberKind(1)),
-        ("absorbing_element", NumberKind(0)),
+        ("identity_element", literal_constant(1, NumberKind)),
+        ("absorbing_element", literal_constant(0, NumberKind)),
         ("repetition", Lambda((count, factor), Pow(factor, count))),
     ]
 

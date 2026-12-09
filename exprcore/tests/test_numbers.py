@@ -5,13 +5,14 @@ import pytest
 from exprcore.assumptions import true
 from exprcore_logic import And
 from exprcore_numbers import BoolKind, NumberKind, Symbol, declare_function, declare_kind, symbol, symbols
+from exprcore.core import literal_constant
 
 x, y = symbols("x y", NumberKind)
 p = symbol("p", BoolKind)
 
 
 def test_a_kind_declares_its_literal_types():
-    assert NumberKind.literals == (int, Fraction) and BoolKind.literals == ()
+    assert NumberKind.literals == (int, Fraction) and BoolKind.literals == (bool,)
     assert declare_kind("K", literals=(int, float)).literals == (int, float)
     assert nr.FunctionKind((NumberKind,), NumberKind).literals == ()
     assert nr.declare_kind_family("Box")(NumberKind).literals == ()
@@ -21,32 +22,32 @@ def test_a_kind_declares_its_literal_types():
         declare_kind("T", literals=3)
 
 
-def test_calling_a_kind_with_a_value_makes_a_literal():
-    three = NumberKind(3)
-    assert three.is_literal and not three.is_symbol and not x.is_literal
-    assert (three.value, three.kind, three.name, three.head, three.args) == (3, NumberKind, None, None, ())
-    assert repr(three) == "3" and x.value is None and nr.sin(x).value is None
+def test_literal_constant_makes_a_leaf_that_holds_a_literal():
+    three = literal_constant(3, NumberKind)
+    assert three.is_literal_constant and not three.is_symbol and not x.is_literal_constant
+    assert (three.literal, three.kind, three.name, three.head, three.args) == (NumberKind(3), NumberKind, None, NumberKind(3), ())
+    assert repr(three) == "3" and isinstance(three, nr.Expr)
     with pytest.raises(TypeError, match=r"^NumberKind takes a literal of type int or Fraction, got bool: True$"):
-        NumberKind(True)
+        literal_constant(True, NumberKind)
     with pytest.raises(TypeError, match="^NumberKind takes .*, got float: 1.5$"):
-        NumberKind(1.5)
-    with pytest.raises(TypeError, match=r"^BoolKind takes True or False, got int: 1$"):
-        BoolKind(1)
+        literal_constant(1.5, NumberKind)
+    with pytest.raises(TypeError, match=r"^BoolKind takes a literal of type bool, got int: 1$"):
+        literal_constant(1, BoolKind)
 
 
-def test_literal_equality_and_hash():
-    assert NumberKind(3) == NumberKind(3) and hash(NumberKind(3)) == hash(NumberKind(3))
-    assert NumberKind(3) != symbol("3", NumberKind) and (NumberKind(3) == 3) is False
-    assert NumberKind(10**30) == NumberKind(10**30)
+def test_literal_constant_equality_and_hash():
+    assert literal_constant(3, NumberKind) == literal_constant(3, NumberKind) and hash(literal_constant(3, NumberKind)) == hash(literal_constant(3, NumberKind))
+    assert literal_constant(3, NumberKind) != symbol("3", NumberKind) and (literal_constant(3, NumberKind) == 3) is False
+    assert literal_constant(10**30, NumberKind) == literal_constant(10**30, NumberKind)
     Other = declare_kind("Other", literals=(int, float))
-    assert Other(3) != NumberKind(3)
+    assert Other(3) != literal_constant(3, NumberKind)
     assert Other(1) != Other(1.0)
-    assert len({NumberKind(1), NumberKind(1), Other(1), Other(1.0)}) == 3
+    assert len({literal_constant(1, NumberKind), literal_constant(1, NumberKind), Other(1), Other(1.0)}) == 3
 
 
 def test_a_value_takes_the_kind_of_its_position():
-    assert nr.sin(1) == nr.sin(NumberKind(1))
-    assert nr.Add(x, 1, 2).args == (x, NumberKind(1), NumberKind(2))
+    assert nr.sin(1) == nr.sin(literal_constant(1, NumberKind))
+    assert nr.Add(x, 1, 2).args == (x, literal_constant(1, NumberKind), literal_constant(2, NumberKind))
     assert repr(nr.Pow(x, 2)) == "Pow(x, 2)"
     with pytest.raises(TypeError, match="^And expects BoolKind, got int: 1$"):
         And(p, 1)
@@ -63,7 +64,7 @@ def test_operators_with_an_int_build_inert_trees():
     assert repr(x / 2) == "Mul(x, Pow(2, -1))"
     assert x ** 2 == nr.Pow(x, 2) and (x < 1) == nr.Lt(x, 1)
     assert (1 < x) == nr.Gt(x, 1)
-    assert repr(NumberKind(2) + 3) == "Add(2, 3)"
+    assert repr(literal_constant(2, NumberKind) + 3) == "Add(2, 3)"
 
 
 def test_reflected_operators():
@@ -79,6 +80,6 @@ def test_reflected_operators():
 
 
 def test_lambda_with_a_literal_body():
-    assert repr(nr.Lambda(x, NumberKind(1))) == "Lambda(x, 1)"
+    assert repr(nr.Lambda(x, literal_constant(1, NumberKind))) == "Lambda(x, 1)"
     with pytest.raises(TypeError, match="^the body of a Lambda must be an expression, got 1$"):
         nr.Lambda(x, 1)

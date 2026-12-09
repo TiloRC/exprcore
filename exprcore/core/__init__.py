@@ -1,8 +1,9 @@
 """symbol and symbols make the symbols of a kind.
 
     >>> from exprcore.assumptions import declare_function, true
-    >>> from exprcore.core import declare_function_macro, declare_kind, set_operator, symbol, symbols
+    >>> from exprcore.core import accept_plain_values, declare_function_macro, declare_kind, set_operator, symbol, symbols
     >>> from exprcore_numbers import Add, Mul, NumberKind, Rational
+    >>> accept_plain_values(NumberKind)
     >>> x = symbol("x", NumberKind)
     >>> x, x.kind, x.is_symbol, symbols("x y z", NumberKind), symbols("x", NumberKind)
     (x, NumberKind, True, (x, y, z), (x,))
@@ -21,6 +22,42 @@ Calling a function macro builds its body with the arguments in place of its para
     Traceback (most recent call last):
         ...
     TypeError: Mean expects NumberKind, got BoolKind: Lt(x, 3)
+
+A kind called with a value makes a literal, and literal_constant makes the leaf of an expression that holds one.
+
+    >>> from exprcore.core import Many, literal_constant
+    >>> Count = declare_kind("Count", literals=int)
+    >>> Total = declare_function("Total", Many(Count), returns=Count, domain=true)
+    >>> three, node, n = Count(3), literal_constant(3, Count), symbol("n", Count)
+    >>> three, three.value, three.kind, node, node.head, node.literal, node.args
+    (Count(3), 3, Count, 3, Count(3), Count(3), ())
+    >>> three == Count(3), node == literal_constant(three), node == three, Total(n, node)
+    (True, True, False, Total(n, 3))
+    >>> Total(n, three)
+    Traceback (most recent call last):
+        ...
+    TypeError: Total expects Count, got Literal: Count(3); literal_constant(Count(3)) is the expression that holds it
+    >>> n.literal
+    Traceback (most recent call last):
+        ...
+    AttributeError: 'Expr' object has no attribute 'literal'
+
+An atom is a symbol or a constant, and a constant is a declared constant or a literal constant.
+
+    >>> [(e.is_atom, e.is_symbol, e.is_constant, e.is_declared_constant, e.is_literal_constant) for e in (n, Total, node)]
+    [(True, True, False, False, False), (True, False, True, True, False), (True, False, True, False, True)]
+    >>> Total().is_atom, Total(node).is_constant
+    (False, False)
+
+A plain value is refused where an expression is expected until accept_plain_values is called with the kind.
+
+    >>> Total(n, 3)
+    Traceback (most recent call last):
+        ...
+    TypeError: Total expects Count, got int: 3; literal_constant(3, Count) is the expression that holds it
+    >>> accept_plain_values(Count)
+    >>> Total(n, 3), Total(n, 3) == Total(n, node), Count.accepts_plain_values
+    (Total(n, 3), True, True)
 
 set_operator reads the kinds of the two operands from the function or the function macro.
 
@@ -41,16 +78,18 @@ from ._compiled import (
     FunctionMacro,
     Kind,
     KindFamily,
+    Literal,
     Many,
     Symbol,
-    _calling_with_returns,
     _compare_expressions,
     _set_properties,
+    accept_plain_values,
     declare_constant,
     declare_function,
     declare_function_macro,
     declare_kind,
     declare_kind_family,
+    literal_constant,
     set_operator,
     symbol,
     symbols,
@@ -58,7 +97,7 @@ from ._compiled import (
 from ._lambdas import Lambda, is_lambda
 
 __all__ = [
-    "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Lambda", "Many", "Symbol",
-    "declare_constant", "declare_function", "declare_function_macro", "declare_kind",
-    "declare_kind_family", "is_lambda", "set_operator", "symbol", "symbols",
+    "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Lambda", "Literal", "Many", "Symbol",
+    "accept_plain_values", "declare_constant", "declare_function", "declare_function_macro", "declare_kind",
+    "declare_kind_family", "is_lambda", "literal_constant", "set_operator", "symbol", "symbols",
 ]

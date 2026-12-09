@@ -15,6 +15,7 @@ from exprcore_numbers import (
 )
 from exprcore.assumptions import true
 from exprcore.core import symbol, symbols
+from exprcore.core import literal_constant
 
 x, y = symbols("x y", NumberKind)
 p = symbol("p", BoolKind)
@@ -87,9 +88,9 @@ def test_a_run_variable_is_a_symbol_of_a_run_kind():
     assert Many(NumberKind).family is Many and Many(NumberKind).params == (NumberKind,)
     assert nr.Add.kind is FunctionKind((Many(NumberKind),), NumberKind)
     assert nr.Add.names == ("terms",)
-    assert nr.Add(x, y, 1).terms == (x, y, NumberKind(1)) and nr.Add().terms == ()
+    assert nr.Add(x, y, 1).terms == (x, y, literal_constant(1, NumberKind)) and nr.Add().terms == ()
     Shift = declare_function("Shift", symbol("by", NumberKind), symbol("values", Many(NumberKind)), returns=NumberKind, domain=true)
-    assert (Shift(x, y, 1).by, Shift(x, y, 1).values) == (x, (y, NumberKind(1)))
+    assert (Shift(x, y, 1).by, Shift(x, y, 1).values) == (x, (y, literal_constant(1, NumberKind)))
 
 
 def test_a_run_variable_is_not_an_argument():

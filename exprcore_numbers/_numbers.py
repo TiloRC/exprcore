@@ -1,14 +1,14 @@
 """Exact arithmetic on number literals.
 
-    >>> from exprcore_numbers import Add, Lt, Mul, NumberKind, Pow, Rational, symbol
+    >>> from exprcore_numbers import Add, Lt, Mul, NumberKind, Pow
     >>> from exprcore.assumptions import evaluate
-    >>> half, zero, two, x = Rational(1, 2), NumberKind(0), NumberKind(2), symbol("x", NumberKind)
+    >>> half, zero, two = NumberKind(Fraction(1, 2)), NumberKind(0), NumberKind(2)
     >>> evaluate(Add, [half, two]), evaluate(Mul, [half, two]), evaluate(Pow, [half, two])
-    (Rational(5, 2), 1, Rational(1, 4))
+    (NumberKind(Fraction(5, 2)), NumberKind(1), NumberKind(Fraction(1, 4)))
     >>> evaluate(Lt, [half, two]), evaluate(Pow, [two, NumberKind(-1)])
-    (true, Rational(1, 2))
-    >>> evaluate(Pow, [zero, zero]), evaluate(Pow, [two, half]), evaluate(Mul, [two, x])
-    (None, None, None)
+    (BoolKind(True), NumberKind(Fraction(1, 2)))
+    >>> evaluate(Pow, [zero, zero]), evaluate(Pow, [two, half])
+    (None, None)
     >>> evaluate(Pow, [two, NumberKind(MAX_BITS)]) == NumberKind(2**MAX_BITS)
     True
     >>> evaluate(Pow, [two, NumberKind(MAX_BITS + 1)]) is None
@@ -18,7 +18,7 @@
 from fractions import Fraction
 from math import prod
 
-from exprcore.assumptions import false, true
+from exprcore.assumptions import BoolKind
 
 from .kinds import NumberKind
 
@@ -72,6 +72,6 @@ def keep_literal(x):
 
 def compare_literals_with(comparison):
     def compare_literals(lhs, rhs):
-        return true if comparison(lhs.value, rhs.value) else false
+        return BoolKind(comparison(lhs.value, rhs.value))
 
     return compare_literals

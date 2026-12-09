@@ -2,6 +2,7 @@ from exprcore.rewriting import rewrite, rule
 from exprcore_numbers import Add, Lambda, Mul, Ne, NumberKind, Pow, cos, log, sin, symbol, symbols, tan
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.calculus import Integral, NumberFunction
+from exprcore.core import literal_constant
 
 x, y, z, a = symbols("x y z a", NumberKind)
 b = symbol("b", NumberKind)
@@ -20,20 +21,20 @@ def test_inside_a_larger_expression():
 
 def test_condition():
     assert rewrite(x / x, rules) == x / x
-    assert rewrite(x / x, rules, ask=lambda condition: condition == Ne(x, 0)) == NumberKind(1)
+    assert rewrite(x / x, rules, ask=lambda condition: condition == Ne(x, 0)) == literal_constant(1, NumberKind)
 
 
 def test_erased_variable():
-    assert rewrite(x * 0, rules) == NumberKind(0)
+    assert rewrite(x * 0, rules) == literal_constant(0, NumberKind)
     assert rewrite(log(x) * 0, rules) == log(x) * 0
 
 
 def test_erased_variable_with_a_domain():
-    assert rewrite(sin(x) * 0, rules) == NumberKind(0)
-    assert rewrite(sin(cos(x)) * 0, rules) == NumberKind(0)
+    assert rewrite(sin(x) * 0, rules) == literal_constant(0, NumberKind)
+    assert rewrite(sin(cos(x)) * 0, rules) == literal_constant(0, NumberKind)
     assert rewrite(sin(log(x)) * 0, rules) == sin(log(x)) * 0
-    assert rewrite(log(x) * 0, rules, ask=lambda condition: condition == Ne(x, 0)) == NumberKind(0)
-    assert rewrite(tan(x) * 0, rules, ask=lambda condition: condition == Ne(cos(x), 0)) == NumberKind(0)
+    assert rewrite(log(x) * 0, rules, ask=lambda condition: condition == Ne(x, 0)) == literal_constant(0, NumberKind)
+    assert rewrite(tan(x) * 0, rules, ask=lambda condition: condition == Ne(cos(x), 0)) == literal_constant(0, NumberKind)
     assert rewrite(Lambda(y, y)(x) * 0, rules) == Lambda(y, y)(x) * 0
 
 
@@ -49,7 +50,7 @@ def test_several_rules_in_sequence():
 
 
 def test_the_first_rule_that_applies_is_used():
-    assert rewrite(sin(x), [rule(sin(a), 1), rule(sin(a), 2)]) == NumberKind(1)
+    assert rewrite(sin(x), [rule(sin(a), 1), rule(sin(a), 2)]) == literal_constant(1, NumberKind)
 
 
 def test_a_rule_that_changes_nothing_does_not_apply():
@@ -67,7 +68,7 @@ def test_ask_must_return_true_itself():
 
 def test_zero_to_the_zero_has_no_value():
     assert rewrite(x ** 0, rules) == x ** 0
-    assert rewrite(x ** 0, rules, ask=lambda condition: condition == Ne(x, 0)) == NumberKind(1)
+    assert rewrite(x ** 0, rules, ask=lambda condition: condition == Ne(x, 0)) == literal_constant(1, NumberKind)
 
 
 def test_erased_function_without_a_domain():
@@ -77,8 +78,8 @@ def test_erased_function_without_a_domain():
 def test_erased_function_variable():
     erase = rule(f(0), 0)
     assert erase.erased == (f,)
-    assert rewrite(sin(0), [erase]) == NumberKind(0)
-    assert rewrite(Lambda(y, sin(y))(0), [erase]) == NumberKind(0)
+    assert rewrite(sin(0), [erase]) == literal_constant(0, NumberKind)
+    assert rewrite(Lambda(y, sin(y))(0), [erase]) == literal_constant(0, NumberKind)
     assert rewrite(Lambda(y, log(y))(0), [erase]) == Lambda(y, log(y))(0)
 
 

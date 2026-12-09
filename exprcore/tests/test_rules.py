@@ -4,6 +4,7 @@ from exprcore.assumptions import true
 from exprcore.rewriting import flat, is_flat, is_unordered, rule, unordered
 from exprcore_logic import And
 from exprcore_numbers import Add, BoolKind, Lambda, Mul, Ne, NumberKind, Pow, declare_function, symbol, symbols
+from exprcore.core import literal_constant
 
 a, b = symbols("a b", NumberKind)
 
@@ -19,7 +20,7 @@ def test_stored_fields():
 
 def test_arithmetic_rules():
     [mul_zero] = [r for r in exprcore_numbers.arithmetic_rules.rules if r.pattern == a * 0]
-    assert mul_zero.replacement == NumberKind(0)
+    assert mul_zero.replacement == literal_constant(0, NumberKind)
     assert mul_zero.condition is None
     assert mul_zero.erased == (a,)
     assert is_unordered(Add) and is_flat(Add) and is_unordered(Mul) and is_flat(Mul)

@@ -2,6 +2,7 @@ import pytest
 
 from exprcore.core import Expr, FunctionKind, Many, declare_kind, symbol, symbols
 from exprcore_numbers import BoolKind, NumberKind
+from exprcore.core import literal_constant
 
 Plain = declare_kind("PlainKindWithNoLiterals")
 x, y, z = symbols("x y z", NumberKind)
@@ -62,7 +63,7 @@ def test_calling_a_kind_with_a_name_is_refused_and_names_symbol():
     message = r"^NumberKind takes a literal of type int or Fraction, got str: 'x'; a symbol is made with symbol\('x', NumberKind\)$"
     with pytest.raises(TypeError, match=message):
         NumberKind("x")
-    with pytest.raises(TypeError, match=r"^BoolKind takes True or False, got str: 'p'; a symbol is made with symbol\('p', BoolKind\)$"):
+    with pytest.raises(TypeError, match=r"^BoolKind takes a literal of type bool, got str: 'p'; a symbol is made with symbol\('p', BoolKind\)$"):
         BoolKind("p")
     message = r"^PlainKindWithNoLiterals takes no literals, got str: 's'; a symbol is made with symbol\('s', PlainKindWithNoLiterals\)$"
     with pytest.raises(TypeError, match=message):
@@ -73,8 +74,8 @@ def test_calling_a_kind_with_a_name_is_refused_and_names_symbol():
 
 
 def test_calling_a_kind_with_a_value_still_makes_a_literal():
-    assert NumberKind(3).is_literal and NumberKind(3).value == 3
-    assert repr(BoolKind(True)) == "true"
+    assert NumberKind(3).value == 3 and repr(NumberKind(3)) == "NumberKind(3)"
+    assert repr(BoolKind(True)) == "BoolKind(True)" and repr(literal_constant(True, BoolKind)) == "true"
 
 
 def test_a_kind_has_no_method_that_makes_a_symbol():

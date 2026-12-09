@@ -1,8 +1,9 @@
 """rewrite applies the rules until none applies.
 
     >>> from exprcore.rewriting import rewrite
-    >>> from exprcore_numbers import NumberKind, log, sin, symbols
+    >>> from exprcore_numbers import NumberKind, accept_plain_values, log, sin, symbols
     >>> from exprcore_numbers.arithmetic_rules import rules
+    >>> accept_plain_values(NumberKind)
     >>> x, y = symbols("x y", NumberKind)
     >>> rewrite((x + 0) * 1 + y * 0, rules)
     x
@@ -93,7 +94,7 @@ def _flatten(e):
 
 
 def _is_declared(head):
-    return head is not None and head.is_constant
+    return isinstance(head, Expr) and head.is_declared_constant
 
 
 def _match_top(pattern, e):

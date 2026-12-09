@@ -1,8 +1,9 @@
 """to_lean writes an expression as a Lean term.
 
-    >>> from exprcore_numbers import Lambda, NumberKind, sin, symbol, symbols
+    >>> from exprcore_numbers import Lambda, NumberKind, accept_plain_values, sin, symbol, symbols
     >>> from exprcore_numbers.calculus import Derivative, Integral, NumberFunction
     >>> from exprcore_numbers.lean import to_lean, to_lean_example
+    >>> accept_plain_values(NumberKind)
     >>> x, y = symbols("x y", NumberKind)
     >>> to_lean(x - y)
     'Exprcore.Add [some x, Exprcore.Mul [Exprcore.lit (-1), some y]]'
@@ -191,7 +192,7 @@ def _not_in_table(e):
 
 
 def _is_declared_function(e):
-    return e.is_constant and e.kind.inputs is not None
+    return e.is_declared_constant and e.kind.inputs is not None
 
 
 class _Printer:
@@ -238,15 +239,17 @@ class _Printer:
                 return name, True
             return f"some {name}", False
 
-        if e.is_literal:
+        if e.is_literal_constant:
+            if e in LEAN_NAMES:
+                return LEAN_NAMES[e], True
             if e.kind is not NumberKind:
                 raise _no_definition(e, ": only NumberKind literals are printed")
-            value = e.value
+            value = e.literal.value
             if type(value) is Fraction:
                 return f"Exprcore.rat ({value})", False
             return (f"Exprcore.lit {value}" if value >= 0 else f"Exprcore.lit ({value})"), False
 
-        if e.is_constant:
+        if e.is_declared_constant:
             if e not in LEAN_NAMES:
                 raise _not_in_table(e)
             name = LEAN_NAMES[e]

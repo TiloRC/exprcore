@@ -1,6 +1,6 @@
 from fractions import Fraction
 
-from exprcore.core import declare_kind
+from exprcore.core import declare_kind, literal_constant
 
 __all__ = ["NumberKind", "Rational"]
 
@@ -36,11 +36,11 @@ def Rational(numerator, denominator):
         denominator: An int that is not 0.
 
     Returns:
-        The literal of NumberKind whose value is Fraction(numerator, denominator).
+        The literal constant of NumberKind whose value is Fraction(numerator, denominator).
 
     >>> Rational(2, 4), Rational(4, 2), Rational(1, -2)
     (Rational(1, 2), 2, Rational(-1, 2))
-    >>> Rational(1, 2).value
-    Fraction(1, 2)
+    >>> Rational(1, 2).literal
+    NumberKind(Fraction(1, 2))
     """
-    return NumberKind(Fraction(numerator, denominator))
+    return literal_constant(Fraction(numerator, denominator), NumberKind)

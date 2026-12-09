@@ -22,5 +22,5 @@ def test_connectives_and_constants():
 
 
 def test_python_bool_is_not_a_boolkind():
-    with pytest.raises(TypeError, match=r"^And expects BoolKind, got bool: True$"):
+    with pytest.raises(TypeError, match=r"^And expects BoolKind, got bool: True; literal_constant\(True, BoolKind\) is"):
         And(x < y, True)

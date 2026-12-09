@@ -26,6 +26,8 @@ STATEMENTS = [
 
 
 def namespace(nr):
+    if hasattr(nr, "accept_plain_values"):
+        nr.accept_plain_values(nr.NumberKind)
     x, y, z = nr.symbols("x y z", nr.NumberKind)
 
     def deep():

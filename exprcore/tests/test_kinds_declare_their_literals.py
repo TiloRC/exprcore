@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from exprcore.assumptions import declare_function, true
-from exprcore.core import Many, declare_kind, symbol
+from exprcore.core import Many, declare_kind, literal_constant, symbol
 
 
 def write_as_degrees(value):
@@ -15,8 +15,12 @@ Angle = declare_kind("Angle", literals=int, print_literal=write_as_degrees, conv
 Turn = declare_function("Turn", Many(Angle), returns=Angle, domain=true)
 
 
-def test_a_kind_prints_its_literals_with_print_literal():
-    assert repr(Turn(symbol("a", Angle), 90)) == "Turn(a, Degrees(90))"
+def test_a_kind_prints_its_literal_constants_with_print_literal():
+    assert repr(Turn(symbol("a", Angle), literal_constant(90, Angle))) == "Turn(a, Degrees(90))"
+
+
+def test_a_literal_prints_as_the_call_that_makes_it():
+    assert repr(Angle(90)) == "Angle(90)"
 
 
 def test_a_kind_converts_a_value_whose_type_is_in_convert():
@@ -31,13 +35,13 @@ def test_a_value_whose_type_is_neither_a_literal_type_nor_in_convert_is_refused(
 
 def test_a_kind_with_int_and_fraction_literals_keeps_a_whole_fraction_unless_it_converts_it():
     Ratio = declare_kind("RatioThatKeepsFractions", literals=(int, Fraction))
-    assert repr(Ratio(Fraction(4, 2))) == "Fraction(2, 1)"
+    assert repr(Ratio(Fraction(4, 2))) == "RatioThatKeepsFractions(Fraction(2, 1))"
 
 
 def test_print_literal_must_return_a_str():
     Unprintable = declare_kind("Unprintable", literals=int, print_literal=lambda value: value)
     with pytest.raises(TypeError, match=r"^Unprintable: print_literal turned 3 into 3, which is not a str$"):
-        repr(Unprintable(3))
+        repr(literal_constant(3, Unprintable))
 
 
 def test_print_literal_must_be_a_function():

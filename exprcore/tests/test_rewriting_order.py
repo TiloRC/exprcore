@@ -3,6 +3,7 @@ import pytest
 from exprcore.rewriting import rewrite
 from exprcore_numbers import Add, Mul, NumberKind, symbols
 from exprcore_numbers.arithmetic_rules import rules
+from exprcore.core import literal_constant
 
 x, y, z = symbols("x y z", NumberKind)
 
@@ -10,7 +11,7 @@ x, y, z = symbols("x y z", NumberKind)
 def test_order_of_arguments_does_not_matter_at_the_top():
     assert rewrite(Add(x, y, Mul(-1, x)), rules) == y
     assert rewrite(Add(Mul(x, -1), y, x), rules) == y
-    assert rewrite(Mul(0, x, y), rules) == rewrite(Mul(y, x, 0), rules) == NumberKind(0)
+    assert rewrite(Mul(0, x, y), rules) == rewrite(Mul(y, x, 0), rules) == literal_constant(0, NumberKind)
 
 
 @pytest.mark.xfail(strict=True, reason="a + a compares arguments syntactically, so 2*x and x*2 differ")

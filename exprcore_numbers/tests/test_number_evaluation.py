@@ -1,15 +1,23 @@
+from fractions import Fraction
+
 import pytest
 
 from exprcore_numbers import (
-    Add, E, Eq, Expr, Ge, Gt, Le, Lt, Mul, Ne, NumberKind, Pow, Rational, declare_kind, re, sin,
+    Add, BoolKind, E, Eq, Ge, Gt, Le, Literal, Lt, Mul, Ne, NumberKind, Pow, declare_kind, literal_constant, re, sin,
 )
-from exprcore.assumptions import evaluate, false, true
+from exprcore.assumptions import evaluate
 from exprcore_numbers._numbers import MAX_BITS
 from exprcore.core import symbol
 
+true, false = BoolKind(True), BoolKind(False)
+
+
+def rational(numerator, denominator):
+    return NumberKind(Fraction(numerator, denominator))
+
 
 def numbers(*values):
-    return [value if isinstance(value, Expr) else NumberKind(value) for value in values]
+    return [value if isinstance(value, Literal) else NumberKind(value) for value in values]
 
 
 def test_a_sum_of_integers():
@@ -17,16 +25,16 @@ def test_a_sum_of_integers():
 
 
 def test_a_sum_of_rationals():
-    assert evaluate(Add, numbers(Rational(1, 2), Rational(1, 3))) == Rational(5, 6)
+    assert evaluate(Add, numbers(rational(1, 2), rational(1, 3))) == rational(5, 6)
 
 
 def test_a_sum_of_an_integer_and_a_rational():
-    assert evaluate(Add, numbers(3, Rational(-1, 2))) == Rational(5, 2)
+    assert evaluate(Add, numbers(3, rational(-1, 2))) == rational(5, 2)
 
 
 def test_a_sum_of_rationals_that_is_an_integer_is_the_integer_literal():
-    result = evaluate(Add, numbers(Rational(1, 2), Rational(1, 2)))
-    assert repr(result) == "1" and type(result.value) is int
+    result = evaluate(Add, numbers(rational(1, 2), rational(1, 2)))
+    assert result == NumberKind(1) and type(result.value) is int
 
 
 def test_a_sum_of_no_arguments_is_zero():
@@ -34,7 +42,7 @@ def test_a_sum_of_no_arguments_is_zero():
 
 
 def test_a_sum_of_one_argument_is_that_argument():
-    assert evaluate(Add, numbers(Rational(1, 2))) == Rational(1, 2)
+    assert evaluate(Add, numbers(rational(1, 2))) == rational(1, 2)
 
 
 def test_a_product_of_integers():
@@ -42,16 +50,16 @@ def test_a_product_of_integers():
 
 
 def test_a_product_of_rationals():
-    assert evaluate(Mul, numbers(Rational(2, 3), Rational(3, 4))) == Rational(1, 2)
+    assert evaluate(Mul, numbers(rational(2, 3), rational(3, 4))) == rational(1, 2)
 
 
 def test_a_product_of_an_integer_and_a_rational():
-    assert evaluate(Mul, numbers(3, Rational(1, 2))) == Rational(3, 2)
+    assert evaluate(Mul, numbers(3, rational(1, 2))) == rational(3, 2)
 
 
 def test_a_product_of_rationals_that_is_an_integer_is_the_integer_literal():
-    result = evaluate(Mul, numbers(4, Rational(1, 2)))
-    assert repr(result) == "2" and type(result.value) is int
+    result = evaluate(Mul, numbers(4, rational(1, 2)))
+    assert result == NumberKind(2) and type(result.value) is int
 
 
 def test_a_product_of_no_arguments_is_one():
@@ -59,7 +67,7 @@ def test_a_product_of_no_arguments_is_one():
 
 
 def test_a_product_with_zero_is_zero():
-    assert evaluate(Mul, numbers(0, Rational(1, 2))) == NumberKind(0)
+    assert evaluate(Mul, numbers(0, rational(1, 2))) == NumberKind(0)
 
 
 def test_an_integer_to_a_positive_integer_power():
@@ -67,28 +75,28 @@ def test_an_integer_to_a_positive_integer_power():
 
 
 def test_an_integer_to_a_negative_integer_power_is_a_rational():
-    assert evaluate(Pow, numbers(2, -1)) == Rational(1, 2)
+    assert evaluate(Pow, numbers(2, -1)) == rational(1, 2)
 
 
 def test_a_negative_integer_to_a_negative_integer_power_has_its_sign_on_the_numerator():
-    assert repr(evaluate(Pow, numbers(-2, -1))) == "Rational(-1, 2)"
+    assert repr(evaluate(Pow, numbers(-2, -1))) == "NumberKind(Fraction(-1, 2))"
 
 
 def test_a_rational_to_a_positive_integer_power():
-    assert evaluate(Pow, numbers(Rational(-2, 3), 3)) == Rational(-8, 27)
+    assert evaluate(Pow, numbers(rational(-2, 3), 3)) == rational(-8, 27)
 
 
 def test_a_rational_to_a_negative_integer_power():
-    assert evaluate(Pow, numbers(Rational(-2, 3), -3)) == Rational(-27, 8)
+    assert evaluate(Pow, numbers(rational(-2, 3), -3)) == rational(-27, 8)
 
 
 def test_a_rational_to_a_negative_integer_power_that_is_an_integer_is_the_integer_literal():
-    result = evaluate(Pow, numbers(Rational(1, 2), -2))
-    assert repr(result) == "4" and type(result.value) is int
+    result = evaluate(Pow, numbers(rational(1, 2), -2))
+    assert result == NumberKind(4) and type(result.value) is int
 
 
 def test_a_nonzero_number_to_the_power_zero_is_one():
-    assert evaluate(Pow, numbers(Rational(7, 2), 0)) == NumberKind(1)
+    assert evaluate(Pow, numbers(rational(7, 2), 0)) == NumberKind(1)
 
 
 def test_zero_to_a_positive_integer_power_is_zero():
@@ -104,19 +112,19 @@ def test_zero_to_a_negative_integer_power_has_no_value():
 
 
 def test_zero_to_a_negative_rational_power_has_no_value():
-    assert evaluate(Pow, numbers(0, Rational(-1, 2))) is None
+    assert evaluate(Pow, numbers(0, rational(-1, 2))) is None
 
 
 def test_a_square_root_that_is_not_rational_is_left_alone():
-    assert evaluate(Pow, numbers(2, Rational(1, 2))) is None
+    assert evaluate(Pow, numbers(2, rational(1, 2))) is None
 
 
 def test_a_square_root_that_is_rational_is_left_alone_too():
-    assert evaluate(Pow, numbers(4, Rational(1, 2))) is None
+    assert evaluate(Pow, numbers(4, rational(1, 2))) is None
 
 
 def test_a_rational_power_of_a_rational_is_left_alone():
-    assert evaluate(Pow, numbers(Rational(4, 9), Rational(-3, 2))) is None
+    assert evaluate(Pow, numbers(rational(4, 9), rational(-3, 2))) is None
 
 
 def test_the_real_part_of_an_integer():
@@ -124,19 +132,19 @@ def test_the_real_part_of_an_integer():
 
 
 def test_the_real_part_of_a_rational():
-    assert evaluate(re, numbers(Rational(1, 2))) == Rational(1, 2)
+    assert evaluate(re, numbers(rational(1, 2))) == rational(1, 2)
 
 
 def test_equal_numbers_are_equal():
-    assert evaluate(Eq, numbers(Rational(1, 2), Rational(1, 2))) == true
+    assert evaluate(Eq, numbers(rational(1, 2), rational(1, 2))) == true
 
 
 def test_different_numbers_are_not_equal():
-    assert evaluate(Eq, numbers(Rational(1, 2), Rational(1, 3))) == false
+    assert evaluate(Eq, numbers(rational(1, 2), rational(1, 3))) == false
 
 
 def test_ne_of_different_numbers():
-    assert evaluate(Ne, numbers(1, Rational(1, 2))) == true
+    assert evaluate(Ne, numbers(1, rational(1, 2))) == true
 
 
 def test_ne_of_equal_numbers():
@@ -144,7 +152,7 @@ def test_ne_of_equal_numbers():
 
 
 def test_lt_between_rationals_with_different_denominators():
-    assert evaluate(Lt, numbers(Rational(1, 3), Rational(1, 2))) == true
+    assert evaluate(Lt, numbers(rational(1, 3), rational(1, 2))) == true
 
 
 def test_lt_of_equal_numbers():
@@ -152,37 +160,36 @@ def test_lt_of_equal_numbers():
 
 
 def test_gt_between_a_negative_rational_and_zero():
-    assert evaluate(Gt, numbers(Rational(-1, 2), 0)) == false
+    assert evaluate(Gt, numbers(rational(-1, 2), 0)) == false
 
 
 def test_le_of_equal_numbers():
-    assert evaluate(Le, numbers(Rational(1, 2), Rational(1, 2))) == true
+    assert evaluate(Le, numbers(rational(1, 2), rational(1, 2))) == true
 
 
 def test_ge_between_an_integer_and_a_larger_rational():
-    assert evaluate(Ge, numbers(1, Rational(3, 2))) == false
+    assert evaluate(Ge, numbers(1, rational(3, 2))) == false
 
 
 def test_rationals_that_differ_only_far_from_the_leading_digits_are_compared_exactly():
-    assert evaluate(Lt, numbers(Rational(10**30, 10**30 + 1), Rational(10**30 + 1, 10**30 + 2))) == true
+    assert evaluate(Lt, numbers(rational(10**30, 10**30 + 1), rational(10**30 + 1, 10**30 + 2))) == true
 
 
-def test_a_symbol_among_the_arguments_gives_none():
-    assert evaluate(Add, [NumberKind(1), symbol("x", NumberKind)]) is None
+@pytest.mark.parametrize("argument", [symbol("x", NumberKind), E, Mul(2, 3), literal_constant(2, NumberKind), 2])
+def test_an_argument_that_is_not_a_literal_is_refused(argument):
+    with pytest.raises(TypeError, match=r"^evaluate of Add expects a literal of NumberKind, got "):
+        evaluate(Add, [NumberKind(1), argument])
 
 
-def test_a_constant_among_the_arguments_gives_none():
-    assert evaluate(Mul, [NumberKind(2), E]) is None
-
-
-def test_an_argument_that_is_not_yet_a_literal_gives_none():
-    assert evaluate(Add, [NumberKind(1), Mul(2, 3)]) is None
+def test_a_literal_of_another_kind_is_refused():
+    with pytest.raises(TypeError, match=r"^evaluate of Add expects a literal of NumberKind, got BoolKind\(True\)$"):
+        evaluate(Add, [NumberKind(1), BoolKind(True)])
 
 
 def test_a_literal_of_another_kind_is_refused_before_add_could_evaluate_it():
     Float = declare_kind("FloatForEvaluation", literals=float)
     with pytest.raises(TypeError, match=r"^Add expects NumberKind, got FloatForEvaluation: 0.5$"):
-        Add(Float(0.5), Float(0.5))
+        Add(literal_constant(0.5, Float), literal_constant(0.5, Float))
 
 
 def test_a_head_that_is_not_evaluated_gives_none():
@@ -217,7 +224,7 @@ def test_a_power_with_a_denominator_above_the_size_limit_is_left_alone():
 
 
 def test_a_power_of_a_rational_above_the_size_limit_is_left_alone():
-    assert evaluate(Pow, numbers(Rational(3, 2), MAX_BITS)) is None
+    assert evaluate(Pow, numbers(rational(3, 2), MAX_BITS)) is None
 
 
 def test_a_power_with_an_enormous_exponent_is_left_alone_without_being_computed():
@@ -248,7 +255,7 @@ def test_a_product_above_the_size_limit_is_left_alone():
 
 def test_a_product_with_a_denominator_above_the_size_limit_is_left_alone():
     half = MAX_BITS // 2
-    assert evaluate(Mul, numbers(Rational(1, 2**half), Rational(1, 2 ** (half + 1)))) is None
+    assert evaluate(Mul, numbers(rational(1, 2**half), rational(1, 2 ** (half + 1)))) is None
 
 
 def test_a_product_of_many_copies_of_a_large_literal_is_left_alone():
@@ -265,7 +272,7 @@ def test_a_sum_above_the_size_limit_is_left_alone():
 
 def test_a_sum_with_a_denominator_above_the_size_limit_is_left_alone():
     half = MAX_BITS // 2
-    assert evaluate(Add, numbers(Rational(1, 2**half + 1), Rational(1, 2**half + 3))) is None
+    assert evaluate(Add, numbers(rational(1, 2**half + 1), rational(1, 2**half + 3))) is None
 
 
 def test_a_sum_of_more_integers_than_the_size_limit_is_computed():
@@ -273,21 +280,21 @@ def test_a_sum_of_more_integers_than_the_size_limit_is_computed():
 
 
 def test_a_result_at_the_size_limit_still_has_a_repr():
-    assert len(repr(evaluate(Pow, numbers(2, MAX_BITS)))) == 4215
+    assert len(repr(evaluate(Pow, numbers(2, MAX_BITS)))) == 4215 + len("NumberKind()")
 
 
 @pytest.mark.xfail(strict=True, reason="no power with a rational exponent is evaluated")
 def test_a_square_root_that_is_rational():
-    assert evaluate(Pow, numbers(4, Rational(1, 2))) == NumberKind(2)
+    assert evaluate(Pow, numbers(4, rational(1, 2))) == NumberKind(2)
 
 
 @pytest.mark.xfail(strict=True, reason="the size of a product is estimated from its factors before they cancel")
 def test_a_small_product_of_large_factors_that_cancel():
     large = 2**MAX_BITS
-    assert evaluate(Mul, numbers(large, large, Rational(1, large))) == NumberKind(large)
+    assert evaluate(Mul, numbers(large, large, rational(1, large))) == NumberKind(large)
 
 
 @pytest.mark.xfail(strict=True, reason="the size of a sum is estimated as if no denominator divided another")
 def test_a_small_sum_of_rationals_with_one_large_denominator():
     large = 2**MAX_BITS
-    assert evaluate(Add, numbers(Rational(1, large), Rational(1, large))) == Rational(2, large)
+    assert evaluate(Add, numbers(rational(1, large), rational(1, large))) == rational(2, large)

@@ -3,13 +3,13 @@ from fractions import Fraction
 import pytest
 
 from exprcore.rewriting import rewrite
-from exprcore_numbers import Add, Mul, NumberKind, Pow, log, sin, symbol
+from exprcore_numbers import Add, Mul, NumberKind, Pow, literal_constant, log, sin, symbol
 from exprcore_numbers.arithmetic_rules import rules
 
 pytestmark = pytest.mark.fuzz
 
 symbols = [symbol(name, NumberKind) for name in "xyz"]
-literals = [NumberKind(n) for n in (0, 1, -1, 2)]
+literals = [literal_constant(n, NumberKind) for n in (0, 1, -1, 2)]
 
 
 def polynomial(rng, depth=3):
@@ -79,8 +79,8 @@ def canonical(e):
 
 
 def value(e, at):
-    if e.is_literal:
-        return Fraction(e.value)
+    if e.is_literal_constant:
+        return Fraction(e.literal.value)
     if e.is_symbol:
         return at[e]
     args = [value(arg, at) for arg in e.args]

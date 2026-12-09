@@ -5,6 +5,7 @@ from exprcore.core import Lambda, Many, declare_kind, symbol, symbols
 from exprcore.normalising import declare_properties, property_rules
 from exprcore_logic import And
 from exprcore_numbers import Add, Mul, NumberKind, Pow, log
+from exprcore.core import literal_constant
 
 x, y, count, p = symbol("x", NumberKind), symbol("y", NumberKind), symbol("count", NumberKind), symbol("p", BoolKind)
 term, factor = symbols("term factor", NumberKind)
@@ -55,7 +56,7 @@ def test_the_repetitions_of_add_and_mul_are_the_lambdas_they_were():
 def test_the_count_has_the_kind_of_the_literal_2():
     Walk = many("WalkWithSteps")
     Stride = declare_function("StrideWithSteps", steps, word, returns=Word, domain=true)
-    declare_properties(Walk, is_associative=True, is_commutative=True, repetition=Stride(2, word))
+    declare_properties(Walk, is_associative=True, is_commutative=True, repetition=Stride(literal_constant(2, Steps), word))
     assert Walk.properties.repetition == Lambda((symbol("count", Steps), word), Stride(symbol("count", Steps), word))
 
 
@@ -121,7 +122,7 @@ def test_is_idempotent_is_refused_on_a_function_that_does_not_take_what_it_retur
 
 @pytest.mark.parametrize("name, repetition, message", [
     ("Atom", x, "must be a function applied to a symbol and 2, got x"),
-    ("Literal", NumberKind(2), "must be a function applied to a symbol and 2, got 2"),
+    ("Literal", literal_constant(2, NumberKind), "must be a function applied to a symbol and 2, got 2"),
     ("Int", 2, "must be a function applied to a symbol and 2, got 2"),
     ("Function", Pow, "must be a function applied to a symbol and 2, got Pow"),
     ("OneArgument", log(x), "must have 2 arguments, a symbol and 2, got 1: log(x)"),
@@ -161,5 +162,5 @@ def test_a_repetition_whose_literal_has_a_kind_that_cannot_count_is_refused():
         r"^the count of the repetition of RefusedColours has ColoursDeclaredWithExpressions, which cannot "
         r"write 0, 1 and 1 \+ 1 as literals: "
     )):
-        declare_properties(Refused, repetition=Tint(Colours(b"2"), x))
+        declare_properties(Refused, repetition=Tint(literal_constant(b"2", Colours), x))
     assert dict(Refused.properties) == {}

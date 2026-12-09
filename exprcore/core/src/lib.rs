@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::cmp;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
@@ -22,7 +22,7 @@ struct KindData {
     literal_sort_key: PyOnceLock<Py<PyAny>>,
     print_literal: PyOnceLock<Py<PyAny>>,
     convert: PyOnceLock<Box<[(Py<PyType>, Py<PyAny>)]>>,
-    exprs_for_values: Mutex<Vec<(Py<PyAny>, Py<Expr>)>>,
+    accepts_plain_values: AtomicBool,
 }
 
 struct Signature {
@@ -75,7 +75,7 @@ fn new_kind_data(
         literal_sort_key: PyOnceLock::new(),
         print_literal: PyOnceLock::new(),
         convert: PyOnceLock::new(),
-        exprs_for_values: Mutex::new(Vec::new()),
+        accepts_plain_values: AtomicBool::new(false),
     }))
 }
 
@@ -85,22 +85,26 @@ impl KindData {
         self.literals.iter().any(|t| value_type.is(t.bind(value.py())))
     }
 
-    fn exprs_for_values(&self, py: Python<'_>) -> Vec<(Py<PyAny>, Py<Expr>)> {
-        let pairs = self.exprs_for_values.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
-        pairs.iter().map(|(value, expr)| (value.clone_ref(py), expr.clone_ref(py))).collect()
+    fn conversion<'a>(&'a self, value: &Bound<'_, PyAny>) -> Option<&'a Py<PyAny>> {
+        let py = value.py();
+        let value_type = value.get_type();
+        let conversions = self.convert.get(py).map_or(&[][..], |conversions| &conversions[..]);
+        conversions.iter().find(|(t, _)| value_type.is(t.bind(py))).map(|(_, convert)| convert)
+    }
+
+    fn reads(&self, value: &Bound<'_, PyAny>) -> bool {
+        self.accepts(value) || self.conversion(value).is_some()
     }
 }
 
-fn literal<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResult<Bound<'py, Expr>> {
+fn literal_constant_of<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResult<Bound<'py, Expr>> {
     new_expr(value.py(), kind, Form::Literal { value: value.clone().unbind() })
 }
 
-fn literal_if_accepted<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResult<Option<Bound<'py, Expr>>> {
+fn value_if_read<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResult<Option<Bound<'py, PyAny>>> {
     let py = value.py();
-    let value_type = value.get_type();
-    let conversions = kind.convert.get(py).map_or(&[][..], |conversions| &conversions[..]);
-    let Some((_, convert)) = conversions.iter().find(|(t, _)| value_type.is(t.bind(py))) else {
-        return if kind.accepts(value) { literal(kind, value).map(Some) } else { Ok(None) };
+    let Some(convert) = kind.conversion(value) else {
+        return Ok(kind.accepts(value).then(|| value.clone()));
     };
     let converted = convert.bind(py).call1((value,))?;
     if !kind.accepts(&converted) {
@@ -113,7 +117,56 @@ fn literal_if_accepted<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResul
             types.join(" or ")
         )));
     }
-    literal(kind, &converted).map(Some)
+    Ok(Some(converted))
+}
+
+fn value_read<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    if let Some(value) = value_if_read(kind, value)? {
+        return Ok(value);
+    }
+    let py = value.py();
+    let types = literal_type_names(py, &kind.literals)?;
+    let mut accepted = Vec::new();
+    if !types.is_empty() {
+        accepted.push(format!("a literal of type {}", types.join(" or ")));
+    }
+    let conversions = kind.convert.get(py).map_or(&[][..], |conversions| &conversions[..]);
+    let converted_types: Vec<Py<PyType>> = conversions
+        .iter()
+        .filter(|(t, _)| !kind.literals.iter().any(|literal| literal.is(t)))
+        .map(|(t, _)| t.clone_ref(py))
+        .collect();
+    if !converted_types.is_empty() {
+        let names = literal_type_names(py, &converted_types)?;
+        accepted.push(format!("a value of type {} to convert", names.join(" or ")));
+    }
+    let takes = if accepted.is_empty() { "no literals".to_string() } else { accepted.join(" or ") };
+    let hint = if value.is_instance_of::<PyString>() {
+        format!("; a symbol is made with symbol({}, {})", describe(value), kind.name)
+    } else {
+        String::new()
+    };
+    Err(PyTypeError::new_err(format!(
+        "{} takes {}, got {}: {}{}",
+        kind.name,
+        takes,
+        value.get_type().name()?,
+        describe(value),
+        hint
+    )))
+}
+
+fn literal_constant_for_plain_value<'py>(
+    kind: KindRef,
+    value: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, Expr>>> {
+    if !kind.accepts_plain_values.load(Ordering::Relaxed) || value.cast_exact::<Literal>().is_ok() {
+        return Ok(None);
+    }
+    match value_if_read(kind, value)? {
+        Some(value) => literal_constant_of(kind, &value).map(Some),
+        None => Ok(None),
+    }
 }
 
 fn kind_object(py: Python<'_>, data: KindRef) -> PyResult<Py<Kind>> {
@@ -141,8 +194,7 @@ impl Kind {
         &self,
         head: &Bound<'py, PyAny>,
         extra: &Bound<'py, PyTuple>,
-    ) -> PyResult<Bound<'py, Expr>> {
-        let py = head.py();
+    ) -> PyResult<Literal> {
         if !extra.is_empty() {
             return Err(PyTypeError::new_err(format!(
                 "{} takes 1 argument, the value of a literal, got {}; \
@@ -151,43 +203,7 @@ impl Kind {
                 extra.len() + 1
             )));
         }
-        if let Some(node) = literal_if_accepted(self.data, head)? {
-            return Ok(node);
-        }
-        let exprs_for_values = self.data.exprs_for_values(py);
-        if let Some((_, expr)) = exprs_for_values.iter().find(|(value, _)| value.is(head)) {
-            return Ok(expr.bind(py).clone());
-        }
-        let types = literal_type_names(py, &self.data.literals)?;
-        let mut accepted = Vec::new();
-        if !types.is_empty() {
-            accepted.push(format!("a literal of type {}", types.join(" or ")));
-        }
-        let conversions = self.data.convert.get(py).map_or(&[][..], |conversions| &conversions[..]);
-        let converted_types: Vec<Py<PyType>> = conversions
-            .iter()
-            .filter(|(t, _)| !self.data.literals.iter().any(|literal| literal.is(t)))
-            .map(|(t, _)| t.clone_ref(py))
-            .collect();
-        if !converted_types.is_empty() {
-            let names = literal_type_names(py, &converted_types)?;
-            accepted.push(format!("a value of type {} to convert", names.join(" or ")));
-        }
-        accepted.extend(exprs_for_values.iter().map(|(value, _)| describe(value.bind(py))));
-        let takes = if accepted.is_empty() { "no literals".to_string() } else { accepted.join(" or ") };
-        let hint = if head.is_instance_of::<PyString>() {
-            format!("; a symbol is made with symbol({}, {})", describe(head), self.data.name)
-        } else {
-            String::new()
-        };
-        Err(PyTypeError::new_err(format!(
-            "{} takes {}, got {}: {}{}",
-            self.data.name,
-            takes,
-            head.get_type().name()?,
-            describe(head),
-            hint
-        )))
+        Ok(Literal { kind: self.data, value: value_read(self.data, head)?.unbind() })
     }
 
     #[getter]
@@ -223,6 +239,76 @@ impl Kind {
     fn literals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         PyTuple::new(py, self.data.literals.iter().map(|t| t.clone_ref(py)))
     }
+
+    #[getter]
+    fn accepts_plain_values(&self) -> bool {
+        self.data.accepts_plain_values.load(Ordering::Relaxed)
+    }
+}
+
+#[pyfunction]
+fn accept_plain_values(kind: &Bound<'_, PyAny>) -> PyResult<()> {
+    expect_kind(kind)?.accepts_plain_values.store(true, Ordering::Relaxed);
+    Ok(())
+}
+
+#[pyclass(frozen, module = "exprcore")]
+struct Literal {
+    kind: KindRef,
+    value: Py<PyAny>,
+}
+
+#[pymethods]
+impl Literal {
+    #[getter]
+    fn kind(&self, py: Python<'_>) -> PyResult<Py<Kind>> {
+        kind_object(py, self.kind)
+    }
+
+    #[getter]
+    fn value(&self, py: Python<'_>) -> Py<PyAny> {
+        self.value.clone_ref(py)
+    }
+
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        Ok(format!("{}({})", self.kind.name, self.value.bind(py).repr()?))
+    }
+
+    fn __richcmp__(&self, other: &Bound<'_, PyAny>, op: CompareOp) -> PyResult<Py<PyAny>> {
+        let py = other.py();
+        let Ok(other) = other.cast_exact::<Literal>() else { return Ok(py.NotImplemented()) };
+        let other = other.get();
+        let equal = same_kind(self.kind, other.kind) && is_same_value(self.value.bind(py), other.value.bind(py))?;
+        Ok(match op {
+            CompareOp::Eq => equal.into_pyobject(py)?.to_owned().into_any().unbind(),
+            CompareOp::Ne => (!equal).into_pyobject(py)?.to_owned().into_any().unbind(),
+            _ => py.NotImplemented(),
+        })
+    }
+
+    fn __hash__(&self, py: Python<'_>) -> PyResult<isize> {
+        Ok([4, self.kind.id, self.value.bind(py).hash()? as usize].into_iter().fold(0, mix) as isize)
+    }
+}
+
+#[pyfunction]
+#[pyo3(signature = (value, kind=None))]
+fn literal_constant<'py>(value: &Bound<'py, PyAny>, kind: Option<&Bound<'py, PyAny>>) -> PyResult<Bound<'py, Expr>> {
+    let py = value.py();
+    let kind = kind.map(expect_kind).transpose()?;
+    match (value.cast_exact::<Literal>(), kind) {
+        (Ok(literal), Some(kind)) if !same_kind(literal.get().kind, kind) => Err(PyTypeError::new_err(format!(
+            "literal_constant expects a literal of {}, got {}",
+            kind.name,
+            describe(value)
+        ))),
+        (Ok(literal), _) => literal_constant_of(literal.get().kind, literal.get().value.bind(py)),
+        (Err(_), Some(kind)) => literal_constant_of(kind, &value_read(kind, value)?),
+        (Err(_), None) => Err(PyTypeError::new_err(format!(
+            "literal_constant expects a literal, or a value and a kind, got {}",
+            describe(value)
+        ))),
+    }
 }
 
 fn literal_type_names(py: Python<'_>, types: &[Py<PyType>]) -> PyResult<Vec<String>> {
@@ -253,17 +339,6 @@ fn literal_types(name: &str, literals: Option<&Bound<'_, PyAny>>) -> PyResult<Bo
         types.push(t.clone().unbind());
     }
     Ok(types.into_boxed_slice())
-}
-
-#[pyfunction(name = "_calling_with_returns")]
-fn calling_with_returns(kind: &Bound<'_, Kind>, value: Py<PyAny>, expr: &Bound<'_, Expr>) -> PyResult<()> {
-    let kind = kind.get().data;
-    if !same_kind(expr.get().kind, kind) {
-        return Err(PyTypeError::new_err(format!("expected {}, got {}", kind.name, describe(expr))));
-    }
-    let mut pairs = kind.exprs_for_values.lock_py_attached(expr.py()).unwrap_or_else(PoisonError::into_inner);
-    pairs.push((value, expr.clone().unbind()));
-    Ok(())
 }
 
 #[pyfunction]
@@ -865,12 +940,23 @@ fn wrong_kind_for(label: &str, expected: KindRef, arg: &Bound<'_, PyAny>) -> PyE
             Ok(expr) => expr.get().kind.name.clone(),
             Err(_) => arg.get_type().name()?.to_string(),
         };
+        let written = match arg.cast_exact::<Literal>() {
+            Ok(literal) if same_kind(literal.get().kind, expected) => Some(describe(arg)),
+            Err(_) if arg.cast_exact::<Expr>().is_err() && expected.reads(arg) => {
+                Some(format!("{}, {}", describe(arg), expected.name))
+            }
+            _ => None,
+        };
+        let hint = written.map_or(String::new(), |written| {
+            format!("; literal_constant({written}) is the expression that holds it")
+        });
         Ok(format!(
-            "{} expects {}, got {}: {}",
+            "{} expects {}, got {}: {}{}",
             label,
             expected.name,
             got,
-            arg.repr()?
+            arg.repr()?,
+            hint
         ))
     })();
     match text {
@@ -948,7 +1034,7 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
             }
             Ok(_) => return Err(wrong_kind(py, expr, expected, &arg)),
             Err(_) => {
-                let Some(node) = literal_if_accepted(expected, &arg)? else {
+                let Some(node) = literal_constant_for_plain_value(expected, &arg)? else {
                     return Err(wrong_kind(py, expr, expected, &arg));
                 };
                 hash = hash.zip(node.get().hash).map(|(h, a)| mix(h, a as usize));
@@ -1087,7 +1173,7 @@ fn operator_beside_a_value<'py>(
     let mut found = None;
     for function in candidates {
         let kinds = operand_kinds(py, function.bind(py), 2, operator.symbol())?;
-        if let Some(node) = literal_if_accepted(kinds[position], value)? {
+        if let Some(node) = literal_constant_for_plain_value(kinds[position], value)? {
             if found.is_some() {
                 return Ok(None);
             }
@@ -1127,7 +1213,7 @@ fn reflected<'py>(
     let kind = right.get().kind;
     let node = match left.cast_exact::<Expr>() {
         Ok(_) => None,
-        Err(_) => literal_if_accepted(kind, left)?,
+        Err(_) => literal_constant_for_plain_value(kind, left)?,
     };
     let py = right.py();
     match node {
@@ -1160,10 +1246,21 @@ impl Expr {
     }
 
     #[getter]
-    fn head(&self, py: Python<'_>) -> Option<Py<Expr>> {
-        match &self.form {
-            Form::Apply { head, .. } => Some(head.clone_ref(py)),
+    fn head(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
+        Ok(match &self.form {
+            Form::Apply { head, .. } => Some(head.clone_ref(py).into_any()),
+            Form::Literal { value } => {
+                Some(Py::new(py, Literal { kind: self.kind, value: value.clone_ref(py) })?.into_any())
+            }
             _ => None,
+        })
+    }
+
+    #[getter]
+    fn literal(&self, py: Python<'_>) -> PyResult<Literal> {
+        match &self.form {
+            Form::Literal { value } => Ok(Literal { kind: self.kind, value: value.clone_ref(py) }),
+            _ => Err(PyAttributeError::new_err("only a literal constant has a literal")),
         }
     }
 
@@ -1211,13 +1308,18 @@ impl Expr {
     }
 
     #[getter]
-    fn is_literal(&self) -> bool {
+    fn is_literal_constant(&self) -> bool {
         matches!(self.form, Form::Literal { .. })
     }
 
     #[getter]
-    fn is_constant(&self) -> bool {
+    fn is_declared_constant(&self) -> bool {
         matches!(self.form, Form::Declared { .. })
+    }
+
+    #[getter]
+    fn is_constant(&self) -> bool {
+        matches!(self.form, Form::Declared { .. } | Form::Literal { .. })
     }
 
     #[getter]
@@ -1229,14 +1331,6 @@ impl Expr {
     #[getter]
     fn is_ground(&self) -> bool {
         self.is_ground
-    }
-
-    #[getter]
-    fn value(&self, py: Python<'_>) -> Option<Py<PyAny>> {
-        match &self.form {
-            Form::Literal { value } => Some(value.clone_ref(py)),
-            _ => None,
-        }
     }
 
     fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
@@ -1610,7 +1704,7 @@ fn expand<'py>(
             Ok(expr) => return Err(refused(expr.as_any())),
             Err(error) => {
                 let arg = error.into_inner();
-                literal_if_accepted(expected, &arg)?.ok_or_else(|| refused(&arg))?
+                literal_constant_for_plain_value(expected, &arg)?.ok_or_else(|| refused(&arg))?
             }
         });
     }
@@ -1751,6 +1845,7 @@ fn set_properties(py: Python<'_>, properties: Py<PyAny>) -> PyResult<()> {
 fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Expr>()?;
     m.add_class::<Kind>()?;
+    m.add_class::<Literal>()?;
     m.add_class::<KindFamily>()?;
     m.add_class::<SymbolMarker>()?;
     m.add_class::<FunctionMacro>()?;
@@ -1771,7 +1866,8 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(symbol, m)?)?;
     m.add_function(wrap_pyfunction!(symbols, m)?)?;
     m.add_function(wrap_pyfunction!(declare_function_macro, m)?)?;
-    m.add_function(wrap_pyfunction!(calling_with_returns, m)?)?;
+    m.add_function(wrap_pyfunction!(literal_constant, m)?)?;
+    m.add_function(wrap_pyfunction!(accept_plain_values, m)?)?;
     m.add_function(wrap_pyfunction!(set_properties, m)?)?;
     Ok(())
 }

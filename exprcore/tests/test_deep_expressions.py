@@ -8,7 +8,9 @@ import pytest
 
 from exprcore.assumptions import true
 from exprcore.rewriting import rewrite, rule
-from exprcore_numbers import Add, Lambda, NumberKind, declare_function, declare_kind, sin, symbol, symbols
+from exprcore_numbers import (
+    Add, Lambda, NumberKind, declare_function, declare_kind, literal_constant, sin, symbol, symbols,
+)
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.lean import to_lean
 
@@ -269,7 +271,7 @@ grow = declare_function("grow", TallyKind, returns=TallyKind, domain=true)
 
 
 def test_hashing_every_subterm_of_a_chain_is_linear():
-    subterms = [TallyKind(Tally())]
+    subterms = [literal_constant(Tally(), TallyKind)]
     for _ in range(COST_DEPTH - 1):
         subterms.append(grow(subterms[-1]))
     Tally.hashed = 0

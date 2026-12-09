@@ -2,7 +2,8 @@
 
     >>> from exprcore.rewriting import rule
     >>> from exprcore_logic import Not
-    >>> from exprcore_numbers import BoolKind, Ne, NumberKind, symbol
+    >>> from exprcore_numbers import BoolKind, Ne, NumberKind, accept_plain_values, symbol
+    >>> accept_plain_values(NumberKind)
     >>> a, p = symbol("a", NumberKind), symbol("p", BoolKind)
     >>> r = rule(a / a, 1, when=Ne(a, 0))
     >>> r
@@ -33,7 +34,7 @@ Every symbol of the replacement must be in the pattern.
 """
 
 from exprcore.assumptions import BoolKind
-from exprcore.core import Expr, Kind, Many, is_lambda
+from exprcore.core import Expr, Kind, Many, is_lambda, literal_constant
 
 __all__ = ["Rule", "flat", "is_flat", "is_unordered", "rule", "unordered"]
 
@@ -75,13 +76,12 @@ class Rule:
                 f"it would match every expression of its kind"
             )
         if not isinstance(replacement, Expr):
-            literals = getattr(pattern.kind, "literals", None) or ()
-            if type(replacement) not in literals:
+            if not (pattern.kind.accepts_plain_values and type(replacement) in pattern.kind.literals):
                 raise TypeError(
-                    f"the replacement must be an expression or a literal of {pattern.kind!r}, "
+                    f"the replacement must be an expression or a value that {pattern.kind!r} accepts, "
                     f"got {type(replacement).__name__}: {replacement!r}"
                 )
-            replacement = pattern.kind(replacement)
+            replacement = literal_constant(replacement, pattern.kind)
         if replacement.kind is not pattern.kind:
             raise TypeError(
                 f"the replacement must be of the pattern's kind {pattern.kind!r}, "
@@ -136,7 +136,7 @@ def rule(pattern, replacement, when=None, name=None):
 
 
 def _is_declared_function(e):
-    return isinstance(e, Expr) and e.is_constant and e.kind.inputs is not None
+    return isinstance(e, Expr) and e.is_declared_constant and e.kind.inputs is not None
 
 
 def _check_declared_function(caller, f):
