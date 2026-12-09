@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::cmp;
 use std::collections::{BTreeMap, HashMap};
+use std::hash::{BuildHasherDefault, Hash, Hasher};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
@@ -772,12 +773,109 @@ fn compare_expressions<'py, const KEYS: bool>(
     ordering
 }
 
-#[pyfunction(name = "_compare_expressions")]
-fn compare_expressions_py(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> PyResult<i8> {
+fn canonical_order(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> PyResult<cmp::Ordering> {
     if !same_kind(a.get().kind, b.get().kind) {
         return Err(different_kinds_are_not_ordered(a, b));
     }
-    Ok(compare_expressions::<true>(a, b)? as i8)
+    compare_expressions::<true>(a, b)
+}
+
+#[pyfunction(name = "_compare_expressions")]
+fn compare_expressions_py(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> PyResult<i8> {
+    Ok(canonical_order(a, b)? as i8)
+}
+
+fn sort_canonically<'py>(items: Vec<Bound<'py, Expr>>) -> PyResult<Vec<Bound<'py, Expr>>> {
+    let mut runs = Vec::new();
+    let mut start = 0;
+    for end in 1..=items.len() {
+        if end == items.len() || canonical_order(&items[end], &items[end - 1])?.is_lt() {
+            runs.push(items[start..end].to_vec());
+            start = end;
+        }
+    }
+    while runs.len() > 1 {
+        let mut merged_runs = Vec::with_capacity(runs.len().div_ceil(2));
+        let mut pending = runs.into_iter();
+        while let Some(left) = pending.next() {
+            let Some(right) = pending.next() else {
+                merged_runs.push(left);
+                break;
+            };
+            let mut merged = Vec::with_capacity(left.len() + right.len());
+            let (mut left, mut right) = (left.into_iter().peekable(), right.into_iter().peekable());
+            while let (Some(a), Some(b)) = (left.peek(), right.peek()) {
+                let next = if canonical_order(b, a)?.is_lt() { right.next() } else { left.next() };
+                merged.extend(next);
+            }
+            merged.extend(left);
+            merged.extend(right);
+            merged_runs.push(merged);
+        }
+        runs = merged_runs;
+    }
+    Ok(runs.pop().unwrap_or_default())
+}
+
+#[pyfunction(name = "_sorted_expressions")]
+fn sorted_expressions_py(items: Vec<Bound<'_, Expr>>) -> PyResult<Vec<Bound<'_, Expr>>> {
+    sort_canonically(items)
+}
+
+struct ExprKey<'py>(Bound<'py, Expr>);
+
+impl<'py> ExprKey<'py> {
+    fn new(e: &Bound<'py, Expr>) -> PyResult<Self> {
+        match e.get().hash {
+            Some(_) => Ok(ExprKey(e.clone())),
+            None => Err(PyTypeError::new_err("unhashable literal in expression")),
+        }
+    }
+}
+
+impl Hash for ExprKey<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        state.write_u64(self.0.get().hash.unwrap_or_default() as u64);
+    }
+}
+
+impl PartialEq for ExprKey<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        structural_eq(self.0.py(), self.0.get(), other.0.get()).unwrap_or(false)
+    }
+}
+
+impl Eq for ExprKey<'_> {}
+
+#[derive(Default)]
+struct StoredHash(u64);
+
+impl Hasher for StoredHash {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        self.0 = bytes.iter().fold(self.0, |hash, &byte| mix(hash, u64::from(byte)));
+    }
+
+    fn write_u64(&mut self, hash: u64) {
+        self.0 = hash;
+    }
+}
+
+type ExprMap<'py, V> = HashMap<ExprKey<'py>, V, BuildHasherDefault<StoredHash>>;
+
+#[pyfunction(name = "_first_of_each")]
+fn first_of_each_py(items: Vec<Bound<'_, Expr>>) -> PyResult<Vec<Bound<'_, Expr>>> {
+    let mut seen = ExprMap::default();
+    let mut first = Vec::new();
+    for item in items {
+        if seen.insert(ExprKey::new(&item)?, ()).is_none() {
+            first.push(item);
+        }
+    }
+    Ok(first)
 }
 
 #[pyfunction(name = "_compare_expressions_walking")]
@@ -1671,6 +1769,8 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(compare_expressions_py, m)?)?;
     m.add_function(wrap_pyfunction!(compare_expressions_walking_py, m)?)?;
     m.add_function(wrap_pyfunction!(order_key_py, m)?)?;
+    m.add_function(wrap_pyfunction!(sorted_expressions_py, m)?)?;
+    m.add_function(wrap_pyfunction!(first_of_each_py, m)?)?;
     m.add_function(wrap_pyfunction!(declare_kind, m)?)?;
     m.add_function(wrap_pyfunction!(declare_kind_family, m)?)?;
     m.add_function(wrap_pyfunction!(function_kind_py, m)?)?;

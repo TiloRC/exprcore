@@ -3,7 +3,10 @@ import subprocess
 import sys
 from fractions import Fraction
 
-from exprcore.core import Lambda
+import pytest
+
+from exprcore.core import Lambda, declare_kind
+from exprcore.core._compiled import _first_of_each
 from exprcore_logic import And
 from exprcore_numbers import Add, BoolKind, Mul, NumberKind, Pow, Rational, sin
 
@@ -75,3 +78,15 @@ def test_hashes_do_not_depend_on_the_python_hash_seed():
         for seed in ("1", "2", "3")
     }
     assert len(outputs) == 1
+
+
+def test_a_table_in_the_core_finds_expressions_built_differently():
+    items = [e for pair in built_twice() for e in pair] + list(similar_expressions())[:20_000]
+    first = _first_of_each(items)
+    assert [id(e) for e in first] == [id(e) for e in dict.fromkeys(items)]
+
+
+def test_a_table_in_the_core_refuses_an_unhashable_literal():
+    Bag = declare_kind("Bag", literals=list)
+    with pytest.raises(TypeError, match="unhashable literal in expression"):
+        _first_of_each([Bag([1])])
