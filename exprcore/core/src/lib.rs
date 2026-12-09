@@ -1011,28 +1011,6 @@ fn hash_of_bytes(bytes: &[u8]) -> u64 {
     finish(hash)
 }
 
-fn hashed_as_str(name: &Bound<'_, PyString>) -> bool {
-    if name.is_exact_instance_of::<PyString>() {
-        return true;
-    }
-    let py = name.py();
-    let own = name.get_type().getattr(intern!(py, "__hash__"));
-    let of_str = py.get_type::<PyString>().getattr(intern!(py, "__hash__"));
-    matches!((own, of_str), (Ok(x), Ok(y)) if x.is(&y))
-}
-
-fn hash_of_name(name: &Bound<'_, PyString>) -> Option<u64> {
-    if !hashed_as_str(name) {
-        return name.hash().ok().map(|hash| hash as u64);
-    }
-    if let Ok(text) = name.to_str() {
-        return Some(hash_of_bytes(text.as_bytes()));
-    }
-    let py = name.py();
-    let encoded = py.get_type::<PyString>().call_method1(intern!(py, "encode"), (name, "utf-8", "surrogatepass"));
-    Some(hash_of_bytes(encoded.ok()?.cast::<PyBytes>().ok()?.as_bytes()))
-}
-
 fn int_value(value: &Bound<'_, PyAny>) -> Option<i128> {
     match value.extract::<i64>() {
         Ok(n) => Some(i128::from(n)),
@@ -1067,7 +1045,7 @@ static DECLARED_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 fn form_hash(py: Python<'_>, kind: KindRef, form: &Form) -> Option<isize> {
     let (form_tag, part) = match form {
-        Form::Symbol { name } => (0, hash_of_name(name.bind(py))?),
+        Form::Symbol { name } => (0, name.bind(py).hash().ok()? as u64),
         Form::Declared { declared_before, .. } => (1, *declared_before as u64),
         Form::Literal { value } => (3, hash_of_literal(value.bind(py))?),
         Form::Apply { .. } => unreachable!("apply computes the hash of an application"),

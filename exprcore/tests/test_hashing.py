@@ -119,12 +119,12 @@ def test_powers_of_two_hash_differently():
     assert len({hash(NumberKind(-(1 << i))) for i in range(400)}) == 400
 
 
-def test_hashes_do_not_depend_on_the_python_hash_seed():
+def test_hashes_of_integers_and_bools_do_not_depend_on_the_python_hash_seed():
     code = (
-        "from exprcore_numbers import Mul, NumberKind, sin\n"
-        "x = NumberKind('x')\n"
-        "print(hash(Mul(2, x)), hash(sin(NumberKind('a long name') + 1)))\n"
-        "print(hash(NumberKind('\\ud800')), hash(NumberKind(2**200)), hash(NumberKind(-(2**300))))"
+        "from exprcore.core import declare_kind\n"
+        "from exprcore_numbers import Add, Mul, NumberKind, Pow\n"
+        "K = declare_kind('K', literals=(int, bool))\n"
+        "print(hash(Mul(2, Pow(3, -1))), hash(Add(-1, 2**200)), hash(K(True)), hash(K(-(2**300))))"
     )
     path = os.pathsep.join(p for p in sys.path if p)
     outputs = {
