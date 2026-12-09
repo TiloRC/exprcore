@@ -149,12 +149,12 @@ def test_the_result_kind_is_the_declared_one():
 def test_an_instantiated_kind_has_its_own_operators():
     Matrix = MatrixKind(declare_kind("Scalar"))
     MatMul = declare_function("MatMul", nr.Many(Matrix), returns=Matrix, domain=true)
-    set_operator(Matrix, "*", MatMul)
+    set_operator(MatMul, "*")
     A, B = symbol("A", Matrix), symbol("B", MatrixKind(Matrix.params[0]))
     assert repr(A * B) == "MatMul(A, B)"
     assert (A * B).kind is Matrix
     with pytest.raises(ValueError, match=r"^the \* operator is already set for MatrixKind\(Scalar\)$"):
-        set_operator(MatrixKind(Matrix.params[0]), "*", MatMul)
+        set_operator(MatMul, "*")
     with pytest.raises(TypeError, match="unsupported operand"):
         symbol("P", MatrixKind(BoolKind)) * symbol("Q", MatrixKind(BoolKind))
     with pytest.raises(TypeError, match="unsupported operand"):
@@ -216,8 +216,6 @@ def test_a_family_is_not_a_kind():
         declare_function("f", TupleKind, returns=NumberKind, domain=true)
     with pytest.raises(ValueError, match=r"^returns must be a kind, got <kind family TupleKind>$"):
         declare_function("f", NumberKind, returns=TupleKind, domain=true)
-    with pytest.raises(TypeError, match=r"^expected a kind, got <kind family TupleKind>$"):
-        set_operator(TupleKind, "+", nr.Add)
 
 
 def test_kinds_and_families_are_read_only():

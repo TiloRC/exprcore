@@ -44,8 +44,8 @@ Compose = declare_function(
 )
 Inverse = declare_function("Inverse", DihedralKind, returns=DihedralKind, domain=true)
 Power = declare_function("Power", DihedralKind, NumberKind, returns=DihedralKind, domain=true)
-set_operator(DihedralKind, "*", Compose)
-set_operator(DihedralKind, "**", Power)
+set_operator(Compose, "*")
+set_operator(Power, "**")
 
 declare_properties(
     Compose,

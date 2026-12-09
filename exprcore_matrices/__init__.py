@@ -41,5 +41,5 @@ Inverse = declare_function("Inverse", Matrix, returns=Matrix, domain=None)
 Determinant = declare_function("Determinant", Matrix, returns=NumberKind, domain=None)
 Trace = declare_function("Trace", Matrix, returns=NumberKind, domain=None)
 
-set_operator(Matrix, "+", MatAdd)
-set_operator(Matrix, "*", MatMul)
+set_operator(MatAdd, "+")
+set_operator(MatMul, "*")

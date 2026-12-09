@@ -33,7 +33,7 @@ Ge = declare_function(
     "Ge", lhs, rhs, returns=BoolKind, domain=both_real, evaluate=compare_literals_with(operator.ge),
 )
 
-set_operator(NumberKind, "<", Lt)
-set_operator(NumberKind, ">", Gt)
-set_operator(NumberKind, "<=", Le)
-set_operator(NumberKind, ">=", Ge)
+set_operator(Lt, "<")
+set_operator(Gt, ">")
+set_operator(Le, "<=")
+set_operator(Ge, ">=")

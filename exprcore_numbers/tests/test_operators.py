@@ -48,12 +48,7 @@ def test_a_kind_without_minus_or_divide_does_not_support_them():
         -p
 
 
-def test_a_python_operator_must_return_an_expression():
-    Point = nr.declare_kind("Point")
-    nr.set_operator(Point, "-", lambda a, b: (a, b))
-    nr.set_operator(Point, "neg", lambda a: nr.Symbol)
-    P, Q = nr.symbols("P Q", Point)
-    with pytest.raises(TypeError, match=r"^the - operator for Point must return an expression, got tuple: \(P, Q\)$"):
-        P - Q
-    with pytest.raises(TypeError, match="^the neg operator for Point must return an expression"):
-        -P
+def test_a_python_function_is_not_accepted_as_an_operator():
+    message = r"^set_operator expects an expression of a function kind or a function macro, got <built-in function divmod>$"
+    with pytest.raises(TypeError, match=message):
+        nr.set_operator(divmod, "-")
