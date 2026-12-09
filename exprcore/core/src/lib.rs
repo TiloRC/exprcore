@@ -1,6 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::cmp;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
@@ -8,7 +8,8 @@ use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
 use pyo3::sync::{MutexExt, PyOnceLock};
-use pyo3::types::{PyBool, PyDict, PyInt, PyString, PyTuple, PyType};
+use pyo3::intern;
+use pyo3::types::{PyBool, PyBytes, PyDict, PyInt, PyString, PyTuple, PyType};
 
 struct KindData {
     id: usize,
@@ -542,6 +543,7 @@ impl SymbolMarker {
 struct Expr {
     kind: KindRef,
     hash: Option<isize>,
+    key: OrderKey,
     is_ground: bool,
     form: Form,
 }
@@ -552,6 +554,7 @@ enum Form {
     Declared {
         name: Py<PyString>,
         declared_before: usize,
+        label: Option<u32>,
         names: Option<Py<PyTuple>>,
         symbols: Option<Box<[bool]>>,
     },
@@ -712,7 +715,7 @@ fn form_rank(form: &Form) -> u8 {
     }
 }
 
-fn compare_without_checking_depth<'py>(
+fn compare_without_checking_depth<'py, const KEYS: bool>(
     a: &Bound<'py, Expr>,
     b: &Bound<'py, Expr>,
 ) -> PyResult<cmp::Ordering> {
@@ -740,10 +743,10 @@ fn compare_without_checking_depth<'py>(
         }
         (Form::Apply { head: h1, args: a1 }, Form::Apply { head: h2, args: a2 }) => {
             let (a1, a2) = (a1.bind(py), a2.bind(py));
-            let mut ordering = compare_expressions(h1.bind(py), h2.bind(py))?;
+            let mut ordering = compare_expressions::<KEYS>(h1.bind(py), h2.bind(py))?;
             for (x, y) in a1.iter().zip(a2.iter()) {
                 if ordering.is_eq() {
-                    ordering = compare_expressions(&x.cast_into()?, &y.cast_into()?)?;
+                    ordering = compare_expressions::<KEYS>(&x.cast_into()?, &y.cast_into()?)?;
                 }
             }
             ordering.then(a1.len().cmp(&a2.len()))
@@ -752,11 +755,19 @@ fn compare_without_checking_depth<'py>(
     })
 }
 
-fn compare_expressions<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyResult<cmp::Ordering> {
+fn compare_expressions<'py, const KEYS: bool>(
+    a: &Bound<'py, Expr>,
+    b: &Bound<'py, Expr>,
+) -> PyResult<cmp::Ordering> {
+    if KEYS {
+        if let Some(ordering) = a.get().key.settles(&b.get().key) {
+            return Ok(ordering);
+        }
+    }
     if unsafe { pyo3::ffi::Py_EnterRecursiveCall(c" while comparing expressions".as_ptr()) } != 0 {
         return Err(PyErr::fetch(a.py()));
     }
-    let ordering = compare_without_checking_depth(a, b);
+    let ordering = compare_without_checking_depth::<KEYS>(a, b);
     unsafe { pyo3::ffi::Py_LeaveRecursiveCall() };
     ordering
 }
@@ -766,7 +777,226 @@ fn compare_expressions_py(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> PyResult<
     if !same_kind(a.get().kind, b.get().kind) {
         return Err(different_kinds_are_not_ordered(a, b));
     }
-    Ok(compare_expressions(a, b)? as i8)
+    Ok(compare_expressions::<true>(a, b)? as i8)
+}
+
+#[pyfunction(name = "_compare_expressions_walking")]
+fn compare_expressions_walking_py(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> PyResult<i8> {
+    if !same_kind(a.get().kind, b.get().kind) {
+        return Err(different_kinds_are_not_ordered(a, b));
+    }
+    Ok(compare_expressions::<false>(a, b)? as i8)
+}
+
+#[pyfunction(name = "_order_key")]
+fn order_key_py<'py>(e: &Bound<'py, Expr>) -> (Bound<'py, PyBytes>, bool) {
+    let key = &e.get().key;
+    (PyBytes::new(e.py(), key.bytes()), key.complete)
+}
+
+const KEY_BYTES: usize = 16;
+const END_OF_ARGS: u8 = 0;
+
+#[derive(Clone, Copy)]
+struct OrderKey {
+    bytes: [u8; KEY_BYTES],
+    len: u8,
+    complete: bool,
+}
+
+impl OrderKey {
+    fn bytes(&self) -> &[u8] {
+        &self.bytes[..usize::from(self.len)]
+    }
+
+    fn settles(&self, other: &OrderKey) -> Option<cmp::Ordering> {
+        let shared = usize::from(self.len.min(other.len));
+        match self.bytes[..shared].cmp(&other.bytes[..shared]) {
+            cmp::Ordering::Equal => {
+                (self.complete && other.complete && self.len == other.len).then_some(cmp::Ordering::Equal)
+            }
+            ordering => Some(ordering),
+        }
+    }
+}
+
+struct KeyWriter {
+    key: OrderKey,
+    open: bool,
+}
+
+impl KeyWriter {
+    fn new(tag: u8) -> Self {
+        let mut bytes = [0; KEY_BYTES];
+        bytes[0] = tag;
+        KeyWriter { key: OrderKey { bytes, len: 1, complete: false }, open: true }
+    }
+
+    fn push(&mut self, byte: u8) {
+        let len = usize::from(self.key.len);
+        if !self.open || len == KEY_BYTES {
+            self.open = false;
+            return;
+        }
+        self.key.bytes[len] = byte;
+        self.key.len += 1;
+    }
+
+    fn extend(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.push(byte);
+        }
+    }
+
+    fn stop(&mut self) {
+        self.open = false;
+    }
+
+    fn key(&mut self, child: &OrderKey) {
+        self.extend(child.bytes());
+        if !child.complete {
+            self.stop();
+        }
+    }
+
+    fn name(&mut self, text: &str) {
+        for &byte in text.as_bytes() {
+            if !self.open {
+                return;
+            }
+            match byte {
+                0 => self.extend(&[1, 1]),
+                1 => self.extend(&[1, 2]),
+                _ => self.push(byte),
+            }
+        }
+        self.push(0);
+    }
+
+    fn integer(&mut self, negative: bool, magnitude: u128) {
+        match (negative, magnitude) {
+            (false, 0..=95) => self.push(0x80 + magnitude as u8),
+            (true, 1..=96) => self.push(0x80 - magnitude as u8),
+            _ => {
+                let skip = (magnitude.leading_zeros() / 8) as usize;
+                let digits = &magnitude.to_be_bytes()[skip..];
+                let width = digits.len() as u8;
+                if negative {
+                    self.push(0x20 - width);
+                    digits.iter().for_each(|&digit| self.push(!digit));
+                } else {
+                    self.push(0xDF + width);
+                    self.extend(digits);
+                }
+            }
+        }
+    }
+
+    fn huge_integer(&mut self, value: &Bound<'_, PyAny>) {
+        let bits = value.call_method0(intern!(value.py(), "bit_length")).and_then(|bits| bits.extract::<u64>());
+        if let (Ok(bits), Ok(negative)) = (bits, value.lt(0)) {
+            let width = bits.div_ceil(8);
+            if negative {
+                self.push(0x00);
+                self.extend(&(!width).to_be_bytes());
+            } else {
+                self.push(0xFF);
+                self.extend(&width.to_be_bytes());
+            }
+        }
+        self.stop();
+    }
+
+    fn literal(&mut self, kind: KindRef, value: &Bound<'_, PyAny>) {
+        let py = value.py();
+        let value_type = value.get_type();
+        let bool_type = py.get_type::<PyBool>();
+        if kind.literal_sort_key.get(py).is_some() {
+            self.stop();
+        } else if value_type.is(&bool_type) {
+            self.integer(false, u128::from(value.is(PyBool::new(py, true))));
+            let only_bools = matches!(&kind.literals[..], [only] if only.bind(py).is(&bool_type));
+            if !only_bools {
+                self.stop();
+            }
+        } else if value_type.is(py.get_type::<PyInt>()) {
+            match value.extract::<i128>() {
+                Ok(n) => self.integer(n < 0, n.unsigned_abs()),
+                Err(_) => self.huge_integer(value),
+            }
+        } else {
+            self.stop();
+        }
+    }
+
+    fn finish(mut self) -> OrderKey {
+        self.key.complete = self.open;
+        self.key
+    }
+}
+
+fn node_tag(is_ground: bool, form: &Form) -> u8 {
+    (if is_ground { 0x10 } else { 0x20 }) | form_rank(form)
+}
+
+fn atom_key(py: Python<'_>, kind: KindRef, is_ground: bool, form: &Form) -> OrderKey {
+    let mut key = KeyWriter::new(node_tag(is_ground, form));
+    match form {
+        Form::Literal { value } => key.literal(kind, value.bind(py)),
+        Form::Symbol { name } => {
+            match name.bind(py).to_str() {
+                Ok(text) => key.name(text),
+                Err(_) => key.stop(),
+            }
+            if kind.signature.is_some() {
+                key.stop();
+            }
+        }
+        Form::Declared { label: Some(label), .. } => key.extend(&label.to_be_bytes()),
+        Form::Declared { label: None, .. } => key.stop(),
+        Form::Apply { .. } => unreachable!("apply computes the key of an application"),
+    }
+    key.finish()
+}
+
+fn apply_key(head: &Expr, is_ground: bool, form: &Form, args: &Bound<'_, PyTuple>) -> PyResult<OrderKey> {
+    let mut key = KeyWriter::new(node_tag(is_ground, form));
+    key.key(&head.key);
+    for index in 0..args.len() {
+        if !key.open {
+            break;
+        }
+        key.key(&arg_at(args, index)?.key);
+    }
+    key.push(END_OF_ARGS);
+    Ok(key.finish())
+}
+
+static DECLARED_LABELS: LazyLock<Mutex<BTreeMap<(String, usize), u32>>> =
+    LazyLock::new(|| Mutex::new(BTreeMap::new()));
+
+const LABEL_STEP: u64 = 1 << 12;
+
+fn declared_label(py: Python<'_>, name: &Bound<'_, PyString>, declared_before: usize) -> Option<u32> {
+    let place = (name.to_str().ok()?.to_owned(), declared_before);
+    let mut labels = DECLARED_LABELS.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
+    let below = labels.range(..&place).next_back().map_or(0, |(_, &label)| u64::from(label));
+    let above = labels.range(&place..).next().map_or(1 << 32, |(_, &label)| u64::from(label));
+    let mut prefix = [0; 4];
+    let text = place.0.as_bytes();
+    let shown = text.len().min(4);
+    prefix[..shown].copy_from_slice(&text[..shown]);
+    let preferred = u64::from(u32::from_be_bytes(prefix));
+    let label = if below < preferred && preferred < above {
+        preferred
+    } else if above - below >= 2 {
+        below + ((above - below) / 2).min(LABEL_STEP)
+    } else {
+        return None;
+    };
+    let label = u32::try_from(label).ok()?;
+    labels.insert(place, label);
+    Some(label)
 }
 
 fn mix(hash: u64, part: u64) -> u64 {
@@ -824,7 +1054,8 @@ fn form_hash(py: Python<'_>, kind: KindRef, form: &Form) -> Option<isize> {
 fn new_expr(py: Python<'_>, kind: KindRef, form: Form) -> PyResult<Bound<'_, Expr>> {
     let hash = form_hash(py, kind, &form);
     let is_ground = !matches!(form, Form::Symbol { .. });
-    Bound::new(py, Expr { kind, hash, is_ground, form })
+    let key = atom_key(py, kind, is_ground, &form);
+    Bound::new(py, Expr { kind, hash, key, is_ground, form })
 }
 
 enum Piece<'py> {
@@ -994,13 +1225,15 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
     if let Form::Declared { symbols: Some(symbols), .. } = &expr.form {
         check_symbols(py, expr, &sig.inputs, symbols, &args)?;
     }
+    let form = Form::Apply { head: head.clone().unbind(), args: args.clone().unbind() };
     Bound::new(
         py,
         Expr {
             kind: sig.output,
             hash: hash.map(|h| finish(mix(h, given as u64)) as isize),
+            key: apply_key(expr, is_ground, &form, &args)?,
             is_ground,
-            form: Form::Apply { head: head.clone().unbind(), args: args.unbind() },
+            form,
         },
     )
 }
@@ -1368,7 +1601,8 @@ fn declare_function<'py>(
     };
     let kind = function_kind(py, &kinds, returns)?;
     let declared_before = DECLARED_COUNT.fetch_add(1, Ordering::Relaxed);
-    new_expr(py, kind, Form::Declared { name, declared_before, names, symbols })
+    let label = declared_label(py, name.bind(py), declared_before);
+    new_expr(py, kind, Form::Declared { name, declared_before, label, names, symbols })
 }
 
 #[pyfunction]
@@ -1379,7 +1613,8 @@ fn declare_constant<'py>(
 ) -> PyResult<Bound<'py, Expr>> {
     let kind = expect_kind(kind)?;
     let declared_before = DECLARED_COUNT.fetch_add(1, Ordering::Relaxed);
-    new_expr(py, kind, Form::Declared { name, declared_before, names: None, symbols: None })
+    let label = declared_label(py, name.bind(py), declared_before);
+    new_expr(py, kind, Form::Declared { name, declared_before, label, names: None, symbols: None })
 }
 
 #[pyfunction]
@@ -1434,6 +1669,8 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     })?;
     m.add("Many", many.clone_ref(m.py()))?;
     m.add_function(wrap_pyfunction!(compare_expressions_py, m)?)?;
+    m.add_function(wrap_pyfunction!(compare_expressions_walking_py, m)?)?;
+    m.add_function(wrap_pyfunction!(order_key_py, m)?)?;
     m.add_function(wrap_pyfunction!(declare_kind, m)?)?;
     m.add_function(wrap_pyfunction!(declare_kind_family, m)?)?;
     m.add_function(wrap_pyfunction!(function_kind_py, m)?)?;
