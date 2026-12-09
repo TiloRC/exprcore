@@ -943,9 +943,14 @@ impl KeyWriter {
     }
 
     fn extend(&mut self, bytes: &[u8]) {
-        for &byte in bytes {
-            self.push(byte);
+        if !self.open {
+            return;
         }
+        let len = usize::from(self.key.len);
+        let taken = bytes.len().min(KEY_BYTES - len);
+        self.key.bytes[len..len + taken].copy_from_slice(&bytes[..taken]);
+        self.key.len += taken as u8;
+        self.open = taken == bytes.len();
     }
 
     fn stop(&mut self) {
@@ -960,6 +965,10 @@ impl KeyWriter {
     }
 
     fn name(&mut self, text: &str) {
+        if !text.bytes().any(|byte| byte <= 1) {
+            self.extend(text.as_bytes());
+            return self.push(0);
+        }
         for &byte in text.as_bytes() {
             if !self.open {
                 return;
@@ -1020,9 +1029,9 @@ impl KeyWriter {
                 self.stop();
             }
         } else if value_type.is(py.get_type::<PyInt>()) {
-            match value.extract::<i128>() {
-                Ok(n) => self.integer(n < 0, n.unsigned_abs()),
-                Err(_) => self.huge_integer(value),
+            match int_value(value) {
+                Some(n) => self.integer(n < 0, n.unsigned_abs()),
+                None => self.huge_integer(value),
             }
         } else {
             self.stop();
@@ -1059,18 +1068,6 @@ fn atom_key(py: Python<'_>, kind: KindRef, is_ground: bool, form: &Form) -> Orde
     key.finish()
 }
 
-fn apply_key(head: &Expr, is_ground: bool, args: &Bound<'_, PyTuple>) -> PyResult<OrderKey> {
-    let mut key = KeyWriter::new(node_tag(is_ground, APPLY_RANK));
-    key.key(&head.key);
-    for index in 0..args.len() {
-        if !key.open {
-            break;
-        }
-        key.key(&arg_at(args, index)?.key);
-    }
-    key.push(END_OF_ARGS);
-    Ok(key.finish())
-}
 
 static DECLARED_LABELS: LazyLock<Mutex<BTreeMap<(String, usize), u32>>> =
     LazyLock::new(|| Mutex::new(BTreeMap::new()));
@@ -1126,11 +1123,18 @@ fn hash_of_name(name: &Bound<'_, PyString>) -> Option<u64> {
     }
 }
 
+fn int_value(value: &Bound<'_, PyAny>) -> Option<i128> {
+    match value.extract::<i64>() {
+        Ok(n) => Some(i128::from(n)),
+        Err(_) => value.extract::<i128>().ok(),
+    }
+}
+
 fn hash_of_literal(value: &Bound<'_, PyAny>) -> Option<u64> {
     let py = value.py();
     let value_type = value.get_type();
     if value_type.is(py.get_type::<PyInt>()) {
-        if let Ok(n) = value.extract::<i128>() {
+        if let Some(n) = int_value(value) {
             return Some(mix(mix(mix(0, 1), n as u64), (n >> 64) as u64));
         }
     } else if value_type.is(py.get_type::<PyBool>()) {
@@ -1293,6 +1297,8 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
     let mut converted: Option<Vec<Bound<'py, PyAny>>> = None;
     let mut hash = expr.hash.map(|head_hash| mix(mix(0, 2), head_hash as u64));
     let mut is_ground = expr.is_ground;
+    let mut key = KeyWriter::new(0);
+    key.key(&expr.key);
     for (position, arg) in args.iter_borrowed().enumerate() {
         let expected = match sig.run_element {
             Some(element) if position >= fixed => element,
@@ -1302,6 +1308,7 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
             Ok(expr_arg) if same_kind(expr_arg.get().kind, expected) => {
                 hash = hash.zip(expr_arg.get().hash).map(|(h, a)| mix(h, a as u64));
                 is_ground &= expr_arg.get().is_ground;
+                key.key(&expr_arg.get().key);
                 if let Some(converted) = converted.as_mut() {
                     converted.push(arg.to_owned());
                 }
@@ -1312,6 +1319,7 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
                     return Err(wrong_kind(py, expr, expected, &arg));
                 };
                 hash = hash.zip(node.get().hash).map(|(h, a)| mix(h, a as u64));
+                key.key(&node.get().key);
                 converted
                     .get_or_insert_with(|| args.iter().take(position).collect())
                     .push(node.into_any());
@@ -1325,13 +1333,14 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
     if let Form::Declared { symbols: Some(symbols), .. } = &expr.form {
         check_symbols(py, expr, &sig.inputs, symbols, &args)?;
     }
-    let key = apply_key(expr, is_ground, &args)?;
+    key.push(END_OF_ARGS);
+    key.key.bytes[0] = node_tag(is_ground, APPLY_RANK);
     Bound::new(
         py,
         Expr {
             kind: sig.output,
             hash: hash.map(|h| finish(mix(h, given as u64)) as isize),
-            key,
+            key: key.finish(),
             is_ground,
             form: Form::Apply { head: head.clone().unbind(), args: args.unbind() },
         },
