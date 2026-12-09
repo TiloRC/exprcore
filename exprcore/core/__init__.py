@@ -42,11 +42,11 @@ A kind called with a value makes a literal, and literal_constant makes the leaf 
         ...
     AttributeError: 'Expr' object has no attribute 'literal'
 
-A leaf is a symbol or a constant, and a constant is a declared constant or a literal constant.
+An atom is a symbol or a constant, and a constant is a declared constant or a literal constant.
 
-    >>> [(e.is_leaf, e.is_symbol, e.is_constant, e.is_declared_constant, e.is_literal_constant) for e in (n, Total, node)]
+    >>> [(e.is_atom, e.is_symbol, e.is_constant, e.is_declared_constant, e.is_literal_constant) for e in (n, Total, node)]
     [(True, True, False, False, False), (True, False, True, True, False), (True, False, True, False, True)]
-    >>> Total().is_leaf, Total(node).is_constant
+    >>> Total().is_atom, Total(node).is_constant
     (False, False)
 
 A plain value is refused where an expression is expected until accept_plain_values is called with the kind.

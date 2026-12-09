@@ -24,7 +24,7 @@ def test_calling_a_kind_makes_a_literal_that_is_not_an_expression():
 
 
 def test_a_literal_has_none_of_the_attributes_of_an_expression():
-    for name in ("head", "args", "name", "is_leaf", "is_constant", "is_symbol", "literal"):
+    for name in ("head", "args", "name", "is_atom", "is_constant", "is_symbol", "literal"):
         assert not hasattr(three, name)
 
 

@@ -75,7 +75,7 @@ other_outer = {{"left": y, "right": y, "sin": cos}}
 """
 
 TOP = {"left": "Add 2 NumberKind False", "right": "Add 2 NumberKind False", "sin": "sin 1 NumberKind False"}
-TOP_OF = "print(e.head, len(e.args), e.kind, e.is_leaf)"
+TOP_OF = "print(e.head, len(e.args), e.kind, e.is_atom)"
 
 OPERATIONS = {
     "build": ("e = chain[shape](n)\n" + TOP_OF, TOP),
@@ -230,7 +230,7 @@ def wide_twin():
 
 
 def test_wide_top(wide):
-    assert (wide.head, len(wide.args), wide.kind, wide.is_leaf) == (Add, WIDTH, NumberKind, False)
+    assert (wide.head, len(wide.args), wide.kind, wide.is_atom) == (Add, WIDTH, NumberKind, False)
 
 
 def test_wide_hash(wide, wide_twin):

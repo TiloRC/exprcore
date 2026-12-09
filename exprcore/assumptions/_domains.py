@@ -86,7 +86,7 @@ def declare_function(name, *parameters, returns, domain, evaluate=None):
 
 def _subexpressions(e):
     yield e
-    if not e.is_leaf:
+    if not e.is_atom:
         yield from _subexpressions(e.head)
         for arg in e.args:
             yield from _subexpressions(arg)
@@ -115,7 +115,7 @@ def domain_of(e):
 def _replace(e, replacements):
     if e.is_symbol:
         return replacements.get(e, e)
-    if e.is_leaf:
+    if e.is_atom:
         return e
     return _replace(e.head, replacements)(*(_replace(arg, replacements) for arg in e.args))
 

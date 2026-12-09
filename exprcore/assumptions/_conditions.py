@@ -46,7 +46,7 @@ def _has_a_value(e, ask):
     >>> _has_a_value(Lambda(y, sin(y)), cannot_tell), _has_a_value(Lambda(y, log(y)), cannot_tell)
     (True, False)
     """
-    if e.is_leaf:
+    if e.is_atom:
         return True
     if is_lambda(e):
         return _has_a_value(e.args[-1], ask)

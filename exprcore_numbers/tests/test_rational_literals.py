@@ -19,7 +19,7 @@ def test_a_fraction_makes_a_literal_of_number_kind():
 
 def test_a_fraction_makes_a_literal_constant_of_number_kind():
     half = literal_constant(Fraction(1, 2), NumberKind)
-    assert (half.is_literal_constant, half.is_leaf, half.kind) == (True, True, NumberKind)
+    assert (half.is_literal_constant, half.is_atom, half.kind) == (True, True, NumberKind)
 
 
 def test_value_is_the_fraction():

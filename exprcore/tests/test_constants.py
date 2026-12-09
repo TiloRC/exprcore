@@ -32,38 +32,38 @@ def test_a_constant_cannot_be_bound_by_lambda():
         Lambda(pi, x)
 
 
-def test_the_leaf_checks_tell_the_leaf_forms_apart():
+def test_the_checks_tell_the_forms_of_atom_apart():
     three = literal_constant(3, NumberKind)
-    leaves = (pi, sin, x, three, true)
-    assert [e.is_symbol for e in leaves] == [False, False, True, False, False]
-    assert [e.is_constant for e in leaves] == [True, True, False, True, True]
-    assert [e.is_declared_constant for e in leaves] == [True, True, False, False, False]
-    assert [e.is_literal_constant for e in leaves] == [False, False, False, True, True]
+    atoms = (pi, sin, x, three, true)
+    assert [e.is_symbol for e in atoms] == [False, False, True, False, False]
+    assert [e.is_constant for e in atoms] == [True, True, False, True, True]
+    assert [e.is_declared_constant for e in atoms] == [True, True, False, False, False]
+    assert [e.is_literal_constant for e in atoms] == [False, False, False, True, True]
 
 
 def test_a_product_of_constants_is_not_a_constant():
     product = 3 * pi
-    checks = (product.is_leaf, product.is_constant, product.is_declared_constant, product.is_literal_constant)
+    checks = (product.is_atom, product.is_constant, product.is_declared_constant, product.is_literal_constant)
     assert checks == (False, False, False, False)
 
 
-def test_is_leaf_is_true_for_every_leaf_and_false_for_an_application():
-    leaves = (pi, sin, x, literal_constant(3, NumberKind))
-    assert all(e.is_leaf and e.args == () for e in leaves)
-    assert not any(e.is_leaf for e in (sin(x), x + 1, sin(pi)))
+def test_is_atom_is_true_for_every_atom_and_false_for_an_application():
+    atoms = (pi, sin, x, literal_constant(3, NumberKind))
+    assert all(e.is_atom and e.args == () for e in atoms)
+    assert not any(e.is_atom for e in (sin(x), x + 1, sin(pi)))
 
 
 def test_a_call_with_no_arguments_is_not_a_leaf():
     Nothing = declare_function("Nothing", returns=NumberKind, domain=true)
     call = Nothing()
-    assert (Nothing.is_leaf, call.is_leaf, call.is_constant, call.args, call.head) == (True, False, False, (), Nothing)
+    assert (Nothing.is_atom, call.is_atom, call.is_constant, call.args, call.head) == (True, False, False, (), Nothing)
 
 
 def test_the_head_of_a_symbol_and_of_a_declared_constant_is_none():
     assert x.head is None and pi.head is None and sin.head is None
 
 
-@pytest.mark.parametrize("name", ["value", "is_literal", "is_atom"])
+@pytest.mark.parametrize("name", ["value", "is_literal"])
 def test_the_attributes_that_went_are_gone(name):
     for e in (literal_constant(3, NumberKind), x, pi, sin(x)):
         with pytest.raises(AttributeError):

@@ -1323,7 +1323,7 @@ impl Expr {
     }
 
     #[getter]
-    fn is_leaf(&self) -> bool {
+    fn is_atom(&self) -> bool {
         !matches!(self.form, Form::Apply { .. })
     }
 

@@ -19,13 +19,13 @@ def pytest_report_header(config):
 
 def subexpressions(e):
     yield e
-    if not e.is_leaf:
+    if not e.is_atom:
         for arg in e.args:
             yield from subexpressions(arg)
 
 
 def smaller(e):
-    if e.is_leaf:
+    if e.is_atom:
         return
     seen = set()
     for arg in e.args:

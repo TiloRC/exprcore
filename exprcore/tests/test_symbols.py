@@ -10,7 +10,7 @@ x, y, z = symbols("x y z", NumberKind)
 
 def test_symbol_makes_a_symbol_of_the_kind():
     assert type(x) is Expr
-    assert (x.is_symbol, x.is_leaf, x.name, x.kind, x.args, repr(x)) == (True, True, "x", NumberKind, (), "x")
+    assert (x.is_symbol, x.is_atom, x.name, x.kind, x.args, repr(x)) == (True, True, "x", NumberKind, (), "x")
 
 
 def test_symbols_with_the_same_name_and_kind_are_equal():

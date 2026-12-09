@@ -32,11 +32,11 @@ def with_partial_parts(rng, depth=3):
 
 
 def rebuilt(e, args):
-    return e if e.is_leaf else e.head(*args)
+    return e if e.is_atom else e.head(*args)
 
 
 def shuffled(e, rng):
-    if e.is_leaf:
+    if e.is_atom:
         return e
     args = [shuffled(arg, rng) for arg in e.args]
     if e.head.properties.is_commutative:
@@ -45,7 +45,7 @@ def shuffled(e, rng):
 
 
 def flat_args(head, e):
-    if e.is_leaf or e.head != head:
+    if e.is_atom or e.head != head:
         return [e]
     return [leaf for arg in e.args for leaf in flat_args(head, arg)]
 
@@ -61,7 +61,7 @@ def bracketed(head, args, rng):
 
 
 def rebracketed(e, rng):
-    if e.is_leaf:
+    if e.is_atom:
         return e
     if e.head.properties.is_associative:
         return bracketed(e.head, [rebracketed(arg, rng) for arg in flat_args(e.head, e)], rng)
@@ -69,7 +69,7 @@ def rebracketed(e, rng):
 
 
 def canonical(e):
-    if e.is_leaf:
+    if e.is_atom:
         return repr(e)
     args = flat_args(e.head, e) if e.head.properties.is_associative else e.args
     keys = [canonical(arg) for arg in args]

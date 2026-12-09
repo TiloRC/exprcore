@@ -169,7 +169,7 @@ def test_refusals_record_nothing():
         declare_properties(P, is_commutative=True, identity_element=true)
     with pytest.raises(TypeError, match="is_commutative must be True or False, got 1"):
         declare_properties(P, identity_element=0, is_commutative=1)
-    for name in ("name", "kind", "args", "is_leaf"):
+    for name in ("name", "kind", "args", "is_atom"):
         with pytest.raises(TypeError, match=f"unexpected keyword argument '{name}'"):
             declare_properties(P, **{name: 0})
     assert Add.properties.absorbing_element is None

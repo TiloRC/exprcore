@@ -89,7 +89,7 @@ def _is_at_one_position(F, element):
     >>> [_is_at_one_position(Pow, element) for element in (Pow(x, 1), Pow(1, x), Pow(x, y), Pow(2, 1), Mul(x, 1), x, 1)]
     [True, True, False, False, False, False, False]
     """
-    if not isinstance(element, core.Expr) or element.is_leaf or element.head != F:
+    if not isinstance(element, core.Expr) or element.is_atom or element.head != F:
         return False
     symbols = [argument for argument in element.args if argument.is_symbol]
     return len(symbols) == 1 and all(argument.is_ground for argument in element.args if not argument.is_symbol)
@@ -142,7 +142,7 @@ def _repetition_template(F, two_copies):
     """
     if is_lambda(two_copies):
         return two_copies
-    if not isinstance(two_copies, core.Expr) or two_copies.is_leaf:
+    if not isinstance(two_copies, core.Expr) or two_copies.is_atom:
         raise TypeError(f"the repetition of {F!r} must be a function applied to a symbol and 2, got {two_copies!r}")
     if len(two_copies.args) != 2:
         raise TypeError(
@@ -209,7 +209,7 @@ def _checked_repetition(F, template):
             f"but {F!r} returns {kind!r}"
         )
     F(symbol("a", kind), symbol("b", kind))
-    if written != base and (written.is_leaf or written.args not in ((count, base), (base, count))):
+    if written != base and (written.is_atom or written.args not in ((count, base), (base, count))):
         raise TypeError(
             f"the repetition of {F!r} must write copies as the base or as a function of "
             f"the count and the base, got {written!r}"
