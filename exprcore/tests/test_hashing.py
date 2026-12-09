@@ -5,7 +5,7 @@ from fractions import Fraction
 
 import pytest
 
-from exprcore.core import Lambda
+from exprcore.core import Lambda, declare_kind
 from exprcore_logic import And
 from exprcore_numbers import Add, BoolKind, Mul, NumberKind, Pow, Rational, sin
 
@@ -81,8 +81,11 @@ def test_minus_one_and_minus_two_hash_differently():
 
 
 def test_literals_of_different_types_with_equal_values_are_different():
-    assert BoolKind(True) != BoolKind("True")
-    assert hash(NumberKind(1)) != hash(BoolKind(True))
+    IntOrBool = declare_kind("IntOrBool", literals=(int, bool))
+    for number, truth in ((1, True), (0, False)):
+        assert type(IntOrBool(truth).value) is bool and type(IntOrBool(number).value) is int
+        assert IntOrBool(number) != IntOrBool(truth)
+        assert hash(IntOrBool(number)) != hash(IntOrBool(truth))
 
 
 def similar_expressions():
@@ -98,7 +101,8 @@ def similar_expressions():
 def test_structurally_similar_expressions_rarely_collide():
     hashes = [hash(e) for e in similar_expressions()]
     assert len(hashes) > 250_000
-    assert len(set(hashes)) == len(hashes)
+    if sys.hash_info.width == 64:
+        assert len(set(hashes)) == len(hashes)
     low_bits = {h & 0xFFFF_FFFF for h in hashes}
     assert len(hashes) - len(low_bits) < 60
 
