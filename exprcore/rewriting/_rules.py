@@ -34,7 +34,7 @@ Every symbol of the replacement must be in the pattern.
 """
 
 from exprcore.assumptions import BoolKind
-from exprcore.core import Expr, Kind, Many, is_lambda, literal_constant
+from exprcore.core import Expr, Kind, Many, accepts_plain_values, is_lambda, literal_constant
 
 __all__ = ["Rule", "flat", "is_flat", "is_unordered", "rule", "unordered"]
 
@@ -76,7 +76,7 @@ class Rule:
                 f"it would match every expression of its kind"
             )
         if not isinstance(replacement, Expr):
-            if not (pattern.kind.accepts_plain_values and type(replacement) in pattern.kind.literals):
+            if not (accepts_plain_values(pattern.kind) and type(replacement) in pattern.kind.literals):
                 raise TypeError(
                     f"the replacement must be an expression or a value that {pattern.kind!r} accepts, "
                     f"got {type(replacement).__name__}: {replacement!r}"

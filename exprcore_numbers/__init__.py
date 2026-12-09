@@ -10,6 +10,7 @@ from exprcore.core import (
     Many,
     Symbol,
     accept_plain_values,
+    accepts_plain_values,
     declare_constant,
     declare_function_macro,
     declare_kind,
@@ -30,7 +31,7 @@ from .relational import *  # noqa: F403
 
 __all__ = [
     "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Literal", "Symbol",
-    "accept_plain_values", "literal_constant", "declare_constant", "declare_function", "declare_function_macro", "declare_kind",
+    "accept_plain_values", "accepts_plain_values", "literal_constant", "declare_constant", "declare_function", "declare_function_macro", "declare_kind",
     "declare_kind_family", "set_operator", "symbol", "symbols", "BoolKind", "Many", "Lambda", "is_lambda",
     *kinds.__all__,
     *arithmetic.__all__,

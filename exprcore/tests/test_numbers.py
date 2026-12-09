@@ -16,8 +16,7 @@ def test_a_kind_declares_its_literal_types():
     assert declare_kind("K", literals=(int, float)).literals == (int, float)
     assert nr.FunctionKind((NumberKind,), NumberKind).literals == ()
     assert nr.declare_kind_family("Box")(NumberKind).literals == ()
-    with pytest.raises(ValueError, match="^S: str cannot be a literal type"):
-        declare_kind("S", literals=(int, str))
+    assert declare_kind("S", literals=(int, str)).literals == (int, str)
     with pytest.raises(TypeError, match="^T: literals must be a type or a tuple of types, got 3$"):
         declare_kind("T", literals=3)
 

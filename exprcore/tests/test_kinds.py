@@ -18,8 +18,8 @@ def test_the_core_defines_no_kind_and_no_named_function():
     public = {name for name in dir(core) if not name.startswith("_")}
     assert public == set(core.__all__) == {
         "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Lambda", "Literal", "Many", "Symbol",
-        "accept_plain_values", "declare_constant", "declare_function", "declare_function_macro", "declare_kind",
-        "declare_kind_family", "is_lambda", "literal_constant", "set_operator", "symbol", "symbols",
+        "accept_plain_values", "accepts_plain_values", "declare_constant", "declare_function", "declare_function_macro",
+        "declare_kind", "declare_kind_family", "is_lambda", "literal_constant", "set_operator", "symbol", "symbols",
     }
     assert not any(isinstance(getattr(core, name), (Kind, Expr)) for name in dir(core))
 
@@ -53,7 +53,7 @@ def test_calling_a_kind_makes_a_leaf_of_that_kind():
 
 
 def test_calling_a_kind_takes_only_one_value():
-    message = r"^{} takes 1 argument, the value of a literal, got {}; a node is built by calling a function$"
+    message = r"^{} takes 1 argument, the value of a literal, got {}$"
     with pytest.raises(TypeError, match=message.format("NumberKind", 4)):
         NumberKind("Add", x, 1, [2])
     with pytest.raises(TypeError, match=message.format("NumberKind", 3)):

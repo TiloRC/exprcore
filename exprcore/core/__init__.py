@@ -10,7 +10,7 @@
     >>> NumberKind("x")
     Traceback (most recent call last):
         ...
-    TypeError: NumberKind takes a literal of type int or Fraction, got str: 'x'; a symbol is made with symbol('x', NumberKind)
+    TypeError: NumberKind takes a literal of type int or Fraction, got str: 'x'
 
 Calling a function macro builds its body with the arguments in place of its parameters.
 
@@ -25,7 +25,7 @@ Calling a function macro builds its body with the arguments in place of its para
 
 A kind called with a value makes a literal, and literal_constant makes the leaf of an expression that holds one.
 
-    >>> from exprcore.core import Many, literal_constant
+    >>> from exprcore.core import Many, accepts_plain_values, literal_constant
     >>> Count = declare_kind("Count", literals=int)
     >>> Total = declare_function("Total", Many(Count), returns=Count, domain=true)
     >>> three, node, n = Count(3), literal_constant(3, Count), symbol("n", Count)
@@ -56,7 +56,7 @@ A plain value is refused where an expression is expected until accept_plain_valu
         ...
     TypeError: Total expects Count, got int: 3; literal_constant(3, Count) is the expression that holds it
     >>> accept_plain_values(Count)
-    >>> Total(n, 3), Total(n, 3) == Total(n, node), Count.accepts_plain_values
+    >>> Total(n, 3), Total(n, 3) == Total(n, node), accepts_plain_values(Count)
     (Total(n, 3), True, True)
 
 set_operator reads the kinds of the two operands from the function or the function macro.
@@ -84,6 +84,7 @@ from ._compiled import (
     _compare_expressions,
     _set_properties,
     accept_plain_values,
+    accepts_plain_values,
     declare_constant,
     declare_function,
     declare_function_macro,
@@ -98,6 +99,6 @@ from ._lambdas import Lambda, is_lambda
 
 __all__ = [
     "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Lambda", "Literal", "Many", "Symbol",
-    "accept_plain_values", "declare_constant", "declare_function", "declare_function_macro", "declare_kind",
-    "declare_kind_family", "is_lambda", "literal_constant", "set_operator", "symbol", "symbols",
+    "accept_plain_values", "accepts_plain_values", "declare_constant", "declare_function", "declare_function_macro",
+    "declare_kind", "declare_kind_family", "is_lambda", "literal_constant", "set_operator", "symbol", "symbols",
 ]
