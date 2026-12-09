@@ -237,6 +237,25 @@ def test_declarations_have_whole_keys_in_the_order_of_their_names_and_declaratio
     assert [id(c) for c in by_key] == [id(c) for c in walked]
 
 
+def test_a_failed_allocation_while_building_a_wide_integer_does_not_change_its_order_or_hash():
+    testcapi = pytest.importorskip("_testcapi")
+    if not hasattr(testcapi, "set_nomemory"):
+        pytest.skip("_testcapi.set_nomemory is missing")
+    Wide = declare_kind("Wide", literals=int)
+    for value, other in ((2**100, 2**120), (-(2**100), -(2**120)), (2**200, 2**100), (-(2**127), 2**64)):
+        expected = _compare_expressions(Wide(value), Wide(other))
+        for start in range(40):
+            testcapi.set_nomemory(start, start + 1)
+            try:
+                built = Wide(value)
+            except MemoryError:
+                continue
+            finally:
+                testcapi.remove_mem_hooks()
+            assert _compare_expressions(built, Wide(other)) == expected, (value, start)
+            assert hash(built) == hash(Wide(value))
+
+
 def test_keys_of_deep_expressions_are_built_without_recursion():
     x, y = NumberKind("x"), NumberKind("y")
     deep_sum, deep_product = left_nested(100_000, x), left_nested(100_000, x, Mul)

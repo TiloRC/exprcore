@@ -918,17 +918,23 @@ impl KeyWriter {
         }
     }
 
-    fn huge_integer(&mut self, value: &Bound<'_, PyAny>) {
+    fn wide_integer(&mut self, value: &Bound<'_, PyAny>) {
         let bits = value.call_method0(intern!(value.py(), "bit_length")).and_then(|bits| bits.extract::<u64>());
-        if let (Ok(bits), Ok(negative)) = (bits, value.lt(0)) {
-            let width = bits.div_ceil(8);
-            if negative {
-                self.push(0x00);
-                self.extend(&(!width).to_be_bytes());
-            } else {
-                self.push(0xFF);
-                self.extend(&width.to_be_bytes());
+        match (bits, value.lt(0)) {
+            (Ok(bits), _) if bits < 128 => {
+                if let Ok(n) = value.extract::<i128>() {
+                    return self.integer(n < 0, n.unsigned_abs());
+                }
             }
+            (Ok(bits), Ok(true)) => {
+                self.push(0x00);
+                self.extend(&(!bits.div_ceil(8)).to_be_bytes());
+            }
+            (Ok(bits), Ok(false)) => {
+                self.push(0xFF);
+                self.extend(&bits.div_ceil(8).to_be_bytes());
+            }
+            _ => {}
         }
         self.stop();
     }
@@ -946,9 +952,9 @@ impl KeyWriter {
                 self.stop();
             }
         } else if value_type.is(py.get_type::<PyInt>()) {
-            match int_value(value) {
-                Some(n) => self.integer(n < 0, n.unsigned_abs()),
-                None => self.huge_integer(value),
+            match value.extract::<i64>() {
+                Ok(n) => self.integer(n < 0, u128::from(n.unsigned_abs())),
+                Err(_) => self.wide_integer(value),
             }
         } else {
             self.stop();
@@ -999,13 +1005,6 @@ fn finish(hash: u64) -> u64 {
     let hash = (hash ^ (hash >> 33)).wrapping_mul(0xFF51_AFD7_ED55_8CCD);
     let hash = (hash ^ (hash >> 33)).wrapping_mul(0xC4CE_B9FE_1A85_EC53);
     hash ^ (hash >> 33)
-}
-
-fn int_value(value: &Bound<'_, PyAny>) -> Option<i128> {
-    match value.extract::<i64>() {
-        Ok(n) => Some(i128::from(n)),
-        Err(_) => value.extract::<i128>().ok(),
-    }
 }
 
 fn hash_of_literal(value: &Bound<'_, PyAny>) -> Option<u64> {
