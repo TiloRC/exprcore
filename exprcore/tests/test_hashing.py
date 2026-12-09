@@ -103,11 +103,19 @@ def test_structurally_similar_expressions_rarely_collide():
     assert len(hashes) - len(low_bits) < 60
 
 
+def test_integers_that_python_hashes_alike_hash_differently():
+    alike = [(1 << 140) + i * sys.hash_info.modulus for i in range(12)]
+    assert len({hash(n) for n in alike}) == 1
+    assert len({hash(NumberKind(n)) for n in alike}) == 12
+    assert hash(NumberKind(2**200)) == hash(NumberKind(2**199 * 2)) != hash(NumberKind(-(2**200)))
+
+
 def test_hashes_do_not_depend_on_the_python_hash_seed():
     code = (
         "from exprcore_numbers import Mul, NumberKind, sin\n"
         "x = NumberKind('x')\n"
-        "print(hash(Mul(2, x)), hash(sin(NumberKind('a long name') + 1)))"
+        "print(hash(Mul(2, x)), hash(sin(NumberKind('a long name') + 1)))\n"
+        "print(hash(NumberKind('\\ud800')), hash(NumberKind(2**200)), hash(NumberKind(-(2**300))))"
     )
     path = os.pathsep.join(p for p in sys.path if p)
     outputs = {

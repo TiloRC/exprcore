@@ -1021,10 +1021,15 @@ fn hashed_as_str(name: &Bound<'_, PyString>) -> bool {
 }
 
 fn hash_of_name(name: &Bound<'_, PyString>) -> Option<u64> {
-    match name.to_str() {
-        Ok(text) if hashed_as_str(name) => Some(hash_of_bytes(text.as_bytes())),
-        _ => name.hash().ok().map(|hash| hash as u64),
+    if !hashed_as_str(name) {
+        return name.hash().ok().map(|hash| hash as u64);
     }
+    if let Ok(text) = name.to_str() {
+        return Some(hash_of_bytes(text.as_bytes()));
+    }
+    let py = name.py();
+    let encoded = py.get_type::<PyString>().call_method1(intern!(py, "encode"), (name, "utf-8", "surrogatepass"));
+    Some(hash_of_bytes(encoded.ok()?.cast::<PyBytes>().ok()?.as_bytes()))
 }
 
 fn int_value(value: &Bound<'_, PyAny>) -> Option<i128> {
@@ -1034,13 +1039,23 @@ fn int_value(value: &Bound<'_, PyAny>) -> Option<i128> {
     }
 }
 
+fn huge_integer_bytes<'py>(value: &Bound<'py, PyAny>) -> Option<Bound<'py, PyBytes>> {
+    let py = value.py();
+    let bits = value.call_method0(intern!(py, "bit_length")).ok()?.extract::<usize>().ok()?;
+    let signed = PyDict::new(py);
+    signed.set_item(intern!(py, "signed"), true).ok()?;
+    let bytes = value.call_method(intern!(py, "to_bytes"), (bits / 8 + 1, intern!(py, "little")), Some(&signed));
+    bytes.ok()?.cast_into::<PyBytes>().ok()
+}
+
 fn hash_of_literal(value: &Bound<'_, PyAny>) -> Option<u64> {
     let py = value.py();
     let value_type = value.get_type();
     if value_type.is(py.get_type::<PyInt>()) {
-        if let Some(n) = int_value(value) {
-            return Some(mix(mix(mix(0, 1), n as u64), (n >> 64) as u64));
-        }
+        return Some(match int_value(value) {
+            Some(n) => mix(mix(mix(0, 1), n as u64), (n >> 64) as u64),
+            None => mix(mix(0, 5), hash_of_bytes(huge_integer_bytes(value)?.as_bytes())),
+        });
     } else if value_type.is(py.get_type::<PyBool>()) {
         return Some(mix(mix(0, 2), u64::from(value.is_truthy().ok()?)));
     }
