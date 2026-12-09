@@ -1,3 +1,5 @@
+import hashlib
+import operator
 import random
 from fractions import Fraction
 from functools import cmp_to_key
@@ -147,6 +149,24 @@ def pairs():
         for a in group:
             for b in group:
                 yield a, b
+
+
+RECORDED_AT_2116F13 = (131153, "c64660a5d010ec6d28ebd9bded1ace6df3fafc42083a74d960e4ed91c89fe4c2")
+
+
+def recorded(compare, a, b):
+    try:
+        return repr(compare(a, b))
+    except Exception as error:
+        return type(error).__name__
+
+
+def test_order_and_equality_are_those_recorded_before_the_keys():
+    digest, count = hashlib.sha256(), 0
+    for a, b in pairs():
+        digest.update(f"{recorded(_compare_expressions, a, b)} {recorded(operator.eq, a, b)}\n".encode())
+        count += 1
+    assert (count, digest.hexdigest()) == RECORDED_AT_2116F13
 
 
 def test_keys_never_disagree_with_the_comparison():
