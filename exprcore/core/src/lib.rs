@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::cmp;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
@@ -22,7 +22,7 @@ struct KindData {
     literal_sort_key: PyOnceLock<Py<PyAny>>,
     print_literal: PyOnceLock<Py<PyAny>>,
     convert: PyOnceLock<Box<[(Py<PyType>, Py<PyAny>)]>>,
-    exprs_for_values: Mutex<Vec<(Py<PyAny>, Py<Expr>)>>,
+    literals_as_arguments: AtomicBool,
 }
 
 struct Signature {
@@ -75,7 +75,7 @@ fn new_kind_data(
         literal_sort_key: PyOnceLock::new(),
         print_literal: PyOnceLock::new(),
         convert: PyOnceLock::new(),
-        exprs_for_values: Mutex::new(Vec::new()),
+        literals_as_arguments: AtomicBool::new(true),
     }))
 }
 
@@ -83,11 +83,6 @@ impl KindData {
     fn accepts(&self, value: &Bound<'_, PyAny>) -> bool {
         let value_type = value.get_type();
         self.literals.iter().any(|t| value_type.is(t.bind(value.py())))
-    }
-
-    fn exprs_for_values(&self, py: Python<'_>) -> Vec<(Py<PyAny>, Py<Expr>)> {
-        let pairs = self.exprs_for_values.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
-        pairs.iter().map(|(value, expr)| (value.clone_ref(py), expr.clone_ref(py))).collect()
     }
 }
 
@@ -114,6 +109,14 @@ fn literal_if_accepted<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResul
         )));
     }
     literal(kind, &converted).map(Some)
+}
+
+fn literal_for_an_argument<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResult<Option<Bound<'py, Expr>>> {
+    if kind.literals_as_arguments.load(Ordering::Relaxed) {
+        literal_if_accepted(kind, value)
+    } else {
+        Ok(None)
+    }
 }
 
 fn kind_object(py: Python<'_>, data: KindRef) -> PyResult<Py<Kind>> {
@@ -154,10 +157,6 @@ impl Kind {
         if let Some(node) = literal_if_accepted(self.data, head)? {
             return Ok(node);
         }
-        let exprs_for_values = self.data.exprs_for_values(py);
-        if let Some((_, expr)) = exprs_for_values.iter().find(|(value, _)| value.is(head)) {
-            return Ok(expr.bind(py).clone());
-        }
         let types = literal_type_names(py, &self.data.literals)?;
         let mut accepted = Vec::new();
         if !types.is_empty() {
@@ -173,7 +172,6 @@ impl Kind {
             let names = literal_type_names(py, &converted_types)?;
             accepted.push(format!("a value of type {} to convert", names.join(" or ")));
         }
-        accepted.extend(exprs_for_values.iter().map(|(value, _)| describe(value.bind(py))));
         let takes = if accepted.is_empty() { "no literals".to_string() } else { accepted.join(" or ") };
         let hint = if head.is_instance_of::<PyString>() {
             format!("; a symbol is made with symbol({}, {})", describe(head), self.data.name)
@@ -255,19 +253,8 @@ fn literal_types(name: &str, literals: Option<&Bound<'_, PyAny>>) -> PyResult<Bo
     Ok(types.into_boxed_slice())
 }
 
-#[pyfunction(name = "_calling_with_returns")]
-fn calling_with_returns(kind: &Bound<'_, Kind>, value: Py<PyAny>, expr: &Bound<'_, Expr>) -> PyResult<()> {
-    let kind = kind.get().data;
-    if !same_kind(expr.get().kind, kind) {
-        return Err(PyTypeError::new_err(format!("expected {}, got {}", kind.name, describe(expr))));
-    }
-    let mut pairs = kind.exprs_for_values.lock_py_attached(expr.py()).unwrap_or_else(PoisonError::into_inner);
-    pairs.push((value, expr.clone().unbind()));
-    Ok(())
-}
-
 #[pyfunction]
-#[pyo3(signature = (name, literals=None, literal_sort_key=None, convert=None, print_literal=None))]
+#[pyo3(signature = (name, literals=None, literal_sort_key=None, convert=None, print_literal=None, literals_as_arguments=true))]
 fn declare_kind(
     py: Python<'_>,
     name: String,
@@ -275,9 +262,11 @@ fn declare_kind(
     literal_sort_key: Option<&Bound<'_, PyAny>>,
     convert: Option<&Bound<'_, PyAny>>,
     print_literal: Option<&Bound<'_, PyAny>>,
+    literals_as_arguments: bool,
 ) -> PyResult<Py<Kind>> {
     let literals = literal_types(&name, literals)?;
     let data = new_kind_data(name, None, Box::new([]), None, literals);
+    data.literals_as_arguments.store(literals_as_arguments, Ordering::Relaxed);
     if let Some(key) = literal_sort_key {
         if !key.is_callable() {
             return Err(PyTypeError::new_err(format!(
@@ -948,7 +937,7 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
             }
             Ok(_) => return Err(wrong_kind(py, expr, expected, &arg)),
             Err(_) => {
-                let Some(node) = literal_if_accepted(expected, &arg)? else {
+                let Some(node) = literal_for_an_argument(expected, &arg)? else {
                     return Err(wrong_kind(py, expr, expected, &arg));
                 };
                 hash = hash.zip(node.get().hash).map(|(h, a)| mix(h, a as usize));
@@ -1087,7 +1076,7 @@ fn operator_beside_a_value<'py>(
     let mut found = None;
     for function in candidates {
         let kinds = operand_kinds(py, function.bind(py), 2, operator.symbol())?;
-        if let Some(node) = literal_if_accepted(kinds[position], value)? {
+        if let Some(node) = literal_for_an_argument(kinds[position], value)? {
             if found.is_some() {
                 return Ok(None);
             }
@@ -1127,7 +1116,7 @@ fn reflected<'py>(
     let kind = right.get().kind;
     let node = match left.cast_exact::<Expr>() {
         Ok(_) => None,
-        Err(_) => literal_if_accepted(kind, left)?,
+        Err(_) => literal_for_an_argument(kind, left)?,
     };
     let py = right.py();
     match node {
@@ -1610,7 +1599,7 @@ fn expand<'py>(
             Ok(expr) => return Err(refused(expr.as_any())),
             Err(error) => {
                 let arg = error.into_inner();
-                literal_if_accepted(expected, &arg)?.ok_or_else(|| refused(&arg))?
+                literal_for_an_argument(expected, &arg)?.ok_or_else(|| refused(&arg))?
             }
         });
     }
@@ -1771,7 +1760,6 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(symbol, m)?)?;
     m.add_function(wrap_pyfunction!(symbols, m)?)?;
     m.add_function(wrap_pyfunction!(declare_function_macro, m)?)?;
-    m.add_function(wrap_pyfunction!(calling_with_returns, m)?)?;
     m.add_function(wrap_pyfunction!(set_properties, m)?)?;
     Ok(())
 }

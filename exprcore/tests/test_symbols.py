@@ -62,7 +62,7 @@ def test_calling_a_kind_with_a_name_is_refused_and_names_symbol():
     message = r"^NumberKind takes a literal of type int or Fraction, got str: 'x'; a symbol is made with symbol\('x', NumberKind\)$"
     with pytest.raises(TypeError, match=message):
         NumberKind("x")
-    with pytest.raises(TypeError, match=r"^BoolKind takes True or False, got str: 'p'; a symbol is made with symbol\('p', BoolKind\)$"):
+    with pytest.raises(TypeError, match=r"^BoolKind takes a literal of type bool, got str: 'p'; a symbol is made with symbol\('p', BoolKind\)$"):
         BoolKind("p")
     message = r"^PlainKindWithNoLiterals takes no literals, got str: 's'; a symbol is made with symbol\('s', PlainKindWithNoLiterals\)$"
     with pytest.raises(TypeError, match=message):

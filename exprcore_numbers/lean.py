@@ -239,6 +239,8 @@ class _Printer:
             return f"some {name}", False
 
         if e.is_literal:
+            if e in LEAN_NAMES:
+                return LEAN_NAMES[e], True
             if e.kind is not NumberKind:
                 raise _no_definition(e, ": only NumberKind literals are printed")
             value = e.value

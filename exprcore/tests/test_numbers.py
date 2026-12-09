@@ -11,7 +11,7 @@ p = symbol("p", BoolKind)
 
 
 def test_a_kind_declares_its_literal_types():
-    assert NumberKind.literals == (int, Fraction) and BoolKind.literals == ()
+    assert NumberKind.literals == (int, Fraction) and BoolKind.literals == (bool,)
     assert declare_kind("K", literals=(int, float)).literals == (int, float)
     assert nr.FunctionKind((NumberKind,), NumberKind).literals == ()
     assert nr.declare_kind_family("Box")(NumberKind).literals == ()
@@ -30,7 +30,7 @@ def test_calling_a_kind_with_a_value_makes_a_literal():
         NumberKind(True)
     with pytest.raises(TypeError, match="^NumberKind takes .*, got float: 1.5$"):
         NumberKind(1.5)
-    with pytest.raises(TypeError, match=r"^BoolKind takes True or False, got int: 1$"):
+    with pytest.raises(TypeError, match=r"^BoolKind takes a literal of type bool, got int: 1$"):
         BoolKind(1)
 
 

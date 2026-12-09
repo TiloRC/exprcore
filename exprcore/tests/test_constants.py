@@ -9,7 +9,7 @@ x = symbol("x", NumberKind)
 def test_a_constant_is_a_leaf_with_a_name_and_a_kind():
     assert pi.kind is NumberKind and pi.name == "pi" and repr(pi) == "pi"
     assert pi.head is None and pi.args == () and pi.params is None
-    assert true.kind is BoolKind and true.head is None and true.name == "true"
+    assert true.kind is BoolKind and true.head is None and repr(true) == "true"
 
 
 def test_a_constant_is_equal_only_to_itself():

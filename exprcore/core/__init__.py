@@ -43,7 +43,6 @@ from ._compiled import (
     KindFamily,
     Many,
     Symbol,
-    _calling_with_returns,
     _compare_expressions,
     _set_properties,
     declare_constant,
