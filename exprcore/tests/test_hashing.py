@@ -57,6 +57,47 @@ class Unhashable(str):
     __hash__ = None
 
 
+class Delegating(str):
+    def __hash__(self):
+        return str.__hash__(self)
+
+
+class StaticHash(str):
+    __hash__ = staticmethod(str.__hash__)
+
+
+class FoldingHash:
+    def __get__(self, name, owner):
+        if name is None:
+            return str.__hash__
+        return lambda: hash(name.casefold())
+
+
+class DescribedFold(CaseFolded):
+    __hash__ = FoldingHash()
+
+
+class CountingMeta(type):
+    looked_up = 0
+
+    def __getattribute__(cls, attribute):
+        if attribute == "__hash__":
+            CountingMeta.looked_up += 1
+            raise AttributeError(attribute)
+        return super().__getattribute__(attribute)
+
+
+class Counted(str, metaclass=CountingMeta):
+    pass
+
+
+def assert_same_symbol(m, n):
+    a, b = NumberKind(m), NumberKind(n)
+    assert a == b and b == a and hash(a) == hash(b)
+    assert {a: 1}[b] == {b: 1}[a] == 1
+    assert sin(a) == sin(b) and sin(b) == sin(a)
+
+
 def test_a_name_of_a_str_subclass_is_compared_and_hashed_by_its_own_methods():
     a, b = NumberKind(CaseFolded("X")), NumberKind(CaseFolded("x"))
     assert a == b and hash(a) == hash(b) and {a: 1}[b] == 1
@@ -73,6 +114,44 @@ def test_a_name_of_a_str_subclass_that_keeps_the_hash_of_str_equals_the_same_str
     assert a == b and b == a and hash(a) == hash(b) and {a: 1}[b] == {b: 1}[a] == 1
     assert sin(a) == sin(b) and hash(sin(a)) == hash(sin(b))
     assert NumberKind(NeverEqual("x")) != b and b != NumberKind(NeverEqual("x"))
+
+
+def test_a_name_of_a_str_subclass_with_its_own_hash_equals_the_same_exact_str():
+    assert_same_symbol(CaseFolded("X"), "x")
+    assert_same_symbol(Delegating("a"), "a")
+
+
+def test_names_of_str_subclasses_that_are_equal_and_hash_alike_give_the_same_symbol():
+    assert_same_symbol(Plain("a"), Delegating("a"))
+    assert_same_symbol(DescribedFold("X"), DescribedFold("x"))
+
+
+def test_a_name_is_hashed_by_calling_its_hash_and_not_by_looking_up_hash_on_its_class():
+    with pytest.raises(TypeError, match="unhashable literal in expression"):
+        hash(NumberKind(StaticHash("x")))
+    looked_up = CountingMeta.looked_up
+    name = Counted("x")
+    assert_same_symbol(name, name)
+    assert CountingMeta.looked_up == looked_up
+
+
+@pytest.mark.skipif(sys.version_info >= (3, 12), reason="the recursion limit counts calls from C only before 3.12")
+def test_an_expression_built_at_the_recursion_limit_is_hashable():
+    def deepest(value):
+        try:
+            built = deepest(value)
+        except RecursionError:
+            built = None
+        if built is None:
+            try:
+                built = NumberKind(value)
+            except RecursionError:
+                pass
+        return built
+
+    for value in (1 << 300, "\ud800", Plain("\ud800")):
+        built = deepest(value)
+        assert built == NumberKind(value) and hash(built) == hash(NumberKind(value))
 
 
 def test_minus_one_and_minus_two_hash_differently():
