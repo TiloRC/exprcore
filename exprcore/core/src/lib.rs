@@ -1143,9 +1143,19 @@ fn hash_of_bytes(bytes: &[u8]) -> u64 {
     finish(hash)
 }
 
+fn hashed_as_str(name: &Bound<'_, PyString>) -> bool {
+    if name.is_exact_instance_of::<PyString>() {
+        return true;
+    }
+    let py = name.py();
+    let own = name.get_type().getattr(intern!(py, "__hash__"));
+    let of_str = py.get_type::<PyString>().getattr(intern!(py, "__hash__"));
+    matches!((own, of_str), (Ok(x), Ok(y)) if x.is(&y))
+}
+
 fn hash_of_name(name: &Bound<'_, PyString>) -> Option<u64> {
     match name.to_str() {
-        Ok(text) if name.is_exact_instance_of::<PyString>() => Some(hash_of_bytes(text.as_bytes())),
+        Ok(text) if hashed_as_str(name) => Some(hash_of_bytes(text.as_bytes())),
         _ => name.hash().ok().map(|hash| hash as u64),
     }
 }

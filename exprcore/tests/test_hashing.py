@@ -43,6 +43,10 @@ class CaseFolded(str):
         return hash(self.casefold())
 
 
+class Plain(str):
+    pass
+
+
 class NeverEqual(str):
     def __eq__(self, other):
         return False
@@ -63,6 +67,13 @@ def test_a_name_of_a_str_subclass_is_compared_and_hashed_by_its_own_methods():
     assert sin(NumberKind(never)) != sin(NumberKind(never))
     with pytest.raises(TypeError, match="unhashable literal in expression"):
         hash(sin(NumberKind(Unhashable("x"))))
+
+
+def test_a_name_of_a_str_subclass_that_keeps_the_hash_of_str_equals_the_same_str():
+    a, b = NumberKind(Plain("x")), NumberKind("x")
+    assert a == b and b == a and hash(a) == hash(b) and {a: 1}[b] == {b: 1}[a] == 1
+    assert sin(a) == sin(b) and hash(sin(a)) == hash(sin(b))
+    assert NumberKind(NeverEqual("x")) != b and b != NumberKind(NeverEqual("x"))
 
 
 def test_minus_one_and_minus_two_hash_differently():
