@@ -1,6 +1,6 @@
 import pytest
 
-from exprcore_numbers import Lambda, Mul, NumberKind, Pow
+from exprcore_numbers import Lambda, Mul, NumberKind, Pow, symbol, symbols
 
 
 def test_a_declared_flag_is_read_from_properties():
@@ -20,7 +20,7 @@ def test_an_element_nobody_declared_is_none():
 
 
 def test_iterating_lists_what_was_declared_in_the_order_declared():
-    count, factor = NumberKind("count"), NumberKind("factor")
+    count, factor = symbols("count factor", NumberKind)
     assert list(Mul.properties) == [
         ("is_associative", True),
         ("is_commutative", True),
@@ -77,4 +77,4 @@ def test_repr_where_nothing_was_declared():
 
 def test_an_expression_that_is_not_a_function_has_no_properties():
     with pytest.raises(AttributeError, match="'Expr' object has no attribute 'properties'"):
-        NumberKind("x").properties
+        symbol("x", NumberKind).properties

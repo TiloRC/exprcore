@@ -1,10 +1,10 @@
 import pytest
 
 from exprcore.rewriting import rewrite
-from exprcore_numbers import Add, Mul, NumberKind
+from exprcore_numbers import Add, Mul, NumberKind, symbols
 from exprcore_numbers.arithmetic_rules import rules
 
-x, y, z = (NumberKind(name) for name in "xyz")
+x, y, z = symbols("x y z", NumberKind)
 
 
 def test_order_of_arguments_does_not_matter_at_the_top():

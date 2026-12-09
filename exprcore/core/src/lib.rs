@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::cmp;
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
@@ -14,7 +15,6 @@ struct KindData {
     id: usize,
     name: String,
     object: PyOnceLock<Py<Kind>>,
-    operators: [PyOnceLock<Py<PyAny>>; Operator::COUNT],
     family: Option<Py<KindFamily>>,
     params: Box<[KindRef]>,
     signature: Option<Signature>,
@@ -68,7 +68,6 @@ fn new_kind_data(
         id: KIND_COUNT.fetch_add(1, Ordering::Relaxed),
         name,
         object: PyOnceLock::new(),
-        operators: [const { PyOnceLock::new() }; Operator::COUNT],
         family,
         params,
         signature,
@@ -146,14 +145,11 @@ impl Kind {
         let py = head.py();
         if !extra.is_empty() {
             return Err(PyTypeError::new_err(format!(
-                "{} takes 1 argument, the name of a leaf, got {}; \
+                "{} takes 1 argument, the value of a literal, got {}; \
                  a node is built by calling a function",
                 self.data.name,
                 extra.len() + 1
             )));
-        }
-        if let Ok(name) = head.cast::<PyString>() {
-            return new_expr(py, self.data, Form::Symbol { name: name.clone().unbind() });
         }
         if let Some(node) = literal_if_accepted(self.data, head)? {
             return Ok(node);
@@ -163,7 +159,7 @@ impl Kind {
             return Ok(expr.bind(py).clone());
         }
         let types = literal_type_names(py, &self.data.literals)?;
-        let mut accepted = vec!["a name (a str)".to_string()];
+        let mut accepted = Vec::new();
         if !types.is_empty() {
             accepted.push(format!("a literal of type {}", types.join(" or ")));
         }
@@ -178,14 +174,19 @@ impl Kind {
             accepted.push(format!("a value of type {} to convert", names.join(" or ")));
         }
         accepted.extend(exprs_for_values.iter().map(|(value, _)| describe(value.bind(py))));
-        let note = if accepted.len() == 1 { "; it accepts no literals" } else { "" };
+        let takes = if accepted.is_empty() { "no literals".to_string() } else { accepted.join(" or ") };
+        let hint = if head.is_instance_of::<PyString>() {
+            format!("; a symbol is made with symbol({}, {})", describe(head), self.data.name)
+        } else {
+            String::new()
+        };
         Err(PyTypeError::new_err(format!(
             "{} takes {}, got {}: {}{}",
             self.data.name,
-            accepted.join(" or "),
+            takes,
             head.get_type().name()?,
             describe(head),
-            note
+            hint
         )))
     }
 
@@ -852,6 +853,13 @@ fn expr_repr(py: Python<'_>, root: &Expr) -> PyResult<String> {
 }
 
 fn wrong_kind(py: Python<'_>, head: &Expr, expected: KindRef, arg: &Bound<'_, PyAny>) -> PyErr {
+    match head.label(py) {
+        Ok(label) => wrong_kind_for(&label, expected, arg),
+        Err(error) => error,
+    }
+}
+
+fn wrong_kind_for(label: &str, expected: KindRef, arg: &Bound<'_, PyAny>) -> PyErr {
     let text = (|| -> PyResult<String> {
         let got = match arg.cast_exact::<Expr>() {
             Ok(expr) => expr.get().kind.name.clone(),
@@ -859,7 +867,7 @@ fn wrong_kind(py: Python<'_>, head: &Expr, expected: KindRef, arg: &Bound<'_, Py
         };
         Ok(format!(
             "{} expects {}, got {}: {}",
-            head.label(py)?,
+            label,
             expected.name,
             got,
             arg.repr()?
@@ -1013,24 +1021,47 @@ impl Operator {
     }
 }
 
-fn operate<'py>(
+const NO_RIGHT_OPERAND: usize = usize::MAX;
+
+#[derive(Default)]
+struct KindIdsHasher(u64);
+
+impl Hasher for KindIdsHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.0 = mix(self.0, byte as usize);
+        }
+    }
+
+    fn write_usize(&mut self, part: usize) {
+        self.0 = mix(self.0, part);
+    }
+}
+
+type Operators = HashMap<(usize, usize, usize), Py<PyAny>, BuildHasherDefault<KindIdsHasher>>;
+
+static OPERATORS: LazyLock<Mutex<Operators>> = LazyLock::new(|| Mutex::new(Operators::default()));
+
+fn operator_for(py: Python<'_>, operator: Operator, left: KindRef, right: usize) -> Option<Py<PyAny>> {
+    let table = OPERATORS.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
+    table.get(&(operator as usize, left.id, right)).map(|function| function.clone_ref(py))
+}
+
+fn operate<'py, const N: usize>(
     py: Python<'py>,
     function: &Py<PyAny>,
-    kind: KindRef,
-    operator: Operator,
-    operands: &[&Bound<'py, PyAny>],
+    operands: [Bound<'py, PyAny>; N],
 ) -> PyResult<Bound<'py, PyAny>> {
-    let result = function.bind(py).call1(PyTuple::new(py, operands)?)?;
-    if result.cast_exact::<Expr>().is_err() {
-        return Err(PyTypeError::new_err(format!(
-            "the {} operator for {} must return an expression, got {}: {}",
-            operator.symbol(),
-            kind.name,
-            result.get_type().name()?,
-            describe(&result)
-        )));
-    }
-    Ok(result)
+    let function = function.bind(py);
+    let built = match function.cast_exact::<Expr>() {
+        Ok(head) => apply(head, &PyTuple::new(py, operands)?)?,
+        Err(_) => expand(function.cast_exact::<FunctionMacro>()?, operands.into_iter())?,
+    };
+    Ok(built.into_any())
 }
 
 fn binary<'py>(
@@ -1040,9 +1071,15 @@ fn binary<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = left.py();
     let kind = left.get().kind;
-    match kind.operators[operator as usize].get(py) {
-        Some(function) => operate(py, function, kind, operator, &[left.as_any(), right]),
-        None => Ok(py.NotImplemented().into_bound(py)),
+    let right_kind = right.cast_exact::<Expr>().map_or(kind, |right| right.get().kind);
+    let operands = || [left.clone().into_any(), right.clone()];
+    match operator_for(py, operator, kind, right_kind.id) {
+        Some(function) => operate(py, &function, operands()),
+        None if same_kind(kind, right_kind) => Ok(py.NotImplemented().into_bound(py)),
+        None => match operator_for(py, operator, kind, kind.id) {
+            Some(function) => operate(py, &function, operands()),
+            None => Ok(py.NotImplemented().into_bound(py)),
+        },
     }
 }
 
@@ -1219,8 +1256,8 @@ impl Expr {
     fn __neg__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
         let py = slf.py();
         let kind = slf.get().kind;
-        match kind.operators[Operator::Neg as usize].get(py) {
-            Some(function) => operate(py, function, kind, Operator::Neg, &[slf.as_any()]),
+        match operator_for(py, Operator::Neg, kind, NO_RIGHT_OPERAND) {
+            Some(function) => operate(py, &function, [slf.clone().into_any()]),
             None => Err(PyTypeError::new_err(format!(
                 "bad operand type for unary -: an expression of kind {}",
                 kind.name
@@ -1345,34 +1382,321 @@ fn declare_constant<'py>(
     new_expr(py, kind, Form::Declared { name, declared_before, names: None, symbols: None })
 }
 
+fn takes_arguments(fixed: usize, more: bool) -> String {
+    if more {
+        format!("at least {fixed} arguments")
+    } else {
+        count(fixed, "argument")
+    }
+}
+
+fn operand_kinds(py: Python<'_>, function: &Bound<'_, PyAny>, operands: usize, symbol: &str) -> PyResult<Vec<KindRef>> {
+    let refused = |label: String, takes: String| {
+        PyTypeError::new_err(format!(
+            "{label} cannot be the {symbol} operator, which takes {}: it takes {takes}",
+            count(operands, "operand")
+        ))
+    };
+    if let Ok(function) = function.cast_exact::<FunctionMacro>() {
+        let kinds = &function.get().kinds;
+        if kinds.len() != operands {
+            return Err(refused(function.get().name.bind(py).to_string(), takes_arguments(kinds.len(), false)));
+        }
+        return Ok(kinds.to_vec());
+    }
+    let signature = function.cast_exact::<Expr>().ok().and_then(|expr| {
+        expr.get().kind.signature.as_ref().map(|signature| (expr, signature))
+    });
+    let Some((expr, signature)) = signature else {
+        return Err(PyTypeError::new_err(format!(
+            "set_operator expects an expression of a function kind or a function macro, got {}",
+            describe(function)
+        )));
+    };
+    let fixed = signature.fixed();
+    if fixed > operands || (fixed < operands && signature.run_element.is_none()) {
+        let takes = takes_arguments(fixed, signature.run_element.is_some());
+        return Err(refused(expr.get().label(py)?, takes));
+    }
+    Ok((0..operands)
+        .map(|position| match signature.run_element {
+            Some(element) if position >= fixed => element,
+            _ => signature.inputs[position],
+        })
+        .collect())
+}
+
 #[pyfunction]
-fn set_operator(
-    py: Python<'_>,
-    kind: &Bound<'_, PyAny>,
-    symbol: &str,
-    function: &Bound<'_, PyAny>,
-) -> PyResult<()> {
-    let kind = expect_kind(kind)?;
+fn set_operator(py: Python<'_>, function: &Bound<'_, PyAny>, symbol: &str) -> PyResult<()> {
+    let name = symbol;
     let Some(operator) = Operator::ALL.into_iter().find(|op| op.symbol() == symbol) else {
         return Err(PyValueError::new_err(format!("unknown operator {symbol:?}")));
     };
-    if function.cast_exact::<Expr>().is_ok_and(|expr| expr.get().kind.signature.is_none()) {
-        return Err(PyTypeError::new_err(format!(
-            "set_operator expects an expression of a function kind, got {}",
-            describe(function)
+    let operands = if matches!(operator, Operator::Neg) { 1 } else { 2 };
+    let kinds = operand_kinds(py, function, operands, name)?;
+    let right = kinds.get(1).map_or(NO_RIGHT_OPERAND, |kind| kind.id);
+    let mut table = OPERATORS.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
+    if table.contains_key(&(operator as usize, kinds[0].id, right)) {
+        let mut names = vec![kinds[0].name.as_str()];
+        names.extend(kinds.get(1).filter(|kind| !same_kind(kind, kinds[0])).map(|kind| kind.name.as_str()));
+        return Err(PyValueError::new_err(format!(
+            "the {name} operator is already set for {}",
+            names.join(" and ")
         )));
     }
-    if !function.is_callable() {
+    table.insert((operator as usize, kinds[0].id, right), function.clone().unbind());
+    Ok(())
+}
+
+#[pyfunction]
+fn symbol<'py>(name: &Bound<'py, PyAny>, kind: &Bound<'py, PyAny>) -> PyResult<Bound<'py, Expr>> {
+    let Ok(name) = name.cast::<PyString>() else {
         return Err(PyTypeError::new_err(format!(
-            "set_operator expects a callable, got {}",
-            describe(function)
+            "symbol expects a name (a str) and a kind, got {}",
+            describe(name)
+        )));
+    };
+    new_expr(name.py(), expect_kind(kind)?, Form::Symbol { name: name.clone().unbind() })
+}
+
+#[pyfunction]
+fn symbols<'py>(names: &Bound<'py, PyAny>, kind: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
+    let py = names.py();
+    let Ok(names) = names.cast::<PyString>() else {
+        return Err(PyTypeError::new_err(format!(
+            "symbols expects names separated by spaces (a str) and a kind, got {}",
+            describe(names)
+        )));
+    };
+    let kind = expect_kind(kind)?;
+    let mut made = Vec::new();
+    for name in names.to_cow()?.split_whitespace() {
+        made.push(new_expr(py, kind, Form::Symbol { name: PyString::new(py, name).unbind() })?);
+    }
+    PyTuple::new(py, made)
+}
+
+enum Step {
+    Parameter(usize),
+    Constant(Py<Expr>),
+    Apply(usize),
+}
+
+#[pyclass(frozen, module = "exprcore")]
+struct FunctionMacro {
+    name: Py<PyString>,
+    params: Py<PyTuple>,
+    kinds: Box<[KindRef]>,
+    body: Py<Expr>,
+    steps: Box<[Step]>,
+}
+
+fn is_parameter(e: &Bound<'_, Expr>, parameter: &Bound<'_, Expr>) -> PyResult<bool> {
+    if e.is(parameter) {
+        return Ok(true);
+    }
+    match (&e.get().form, &parameter.get().form) {
+        (Form::Symbol { name: x }, Form::Symbol { name: y }) => {
+            Ok(same_kind(e.get().kind, parameter.get().kind) && x.bind(e.py()).as_any().eq(y.bind(e.py()))?)
+        }
+        _ => Ok(false),
+    }
+}
+
+fn position_among<'py>(e: &Bound<'py, Expr>, params: &Bound<'py, PyTuple>) -> PyResult<Option<usize>> {
+    for (position, parameter) in params.iter().enumerate() {
+        if is_parameter(e, parameter.cast_exact::<Expr>()?)? {
+            return Ok(Some(position));
+        }
+    }
+    Ok(None)
+}
+
+fn add_steps_without_checking_depth<'py>(
+    e: &Bound<'py, Expr>,
+    params: &Bound<'py, PyTuple>,
+    steps: &mut Vec<Step>,
+) -> PyResult<()> {
+    let py = e.py();
+    match &e.get().form {
+        Form::Symbol { .. } => steps.push(match position_among(e, params)? {
+            Some(position) => Step::Parameter(position),
+            None => Step::Constant(e.clone().unbind()),
+        }),
+        Form::Apply { head, args } => {
+            add_steps(head.bind(py), params, steps)?;
+            for arg in args.bind(py).iter() {
+                add_steps(&arg.cast_into()?, params, steps)?;
+            }
+            steps.push(Step::Apply(args.bind(py).len()));
+        }
+        _ => steps.push(Step::Constant(e.clone().unbind())),
+    }
+    Ok(())
+}
+
+fn add_steps<'py>(e: &Bound<'py, Expr>, params: &Bound<'py, PyTuple>, steps: &mut Vec<Step>) -> PyResult<()> {
+    if e.get().is_ground {
+        steps.push(Step::Constant(e.clone().unbind()));
+        return Ok(());
+    }
+    if unsafe { pyo3::ffi::Py_EnterRecursiveCall(c" while reading the body of a function macro".as_ptr()) } != 0 {
+        return Err(PyErr::fetch(e.py()));
+    }
+    let added = add_steps_without_checking_depth(e, params, steps);
+    unsafe { pyo3::ffi::Py_LeaveRecursiveCall() };
+    added
+}
+
+fn expand<'py>(
+    function: &Bound<'py, FunctionMacro>,
+    args: impl ExactSizeIterator<Item = Bound<'py, PyAny>>,
+) -> PyResult<Bound<'py, Expr>> {
+    let py = function.py();
+    let this = function.get();
+    if args.len() != this.kinds.len() {
+        return Err(PyTypeError::new_err(format!(
+            "{} takes {} arguments, got {}",
+            this.name.bind(py),
+            this.kinds.len(),
+            args.len()
         )));
     }
-    kind.operators[operator as usize].set(py, function.clone().unbind()).map_err(|_| {
-        PyValueError::new_err(format!(
-            "the {symbol} operator is already set for {}",
-            kind.name
-        ))
+    let mut built: Vec<Bound<'py, Expr>> = Vec::with_capacity(this.kinds.len() + this.steps.len());
+    for (arg, &expected) in args.zip(this.kinds.iter()) {
+        let refused = |arg: &Bound<'py, PyAny>| wrong_kind_for(&this.name.bind(py).to_string(), expected, arg);
+        built.push(match arg.cast_into_exact::<Expr>() {
+            Ok(expr) if same_kind(expr.get().kind, expected) => expr,
+            Ok(expr) => return Err(refused(expr.as_any())),
+            Err(error) => {
+                let arg = error.into_inner();
+                literal_if_accepted(expected, &arg)?.ok_or_else(|| refused(&arg))?
+            }
+        });
+    }
+    for step in this.steps.iter() {
+        let next = match step {
+            Step::Parameter(position) => built[*position].clone(),
+            Step::Constant(e) => e.bind(py).clone(),
+            Step::Apply(count) => {
+                let args = PyTuple::new(py, built.drain(built.len() - count..))?;
+                let head = built.pop().expect("the head is built before its arguments");
+                apply(&head, &args)?
+            }
+        };
+        built.push(next);
+    }
+    Ok(built.pop().expect("the body is built last"))
+}
+
+#[pymethods]
+impl FunctionMacro {
+    #[pyo3(signature = (*args))]
+    fn __call__<'py>(slf: &Bound<'py, Self>, args: &Bound<'py, PyTuple>) -> PyResult<Bound<'py, Expr>> {
+        expand(slf, args.iter())
+    }
+
+    #[getter]
+    fn name(&self, py: Python<'_>) -> Py<PyString> {
+        self.name.clone_ref(py)
+    }
+
+    #[getter]
+    fn params(&self, py: Python<'_>) -> Py<PyTuple> {
+        self.params.clone_ref(py)
+    }
+
+    #[getter]
+    fn body(&self, py: Python<'_>) -> Py<Expr> {
+        self.body.clone_ref(py)
+    }
+
+    fn __repr__(&self, py: Python<'_>) -> String {
+        self.name.bind(py).to_string()
+    }
+}
+
+fn symbol_not_among<'py>(body: &Bound<'py, Expr>, params: &Bound<'py, PyTuple>) -> PyResult<Option<Bound<'py, Expr>>> {
+    let py = body.py();
+    let mut pending = vec![body.clone()];
+    while let Some(e) = pending.pop() {
+        if e.get().is_ground {
+            continue;
+        }
+        match &e.get().form {
+            Form::Symbol { .. } => {
+                if position_among(&e, params)?.is_none() {
+                    return Ok(Some(e));
+                }
+            }
+            Form::Apply { head, args } => {
+                pending.push(head.bind(py).clone());
+                for arg in args.bind(py).iter() {
+                    pending.push(arg.cast_into()?);
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(None)
+}
+
+#[pyfunction]
+#[pyo3(signature = (name, *parameters, body))]
+fn declare_function_macro<'py>(
+    py: Python<'py>,
+    name: Py<PyString>,
+    parameters: &Bound<'py, PyTuple>,
+    body: &Bound<'py, PyAny>,
+) -> PyResult<FunctionMacro> {
+    let label = name.bind(py);
+    let mut kinds = Vec::with_capacity(parameters.len());
+    for (position, parameter) in parameters.iter().enumerate() {
+        let symbol = parameter.cast_exact::<Expr>().ok().filter(|expr| expr.get().is_symbol());
+        let Some(symbol) = symbol else {
+            return Err(PyTypeError::new_err(format!(
+                "a parameter of {label} must be a symbol, got {}",
+                describe(&parameter)
+            )));
+        };
+        if run_element(py, symbol.get().kind).is_some() {
+            return Err(PyTypeError::new_err(format!(
+                "a parameter of {label} cannot be a run, got {} of kind {}",
+                describe(&parameter),
+                symbol.get().kind.name
+            )));
+        }
+        for earlier in parameters.iter().take(position) {
+            let same_name = earlier.cast_exact::<Expr>()?.get().plain_name().zip(symbol.get().plain_name());
+            if same_name.is_some_and(|(x, y)| x.bind(py).as_any().eq(y.bind(py)).unwrap_or(false)) {
+                return Err(PyValueError::new_err(format!(
+                    "{label} has two parameters named {}",
+                    describe(&parameter)
+                )));
+            }
+        }
+        kinds.push(symbol.get().kind);
+    }
+    let Ok(body) = body.cast_exact::<Expr>() else {
+        return Err(PyTypeError::new_err(format!(
+            "the body of {label} must be an expression, got {}",
+            describe(body)
+        )));
+    };
+    if let Some(symbol) = symbol_not_among(body, parameters)? {
+        return Err(PyValueError::new_err(format!(
+            "the body of {label} mentions {}, which is not one of its parameters",
+            describe(symbol.as_any())
+        )));
+    }
+    let mut steps = Vec::new();
+    add_steps(body, parameters, &mut steps)?;
+    Ok(FunctionMacro {
+        name,
+        params: parameters.clone().unbind(),
+        kinds: kinds.into_boxed_slice(),
+        body: body.clone().unbind(),
+        steps: steps.into_boxed_slice(),
     })
 }
 
@@ -1389,6 +1713,7 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Kind>()?;
     m.add_class::<KindFamily>()?;
     m.add_class::<SymbolMarker>()?;
+    m.add_class::<FunctionMacro>()?;
     let many = MANY.get_or_try_init(m.py(), || {
         Py::new(
             m.py(),
@@ -1403,6 +1728,9 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(declare_function, m)?)?;
     m.add_function(wrap_pyfunction!(declare_constant, m)?)?;
     m.add_function(wrap_pyfunction!(set_operator, m)?)?;
+    m.add_function(wrap_pyfunction!(symbol, m)?)?;
+    m.add_function(wrap_pyfunction!(symbols, m)?)?;
+    m.add_function(wrap_pyfunction!(declare_function_macro, m)?)?;
     m.add_function(wrap_pyfunction!(calling_with_returns, m)?)?;
     m.add_function(wrap_pyfunction!(set_properties, m)?)?;
     Ok(())

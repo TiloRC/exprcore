@@ -14,7 +14,7 @@ STATEMENTS = [
     ("Eq(x + y, z).lhs", "Eq(x + y, z).lhs", 1),
     ("a == b, 90 nodes deep", "a == b", 1),
     ("hash(a), 90 nodes deep", "hash(a)", 1),
-    ('NumberKind("x")', 'NumberKind("x")', 1),
+    ('symbol("x", NumberKind)', 'symbol("x", NumberKind)', 1),
     ("NumberKind(3)", "NumberKind(3)", 1),
     ("NumberKind(Fraction(1, 2))", "NumberKind(half)", 1),
     ("NumberKind(Fraction(4, 2))", "NumberKind(whole)", 1),
@@ -26,7 +26,7 @@ STATEMENTS = [
 
 
 def namespace(nr):
-    x, y, z = (nr.NumberKind(name) for name in "xyz")
+    x, y, z = nr.symbols("x y z", nr.NumberKind)
 
     def deep():
         e = x
@@ -35,7 +35,7 @@ def namespace(nr):
         return e
 
     return {
-        "Add": nr.Add, "Eq": nr.Eq, "sin": nr.sin, "NumberKind": nr.NumberKind,
+        "Add": nr.Add, "Eq": nr.Eq, "sin": nr.sin, "NumberKind": nr.NumberKind, "symbol": nr.symbol,
         "x": x, "y": y, "z": z,
         "half": Fraction(1, 2), "whole": Fraction(4, 2),
         "literals": nr.Add(x, Fraction(1, 2), Fraction(-3, 4), *range(8)),

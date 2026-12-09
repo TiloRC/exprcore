@@ -2,10 +2,11 @@ from exprcore.assumptions import declare_function, true
 
 from .kinds import NumberKind
 from .relational import Ne
+from exprcore.core import symbol
 
 __all__ = ["cos", "exp", "log", "sin", "tan"]
 
-x = NumberKind("x")
+x = symbol("x", NumberKind)
 
 sin = declare_function("sin", x, returns=NumberKind, domain=true)
 cos = declare_function("cos", x, returns=NumberKind, domain=true)

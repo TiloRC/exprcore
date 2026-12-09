@@ -3,12 +3,12 @@ import inspect
 import pytest
 
 from exprcore.assumptions import declare_function, true
-from exprcore.core import Many
+from exprcore.core import Many, symbols
 from exprcore.normalising import declare_properties
 from exprcore_numbers import Mul, Ne, NumberKind, Pow
 
-x, y = NumberKind("x"), NumberKind("y")
-a, b, n = NumberKind("a"), NumberKind("b"), NumberKind("n")
+x, y = symbols("x y", NumberKind)
+a, b, n = symbols("a b n", NumberKind)
 
 APPLIED = ["is_associative", "is_commutative", "is_idempotent", "identity_element", "absorbing_element", "repetition"]
 NOT_APPLIED_YET = [

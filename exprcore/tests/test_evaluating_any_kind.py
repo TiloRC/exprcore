@@ -1,10 +1,10 @@
 import pytest
 
 from exprcore.assumptions import declare_function, evaluate, true
-from exprcore.core import Many, declare_kind
+from exprcore.core import Many, declare_kind, symbol
 
 Hours = declare_kind("HoursOnAClock", literals=int)
-start = Hours("start")
+start = symbol("start", Hours)
 
 
 def turn_the_clock(*hours):

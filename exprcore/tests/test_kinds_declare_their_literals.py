@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from exprcore.assumptions import declare_function, true
-from exprcore.core import Many, declare_kind
+from exprcore.core import Many, declare_kind, symbol
 
 
 def write_as_degrees(value):
@@ -16,7 +16,7 @@ Turn = declare_function("Turn", Many(Angle), returns=Angle, domain=true)
 
 
 def test_a_kind_prints_its_literals_with_print_literal():
-    assert repr(Turn(Angle("a"), 90)) == "Turn(a, Degrees(90))"
+    assert repr(Turn(symbol("a", Angle), 90)) == "Turn(a, Degrees(90))"
 
 
 def test_a_kind_converts_a_value_whose_type_is_in_convert():
@@ -24,7 +24,7 @@ def test_a_kind_converts_a_value_whose_type_is_in_convert():
 
 
 def test_a_value_whose_type_is_neither_a_literal_type_nor_in_convert_is_refused():
-    message = r"^Angle takes a name \(a str\) or a literal of type int or a value of type float to convert, got complex: 1j$"
+    message = r"^Angle takes a literal of type int or a value of type float to convert, got complex: 1j$"
     with pytest.raises(TypeError, match=message):
         Angle(1j)
 

@@ -1,18 +1,18 @@
 import pytest
 
 from exprcore.assumptions import BoolKind, declare_function, false, true
-from exprcore.core import Lambda, Many, declare_kind
+from exprcore.core import Lambda, Many, declare_kind, symbol, symbols
 from exprcore.normalising import declare_properties, property_rules
 from exprcore_logic import And
 from exprcore_numbers import Add, Mul, NumberKind, Pow, log
 
-x, y, count, p = NumberKind("x"), NumberKind("y"), NumberKind("count"), BoolKind("p")
-term, factor = NumberKind("term"), NumberKind("factor")
+x, y, count, p = symbol("x", NumberKind), symbol("y", NumberKind), symbol("count", NumberKind), symbol("p", BoolKind)
+term, factor = symbols("term factor", NumberKind)
 
 Word = declare_kind("WordDeclaredWithExpressions")
-a, word = Word("a"), Word("word")
+a, word = symbols("a word", Word)
 Steps = declare_kind("StepsDeclaredWithExpressions", literals=int)
-steps = Steps("steps")
+steps = symbol("steps", Steps)
 Colours = declare_kind("ColoursDeclaredWithExpressions", literals=bytes)
 
 
@@ -56,20 +56,20 @@ def test_the_count_has_the_kind_of_the_literal_2():
     Walk = many("WalkWithSteps")
     Stride = declare_function("StrideWithSteps", steps, word, returns=Word, domain=true)
     declare_properties(Walk, is_associative=True, is_commutative=True, repetition=Stride(2, word))
-    assert Walk.properties.repetition == Lambda((Steps("count"), word), Stride(Steps("count"), word))
+    assert Walk.properties.repetition == Lambda((symbol("count", Steps), word), Stride(symbol("count", Steps), word))
 
 
 def test_a_base_named_count_gets_a_count_of_another_name():
     Sum = many("SumOfCounts", NumberKind)
     declare_properties(Sum, is_associative=True, is_commutative=True, repetition=Mul(2, count))
-    assert Sum.properties.repetition == Lambda((NumberKind("copies"), count), Mul(NumberKind("copies"), count))
+    assert Sum.properties.repetition == Lambda((symbol("copies", NumberKind), count), Mul(symbol("copies", NumberKind), count))
 
 
 @pytest.mark.parametrize("commutative", [False, True])
 def test_an_idempotent_function_declares_the_lambda_that_writes_the_base(commutative):
     Idempotent = many(f"Idempotent{commutative}")
     declare_properties(Idempotent, is_associative=True, is_commutative=commutative, is_idempotent=True)
-    assert dict(Idempotent.properties)["repetition"] == Lambda((Word("count"), a), a)
+    assert dict(Idempotent.properties)["repetition"] == Lambda((symbol("count", Word), a), a)
     assert [r.name for r in property_rules(Idempotent)] == [f"idempotent{commutative}_idempotent".lower()]
 
 
@@ -77,7 +77,7 @@ def test_and_is_idempotent():
     assert [r.name for r in property_rules(And)] == ["and_identity", "and_absorbing", "and_idempotent"]
     assert dict(And.properties) == {
         "is_associative": True, "is_commutative": True, "identity_element": true, "absorbing_element": false,
-        "repetition": Lambda((BoolKind("count"), BoolKind("a")), BoolKind("a")),
+        "repetition": Lambda((symbol("count", BoolKind), symbol("a", BoolKind)), symbol("a", BoolKind)),
     }
 
 

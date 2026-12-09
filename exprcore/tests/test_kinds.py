@@ -2,24 +2,24 @@ import exprcore_numbers as nr
 import pytest
 from exprcore import core
 from exprcore.assumptions import true
-from exprcore_numbers import BoolKind, Expr, Kind, NumberKind, declare_function, declare_kind, set_operator
+from exprcore_numbers import BoolKind, Expr, Kind, NumberKind, declare_function, declare_kind, set_operator, symbol, symbols
 
 SetKind = declare_kind("SetKind")
 
 Union = declare_function("Union", nr.Many(SetKind), returns=SetKind, domain=true)
-Interval = declare_function("Interval", NumberKind("start"), NumberKind("end"), returns=SetKind, domain=true)
+Interval = declare_function("Interval", symbol("start", NumberKind), symbol("end", NumberKind), returns=SetKind, domain=true)
 Contains = declare_function("Contains", NumberKind, SetKind, returns=BoolKind, domain=true)
-set_operator(SetKind, "+", Union)
+set_operator(Union, "+")
 
-x, y = NumberKind("x"), NumberKind("y")
+x, y = symbols("x y", NumberKind)
 
 
 def test_the_core_defines_no_kind_and_no_named_function():
     public = {name for name in dir(core) if not name.startswith("_")}
     assert public == set(core.__all__) == {
-        "Expr", "FunctionKind", "Kind", "KindFamily", "Lambda", "Many", "Symbol",
-        "declare_constant", "declare_function", "declare_kind", "declare_kind_family",
-        "is_lambda", "set_operator",
+        "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Lambda", "Many", "Symbol",
+        "declare_constant", "declare_function", "declare_function_macro", "declare_kind",
+        "declare_kind_family", "is_lambda", "set_operator", "symbol", "symbols",
     }
     assert not any(isinstance(getattr(core, name), (Kind, Expr)) for name in dir(core))
 
@@ -37,12 +37,12 @@ def test_every_call_of_declare_kind_makes_a_different_kind():
     assert a is not b
     f = declare_function("f", a, returns=a, domain=true)
     with pytest.raises(TypeError, match=r"^f expects Twin, got Twin: t$"):
-        f(b("t"))
-    assert a("t") != b("t")
+        f(symbol("t", b))
+    assert symbol("t", a) != symbol("t", b)
 
 
 def test_calling_a_kind_makes_a_leaf_of_that_kind():
-    s = SetKind("S")
+    s = symbol("S", SetKind)
     assert type(s) is Expr
     assert s.kind is SetKind
     assert (s.head, s.name, s.args, repr(s)) == (None, "S", (), "S")
@@ -52,8 +52,8 @@ def test_calling_a_kind_makes_a_leaf_of_that_kind():
         SetKind()
 
 
-def test_calling_a_kind_takes_only_the_name():
-    message = r"^{} takes 1 argument, the name of a leaf, got {}; a node is built by calling a function$"
+def test_calling_a_kind_takes_only_one_value():
+    message = r"^{} takes 1 argument, the value of a literal, got {}; a node is built by calling a function$"
     with pytest.raises(TypeError, match=message.format("NumberKind", 4)):
         NumberKind("Add", x, 1, [2])
     with pytest.raises(TypeError, match=message.format("NumberKind", 3)):
@@ -67,12 +67,12 @@ def test_calling_a_kind_takes_only_the_name():
 
 
 def test_a_leaf_has_no_arguments_and_nodes_are_built_by_functions():
-    for leaf in (x, NumberKind("x"), BoolKind("p"), SetKind("S")):
+    for leaf in (x, symbol("x", NumberKind), symbol("p", BoolKind), symbol("S", SetKind)):
         assert leaf.args == ()
     assert nr.Add(x, y) == x + y
     assert nr.Add(x, y).args == (x, y)
     assert nr.sin(x).args == (x,)
-    assert Contains(x, SetKind("S")).args == (x, SetKind("S"))
+    assert Contains(x, symbol("S", SetKind)).args == (x, symbol("S", SetKind))
     stack = [nr.Eq(nr.sin(x) * y + x, nr.Pow(x, y)), Contains(x, Union(Interval(x, y)))]
     while stack:
         node = stack.pop()
@@ -96,7 +96,7 @@ def test_kind_is_read_only():
 
 
 def test_a_new_kind_in_signatures():
-    s = SetKind("S")
+    s = symbol("S", SetKind)
     i = Interval(x, y)
     assert i.kind is SetKind
     assert (i.start, i.end) == (x, y)
@@ -109,7 +109,7 @@ def test_a_new_kind_in_signatures():
 
 
 def test_a_new_kind_is_checked_against_the_others():
-    s = SetKind("S")
+    s = symbol("S", SetKind)
     with pytest.raises(TypeError, match=r"^Union expects SetKind, got NumberKind: x$"):
         Union(s, x)
     with pytest.raises(TypeError, match=r"^Contains expects NumberKind, got SetKind: S$"):
@@ -118,13 +118,13 @@ def test_a_new_kind_is_checked_against_the_others():
         nr.sin(s)
     with pytest.raises(TypeError, match=r"^Contains expects SetKind, got BoolKind: Lt\(x, y\)$"):
         Contains(x, x < y)
-    assert SetKind("p") != NumberKind("p")
-    assert SetKind("p") != BoolKind("p")
-    assert hash(SetKind("p")) != hash(NumberKind("p"))
+    assert symbol("p", SetKind) != symbol("p", NumberKind)
+    assert symbol("p", SetKind) != symbol("p", BoolKind)
+    assert hash(symbol("p", SetKind)) != hash(symbol("p", NumberKind))
 
 
 def test_operators_are_registered_for_each_kind():
-    s, t = SetKind("S"), SetKind("T")
+    s, t = symbols("S T", SetKind)
     assert repr(s + t) == "Union(S, T)"
     assert repr(x + y) == "Add(x, y)"
     assert (s + t).kind is SetKind
@@ -140,13 +140,13 @@ def test_operators_are_registered_for_each_kind():
 
 def test_set_operator_once_for_each_kind_and_operator():
     with pytest.raises(ValueError, match=r"^the \+ operator is already set for NumberKind$"):
-        set_operator(NumberKind, "+", nr.Add)
+        set_operator(nr.Add, "+")
     with pytest.raises(ValueError, match=r"^the \+ operator is already set for SetKind$"):
-        set_operator(SetKind, "+", Union)
+        set_operator(Union, "+")
     with pytest.raises(ValueError, match='^unknown operator "%"$'):
-        set_operator(NumberKind, "%", nr.Add)
+        set_operator(nr.Add, "%")
     with pytest.raises(TypeError):
-        set_operator(NumberKind, "*", "Mul")
+        set_operator("Mul", "*")
 
 
 def test_only_a_kind_is_accepted_where_a_kind_is_expected():
@@ -157,8 +157,6 @@ def test_only_a_kind_is_accepted_where_a_kind_is_expected():
             nr.Many(not_a_kind)
         with pytest.raises(ValueError, match=f"^returns must be a kind, got {text}$"):
             declare_function("f", NumberKind, returns=not_a_kind, domain=true)
-        with pytest.raises(TypeError, match=f"^expected a kind, got {text}$"):
-            set_operator(not_a_kind, "+", nr.Add)
 
 
 def test_an_argument_must_be_an_expression():
