@@ -8,7 +8,7 @@ use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
 use pyo3::sync::{MutexExt, PyOnceLock};
-use pyo3::types::{PyDict, PyString, PyTuple, PyType};
+use pyo3::types::{PyBool, PyDict, PyInt, PyString, PyTuple, PyType};
 
 struct KindData {
     id: usize,
@@ -766,22 +766,56 @@ fn compare_expressions_py(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> PyResult<
     Ok(compare_expressions(a, b)? as i8)
 }
 
-fn mix(hash: u64, part: usize) -> u64 {
-    const MULTIPLIER: u64 = 0x9E37_79B9_7F4A_7C15;
-    let hash = (hash ^ part as u64).wrapping_mul(MULTIPLIER);
-    hash ^ (hash >> 32)
+fn mix(hash: u64, part: u64) -> u64 {
+    (hash.rotate_left(5) ^ part).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+}
+
+fn finish(hash: u64) -> u64 {
+    let hash = (hash ^ (hash >> 33)).wrapping_mul(0xFF51_AFD7_ED55_8CCD);
+    let hash = (hash ^ (hash >> 33)).wrapping_mul(0xC4CE_B9FE_1A85_EC53);
+    hash ^ (hash >> 33)
+}
+
+fn hash_of_bytes(bytes: &[u8]) -> u64 {
+    let mut hash = mix(0, bytes.len() as u64);
+    for chunk in bytes.chunks(8) {
+        let mut word = [0; 8];
+        word[..chunk.len()].copy_from_slice(chunk);
+        hash = mix(hash, u64::from_le_bytes(word));
+    }
+    finish(hash)
+}
+
+fn hash_of_name(name: &Bound<'_, PyString>) -> Option<u64> {
+    match name.to_str() {
+        Ok(text) => Some(hash_of_bytes(text.as_bytes())),
+        Err(_) => name.hash().ok().map(|hash| hash as u64),
+    }
+}
+
+fn hash_of_literal(value: &Bound<'_, PyAny>) -> Option<u64> {
+    let py = value.py();
+    let value_type = value.get_type();
+    if value_type.is(py.get_type::<PyInt>()) {
+        if let Ok(n) = value.extract::<i128>() {
+            return Some(mix(mix(mix(0, 1), n as u64), (n >> 64) as u64));
+        }
+    } else if value_type.is(py.get_type::<PyBool>()) {
+        return Some(mix(mix(0, 2), u64::from(value.is_truthy().ok()?)));
+    }
+    Some(mix(mix(0, 4), value.hash().ok()? as u64))
 }
 
 static DECLARED_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 fn form_hash(py: Python<'_>, kind: KindRef, form: &Form) -> Option<isize> {
-    let parts = match form {
-        Form::Symbol { name } => [0, kind.id, name.bind(py).hash().ok()? as usize],
-        Form::Declared { declared_before, .. } => [1, kind.id, *declared_before],
-        Form::Literal { value } => [3, kind.id, value.bind(py).hash().ok()? as usize],
+    let (form_tag, part) = match form {
+        Form::Symbol { name } => (0, hash_of_name(name.bind(py))?),
+        Form::Declared { declared_before, .. } => (1, *declared_before as u64),
+        Form::Literal { value } => (3, hash_of_literal(value.bind(py))?),
         Form::Apply { .. } => unreachable!("apply computes the hash of an application"),
     };
-    Some(parts.into_iter().fold(0, mix) as isize)
+    Some(finish(mix(mix(mix(0, form_tag), kind.id as u64), part)) as isize)
 }
 
 fn new_expr(py: Python<'_>, kind: KindRef, form: Form) -> PyResult<Bound<'_, Expr>> {
@@ -923,7 +957,7 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
         )));
     }
     let mut converted: Option<Vec<Bound<'py, PyAny>>> = None;
-    let mut hash = expr.hash.map(|head_hash| mix(mix(0, 2), head_hash as usize));
+    let mut hash = expr.hash.map(|head_hash| mix(mix(0, 2), head_hash as u64));
     let mut is_ground = expr.is_ground;
     for (position, arg) in args.iter_borrowed().enumerate() {
         let expected = match sig.run_element {
@@ -932,7 +966,7 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
         };
         match arg.cast_exact::<Expr>() {
             Ok(expr_arg) if same_kind(expr_arg.get().kind, expected) => {
-                hash = hash.zip(expr_arg.get().hash).map(|(h, a)| mix(h, a as usize));
+                hash = hash.zip(expr_arg.get().hash).map(|(h, a)| mix(h, a as u64));
                 is_ground &= expr_arg.get().is_ground;
                 if let Some(converted) = converted.as_mut() {
                     converted.push(arg.to_owned());
@@ -943,7 +977,7 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
                 let Some(node) = literal_if_accepted(expected, &arg)? else {
                     return Err(wrong_kind(py, expr, expected, &arg));
                 };
-                hash = hash.zip(node.get().hash).map(|(h, a)| mix(h, a as usize));
+                hash = hash.zip(node.get().hash).map(|(h, a)| mix(h, a as u64));
                 converted
                     .get_or_insert_with(|| args.iter().take(position).collect())
                     .push(node.into_any());
@@ -961,7 +995,7 @@ fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<B
         py,
         Expr {
             kind: sig.output,
-            hash: hash.map(|h| h as isize),
+            hash: hash.map(|h| finish(mix(h, given as u64)) as isize),
             is_ground,
             form: Form::Apply { head: head.clone().unbind(), args: args.unbind() },
         },

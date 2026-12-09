@@ -1,0 +1,77 @@
+import os
+import subprocess
+import sys
+from fractions import Fraction
+
+from exprcore.core import Lambda
+from exprcore_logic import And
+from exprcore_numbers import Add, BoolKind, Mul, NumberKind, Pow, Rational, sin
+
+x, y = NumberKind("x"), NumberKind("y")
+
+
+def built_twice():
+    name = "x_" + str(1)
+    return [
+        (x + y, Add(x, y)),
+        (Mul(2, x), Mul(NumberKind(2), NumberKind("x"))),
+        (NumberKind(Fraction(4, 2)), NumberKind(2)),
+        (Rational(2, 4), NumberKind(Fraction(1, 2))),
+        (NumberKind(name), NumberKind("x_1")),
+        (NumberKind(2**200), NumberKind(2**199 * 2)),
+        (NumberKind(-(2**100)), NumberKind(-(2**100))),
+        (Lambda(x, sin(x) * y), Lambda(NumberKind("x"), Mul(sin(x), y))),
+        (And(BoolKind("p"), BoolKind("q")), And(BoolKind("p"), BoolKind("q"))),
+        (Pow(x + 1, Rational(-1, 3)), Pow(Add(x, 1), Fraction(-2, 6))),
+    ]
+
+
+def test_equal_expressions_built_differently_are_equal_and_hash_equally():
+    for a, b in built_twice():
+        assert a is not b
+        assert a == b and hash(a) == hash(b)
+
+
+def test_minus_one_and_minus_two_hash_differently():
+    assert hash(NumberKind(-1)) != hash(NumberKind(-2))
+    assert hash(Mul(-1, x)) != hash(Mul(-2, x))
+
+
+def test_literals_of_different_types_with_equal_values_are_different():
+    assert BoolKind(True) != BoolKind("True")
+    assert hash(NumberKind(1)) != hash(BoolKind(True))
+
+
+def similar_expressions():
+    symbols = [NumberKind(f"x{i}") for i in range(500)] + [NumberKind(c) for c in "abcdefghijklmnopqrstuvwxyz"]
+    for coefficient in range(-200, 200):
+        for symbol in symbols:
+            yield Mul(coefficient, symbol)
+    for i in range(250):
+        for j in range(250):
+            yield Add(Pow(symbols[i % 50], i), j)
+
+
+def test_structurally_similar_expressions_rarely_collide():
+    hashes = [hash(e) for e in similar_expressions()]
+    assert len(hashes) > 250_000
+    assert len(set(hashes)) == len(hashes)
+    low_bits = {h & 0xFFFF_FFFF for h in hashes}
+    assert len(hashes) - len(low_bits) < 60
+
+
+def test_hashes_do_not_depend_on_the_python_hash_seed():
+    code = (
+        "from exprcore_numbers import Mul, NumberKind, sin\n"
+        "x = NumberKind('x')\n"
+        "print(hash(Mul(2, x)), hash(sin(NumberKind('a long name') + 1)))"
+    )
+    path = os.pathsep.join(p for p in sys.path if p)
+    outputs = {
+        subprocess.run(
+            [sys.executable, "-c", code], env={**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": path},
+            capture_output=True, text=True, check=True,
+        ).stdout
+        for seed in ("1", "2", "3")
+    }
+    assert len(outputs) == 1
