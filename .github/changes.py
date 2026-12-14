@@ -4,7 +4,7 @@ import sys
 
 DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 REGULAR_FILE = ("100644", "100755")
-READ_BY_LEAN_JOB = (".github/workflows/ci.yml", "exprcore_numbers/lean_project/")
+READ_BY_LEAN_JOB = (".github/workflows/ci.yml", "extensions/exprcore_numbers/lean_project/")
 
 
 def code(source):
@@ -48,11 +48,11 @@ def same_code(old, new):
 
 def needs_lean(paths):
     """
-    >>> needs_lean(["exprcore_numbers/lean.py", "exprcore/core/src/lib.rs", "pyproject.toml", ".github/changes.py"])
+    >>> needs_lean(["extensions/exprcore_numbers/lean.py", "exprcore/core/src/lib.rs", "pyproject.toml", ".github/changes.py"])
     False
-    >>> needs_lean(["README.md", "exprcore_numbers/lean_project/Exprcore/Number.lean"])
+    >>> needs_lean(["README.md", "extensions/exprcore_numbers/lean_project/Exprcore/Number.lean"])
     True
-    >>> needs_lean(["exprcore_numbers/lean_project/lean-toolchain"]), needs_lean([".github/workflows/ci.yml"])
+    >>> needs_lean(["extensions/exprcore_numbers/lean_project/lean-toolchain"]), needs_lean([".github/workflows/ci.yml"])
     (True, True)
     """
     return any(path.startswith(READ_BY_LEAN_JOB) for path in paths)

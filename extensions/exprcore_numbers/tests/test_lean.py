@@ -88,16 +88,16 @@ def generator(name):
 def test_generated_lean_file_is_current():
     generate = generator("generate_rules")
     assert generate.PATH.read_text(encoding="utf-8") == generate.render(), (
-        "exprcore_numbers/lean_project/Exprcore/ArithmeticRules/Statements.lean is out of date: run "
-        ".venv/bin/python exprcore_numbers/lean_project/generate_rules.py, then prove any new statement"
+        "extensions/exprcore_numbers/lean_project/Exprcore/ArithmeticRules/Statements.lean is out of date: run "
+        ".venv/bin/python extensions/exprcore_numbers/lean_project/generate_rules.py, then prove any new statement"
     )
 
 
 def test_generated_lean_examples_are_current():
     generate = generator("generate_examples")
     assert generate.PATH.read_text(encoding="utf-8") == generate.render(), (
-        "exprcore_numbers/lean_project/Exprcore/PrinterExamples.lean is out of date: run "
-        ".venv/bin/python exprcore_numbers/lean_project/generate_examples.py"
+        "extensions/exprcore_numbers/lean_project/Exprcore/PrinterExamples.lean is out of date: run "
+        ".venv/bin/python extensions/exprcore_numbers/lean_project/generate_examples.py"
     )
 
 

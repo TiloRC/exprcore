@@ -54,7 +54,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: leanprover/lean-action@v1
         with:
-          lake-package-directory: exprcore_numbers/lean_project
+          lake-package-directory: extensions/exprcore_numbers/lean_project
           auto-config: false
           build: true
           build-args: "--wfail"

@@ -25,18 +25,20 @@ Issues = "https://github.com/TiloRC/exprcore/issues"
 
 [tool.maturin]
 manifest-path = "exprcore/core/Cargo.toml"
-python-source = "."
+python-source = "extensions"
+include = ["exprcore/**/*.py"]
 python-packages = ["exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
 module-name = "exprcore.core._compiled"
 exclude = [
+    { path = "extensions/exprcore/**/*", format = "wheel" },
     { path = "exprcore/core/Cargo.*", format = "wheel" },
     { path = "exprcore/core/src/**/*", format = "wheel" },
     { path = "exprcore/core/target/**/*", format = "wheel" },
-    { path = "*/tests/**/*", format = "wheel" },
-    { path = "exprcore_numbers/lean_project/**/*", format = "wheel" },
+    { path = "**/tests/**/*", format = "wheel" },
+    { path = "extensions/exprcore_numbers/lean_project/**/*", format = "wheel" },
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "exprcore/tests", "exprcore_logic/tests", "exprcore_numbers/tests", "exprcore_matrices/tests"]
+testpaths = ["tests", "exprcore/tests", "extensions/exprcore_logic/tests", "extensions/exprcore_numbers/tests", "extensions/exprcore_matrices/tests"]
 markers = ["fuzz", "wheel"]
 addopts = "-m 'not fuzz and not wheel'"
