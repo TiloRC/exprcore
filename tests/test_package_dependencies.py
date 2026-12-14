@@ -28,17 +28,23 @@ def python_files(folder):
             yield from python_files(path)
 
 
+def source_path(path):
+    extensions = ROOT / "extensions"
+    return path.relative_to(extensions if path.is_relative_to(extensions) else ROOT)
+
+
 def module_name(path):
-    parts = path.relative_to(ROOT).with_suffix("").parts
+    parts = source_path(path).with_suffix("").parts
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
 
 def package_of(path):
-    return ".".join(path.relative_to(ROOT).parts[:-1])
+    return ".".join(source_path(path).parts[:-1])
 
 
 def modules_of(package):
-    return {module_name(path): path for path in python_files(ROOT / package)}
+    source = ROOT if package == "exprcore" else ROOT / "extensions"
+    return {module_name(path): path for path in python_files(source / package)}
 
 
 def imported_modules(path):

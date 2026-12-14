@@ -32,7 +32,7 @@ def commit(repository, files, removed=()):
 @pytest.fixture
 def repository(tmp_path):
     git(tmp_path, "init", "-q", "-b", "main")
-    commit(tmp_path, {"exprcore_matrices/__init__.py": MODULE, "exprcore/tests/test_a.py": MODULE, "README.md": "Text.\n"})
+    commit(tmp_path, {"extensions/exprcore_matrices/__init__.py": MODULE, "exprcore/tests/test_a.py": MODULE, "README.md": "Text.\n"})
     git(tmp_path, "tag", "base")
     return tmp_path
 
@@ -55,7 +55,7 @@ def test_the_doctests():
     MODULE.replace("return 1", "return 1  # one"),
 ])
 def test_docstrings_and_comments_are_not_code(repository, new):
-    commit(repository, {"exprcore_matrices/__init__.py": new})
+    commit(repository, {"extensions/exprcore_matrices/__init__.py": new})
     assert result(repository) == (True, False)
 
 
@@ -66,12 +66,12 @@ def test_docstrings_and_comments_are_not_code(repository, new):
     MODULE + "def g(:\n",
 ])
 def test_anything_else_is_code(repository, new):
-    commit(repository, {"exprcore_matrices/__init__.py": new})
+    commit(repository, {"extensions/exprcore_matrices/__init__.py": new})
     assert result(repository) == (False, False)
 
 
 def test_every_changed_file_counts(repository):
-    commit(repository, {"exprcore_matrices/__init__.py": MODULE.replace("Module.", "Something else.")})
+    commit(repository, {"extensions/exprcore_matrices/__init__.py": MODULE.replace("Module.", "Something else.")})
     assert result(repository) == (True, False)
     commit(repository, {"exprcore/tests/test_a.py": MODULE.replace("return 1", "return 2")})
     assert result(repository) == (False, False)
@@ -97,22 +97,22 @@ def test_a_file_that_is_not_python_is_code(repository):
 
 
 def test_lean_is_needed_for_a_change_in_the_lean_project(repository):
-    commit(repository, {"exprcore_numbers/lean.py": "x = 1\n"})
+    commit(repository, {"extensions/exprcore_numbers/lean.py": "x = 1\n"})
     assert result(repository) == (False, False)
-    commit(repository, {"exprcore_numbers/lean_project/Exprcore/Number.lean": "\n"})
+    commit(repository, {"extensions/exprcore_numbers/lean_project/Exprcore/Number.lean": "\n"})
     assert result(repository) == (False, True)
 
 
 def test_lean_is_not_needed_for_a_docstring_in_the_lean_project(repository):
-    commit(repository, {"exprcore_numbers/lean_project/generate.py": MODULE})
+    commit(repository, {"extensions/exprcore_numbers/lean_project/generate.py": MODULE})
     git(repository, "tag", "-f", "base")
-    commit(repository, {"exprcore_numbers/lean_project/generate.py": MODULE.replace("Module.", "Something else.")})
+    commit(repository, {"extensions/exprcore_numbers/lean_project/generate.py": MODULE.replace("Module.", "Something else.")})
     assert result(repository) == (True, False)
 
 
 def test_the_change_is_measured_from_where_the_branch_left_the_base(repository):
     git(repository, "checkout", "-q", "-b", "branch")
-    commit(repository, {"exprcore_matrices/__init__.py": MODULE.replace("Module.", "Something else.")})
+    commit(repository, {"extensions/exprcore_matrices/__init__.py": MODULE.replace("Module.", "Something else.")})
     git(repository, "checkout", "-q", "main")
     commit(repository, {"pyproject.toml": "\n"})
     found = changes.outputs("main", "branch", cwd=repository)
@@ -124,7 +124,7 @@ def test_without_a_base_everything_runs():
 
 
 def test_the_script_prints_the_outputs(repository):
-    commit(repository, {"exprcore_matrices/__init__.py": MODULE.replace("Module.", "Something else.")})
+    commit(repository, {"extensions/exprcore_matrices/__init__.py": MODULE.replace("Module.", "Something else.")})
     printed = subprocess.run(
         ["python3", str(SCRIPT), "base", "HEAD"], cwd=repository, capture_output=True, text=True, check=True
     ).stdout

@@ -13,7 +13,7 @@ from bench_construct import STATEMENTS  # noqa: E402
 
 
 def run(path, module, repeats, target, operation):
-    env = dict(os.environ, PYTHONPATH=path)
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([path, str(Path(path) / "extensions")]))
     command = [
         sys.executable, str(SCRIPT), "--json", "--module", module,
         "--repeats", str(repeats), "--target", str(target), "--only", operation,

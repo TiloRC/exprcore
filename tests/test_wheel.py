@@ -27,7 +27,10 @@ def test_the_wheel_holds_the_modules_of_the_packages_the_compiled_module_and_the
     )
     [wheel] = tmp_path.glob("*.whl")
     names = set(zipfile.ZipFile(wheel).namelist())
-    modules = {path.relative_to(ROOT).as_posix() for package in PACKAGES for path in python_files(ROOT / package)}
+    modules = set()
+    for package in PACKAGES:
+        source = ROOT if package == "exprcore" else ROOT / "extensions"
+        modules.update(path.relative_to(source).as_posix() for path in python_files(source / package))
     compiled = names & {f"exprcore/core/_compiled{suffix}" for suffix in EXTENSION_SUFFIXES}
     dist_info = {name.removeprefix(DIST_INFO) for name in names if name.startswith(DIST_INFO)}
     assert len(compiled) == 1
