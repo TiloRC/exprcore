@@ -25,6 +25,14 @@ A domain must be a BoolKind expression whose symbols are all parameters.
         ...
     ValueError: the domain of f mentions y, which is not one of its parameters
 
+A function that extended made has the domain of the function it was made from, written over its own kind.
+
+    >>> from enum import Enum
+    >>> from exprcore.core import extend_kind, extended
+    >>> WithInfinity = extend_kind("WithInfinity", NumberKind, Enum("Unbounded", "infinity"))
+    >>> domain(extended(log, WithInfinity)), domain(extended(log, WithInfinity)).args[0].kind
+    (Ne(x, 0), WithInfinity)
+
 A function declared with evaluate is evaluated on literals and gives a literal.
 
     >>> from fractions import Fraction
@@ -35,7 +43,7 @@ A function declared with evaluate is evaluated on literals and gives a literal.
 """
 
 from exprcore import core
-from exprcore.core import Expr, Literal, Many, symbol
+from exprcore.core import Expr, Literal, Many, base_kind, extended, extended_from, symbol
 
 from ._booleans import BoolKind
 
@@ -58,7 +66,16 @@ def declare_function(name, *parameters, returns, domain, evaluate=None):
         if names.count(n) > 1:
             raise ValueError(f"{name} has two parameters named {n}")
 
-    _check_domain(name, domain, symbols)
+    if domain is None and name in names_awaiting_a_domain:
+        pass
+    elif not (isinstance(domain, Expr) and domain.kind is BoolKind):
+        raise TypeError(f"the domain of {name} must be a BoolKind expression, got {domain!r}")
+    else:
+        for e in _subexpressions(domain):
+            if e.is_symbol and e not in symbols:
+                raise ValueError(
+                    f"the domain of {name} mentions {e!r}, which is not one of its parameters"
+                )
 
     if evaluate is not None and not callable(evaluate):
         raise TypeError(f"evaluate of {name} must be a function of its literal arguments, got {evaluate!r}")
@@ -73,18 +90,6 @@ def declare_function(name, *parameters, returns, domain, evaluate=None):
     if evaluate is not None:
         _evaluations[function] = evaluate
     return function
-
-
-def _check_domain(name, domain, symbols):
-    if domain is None and name in names_awaiting_a_domain:
-        return
-    if not (isinstance(domain, Expr) and domain.kind is BoolKind):
-        raise TypeError(f"the domain of {name} must be a BoolKind expression, got {domain!r}")
-    for e in _subexpressions(domain):
-        if e.is_symbol and e not in symbols:
-            raise ValueError(
-                f"the domain of {name} mentions {e!r}, which is not one of its parameters"
-            )
 
 
 def _subexpressions(e):
@@ -102,7 +107,13 @@ def _is_declared_function(e):
 def domain(function):
     if not _is_declared_function(function):
         raise TypeError(f"domain expects a declared function, got {function!r}")
-    return _domains.get(function)
+    condition = _domains.get(function)
+    origin = extended_from(function)
+    if condition is None and origin is not None:
+        condition = domain(origin[0])
+        if condition is not None:
+            condition = extended(condition, origin[1])
+    return condition
 
 
 def domain_of(e):
@@ -121,6 +132,29 @@ def _replace(e, replacements):
     if e.is_atom:
         return e
     return _replace(e.head, replacements)(*(_replace(arg, replacements) for arg in e.args))
+
+
+def _evaluating_the_original(original, kind):
+    """
+    >>> from enum import Enum
+    >>> from exprcore.core import extend_kind, extended
+    >>> from exprcore_numbers import Add, Lt, NumberKind
+    >>> More = extend_kind("More", NumberKind, Enum("Other", "other"))
+    >>> other = More(list(More.literals[-1])[0])
+    >>> evaluate(extended(Add, More), [More(1), More(2)]), evaluate(extended(Lt, More), [More(1), More(2)])
+    (More(3), BoolKind(True))
+    >>> evaluate(extended(Add, More), [More(1), other]) is None
+    True
+    """
+    base = base_kind(kind)
+
+    def evaluate_literals(*args):
+        if any(arg.kind is kind and type(arg.value) not in base.literals for arg in args):
+            return None
+        result = evaluate(original, [base(arg.value) if arg.kind is kind else arg for arg in args])
+        return kind(result.value) if result is not None and result.kind is base else result
+
+    return evaluate_literals
 
 
 def evaluate(head, args):
@@ -159,6 +193,8 @@ def evaluate(head, args):
         if not (isinstance(arg, Literal) and arg.kind is kind):
             raise TypeError(f"evaluate of {head!r} expects a literal of {kind!r}, got {arg!r}")
     evaluate_literals = _evaluations.get(head)
+    if evaluate_literals is None and extended_from(head) is not None:
+        evaluate_literals = _evaluating_the_original(*extended_from(head))
     if evaluate_literals is None:
         return None
     result = evaluate_literals(*args)

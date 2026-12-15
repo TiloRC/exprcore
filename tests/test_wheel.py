@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-PACKAGES = ["exprcore", "exprcore_logic", "exprcore_numbers", "exprcore_matrices", "exprcore_extended_numbers"]
+PACKAGES = ["exprcore", "exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
 DIST_INFO = "exprcore-0.0.1.dist-info/"
 
 
@@ -36,4 +36,4 @@ def test_the_wheel_holds_the_modules_of_the_packages_the_compiled_module_and_the
     assert len(compiled) == 1
     assert {"METADATA", "WHEEL", "RECORD", "licenses/LICENSE"} <= dist_info <= {"METADATA", "WHEEL", "RECORD", "licenses/LICENSE", "sboms/exprcore.cyclonedx.json"}
     assert names - compiled - {DIST_INFO + name for name in dist_info} == modules
-    assert len(modules) == 28
+    assert len(modules) == 25

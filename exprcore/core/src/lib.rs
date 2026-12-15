@@ -1587,6 +1587,19 @@ fn set_operator(py: Python<'_>, function: &Bound<'_, PyAny>, symbol: &str) -> Py
     Ok(())
 }
 
+#[pyfunction(name = "_operators_of")]
+fn operators_of(py: Python<'_>, kind: &Bound<'_, PyAny>) -> PyResult<Vec<(&'static str, Py<PyAny>)>> {
+    let kind = expect_kind(kind)?;
+    let table = OPERATORS.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
+    let mut found: Vec<((usize, usize, usize), Py<PyAny>)> = table
+        .iter()
+        .filter(|((_, left, right), _)| *left == kind.id && (*right == kind.id || *right == NO_RIGHT_OPERAND))
+        .map(|(key, function)| (*key, function.clone_ref(py)))
+        .collect();
+    found.sort_by_key(|(key, _)| *key);
+    Ok(found.into_iter().map(|((operator, _, _), function)| (Operator::ALL[operator].symbol(), function)).collect())
+}
+
 #[pyfunction]
 fn symbol<'py>(name: &Bound<'py, PyAny>, kind: &Bound<'py, PyAny>) -> PyResult<Bound<'py, Expr>> {
     let Ok(name) = name.cast::<PyString>() else {
@@ -1868,6 +1881,7 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(declare_function, m)?)?;
     m.add_function(wrap_pyfunction!(declare_constant, m)?)?;
     m.add_function(wrap_pyfunction!(set_operator, m)?)?;
+    m.add_function(wrap_pyfunction!(operators_of, m)?)?;
     m.add_function(wrap_pyfunction!(symbol, m)?)?;
     m.add_function(wrap_pyfunction!(symbols, m)?)?;
     m.add_function(wrap_pyfunction!(declare_function_macro, m)?)?;

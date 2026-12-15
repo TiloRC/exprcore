@@ -3,14 +3,13 @@ import importlib
 import pkgutil
 
 import exprcore
-import exprcore_extended_numbers
 import exprcore_logic
 import exprcore_matrices
 import exprcore_numbers
 
 
 def test_docstring_examples_of_every_module():
-    packages = [exprcore, exprcore_logic, exprcore_numbers, exprcore_matrices, exprcore_extended_numbers]
+    packages = [exprcore, exprcore_logic, exprcore_numbers, exprcore_matrices]
     modules = packages + [
         importlib.import_module(info.name)
         for package in packages

@@ -6,15 +6,13 @@ from pathlib import Path
 from exprcore import core
 
 ROOT = Path(__file__).resolve().parent.parent
-MODULE_COUNTS = {
-    "exprcore": 13, "exprcore_logic": 1, "exprcore_numbers": 10, "exprcore_matrices": 1, "exprcore_extended_numbers": 3,
-}
+MODULE_COUNTS = {"exprcore": 13, "exprcore_logic": 1, "exprcore_numbers": 10, "exprcore_matrices": 1}
 LAYERS = ["exprcore.core", "exprcore.assumptions", "exprcore.rewriting", "exprcore.normalising"]
-PACKAGES_ABOVE_EXPRCORE = ["exprcore_logic", "exprcore_numbers", "exprcore_matrices", "exprcore_extended_numbers"]
+PACKAGES_ABOVE_EXPRCORE = ["exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
 HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE = {
     "exprcore.normalising._properties": {"_set_properties"},
 }
-PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {"exprcore.assumptions._extending": {"_compare_expressions"}}
+PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {}
 PRIVATE_NAMES_A_LAYER_GIVES_THE_LAYERS_ABOVE = {
     "exprcore.assumptions": {"_has_a_value", "_holds"},
     "exprcore.rewriting": {"_check_declared_function"},
@@ -145,7 +143,6 @@ def test_exprcore_declares_properties_with_the_packages_above_it_made_unimportab
     code = (
         "import sys\n"
         "sys.modules['exprcore_logic'] = sys.modules['exprcore_numbers'] = sys.modules['exprcore_matrices'] = None\n"
-        "sys.modules['exprcore_extended_numbers'] = None\n"
         "from exprcore.assumptions import BoolKind, declare_function, true\n"
         "from exprcore.core import Many\n"
         "from exprcore.normalising import declare_properties\n"
@@ -163,7 +160,9 @@ def test_importing_the_core_loads_no_other_module_of_exprcore_and_no_other_packa
         "print(*sorted(name for name in sys.modules if name.startswith('exprcore')))"
     )
     run = subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True)
-    assert run.stdout.split() == ["exprcore", "exprcore.core", "exprcore.core._compiled", "exprcore.core._lambdas"]
+    assert run.stdout.split() == [
+        "exprcore", "exprcore.core", "exprcore.core._compiled", "exprcore.core._extending", "exprcore.core._lambdas",
+    ]
 
 
 def test_a_module_inside_a_layer_is_imported_only_from_inside_that_layer():
@@ -219,12 +218,4 @@ def test_only_the_listed_modules_of_exprcore_numbers_import_calculus():
     assert set(imports_inside("exprcore_numbers.calculus", "exprcore_numbers")) == MAY_IMPORT_CALCULUS
     assert loaded_after("import sys, exprcore_numbers\nprint('exprcore_numbers.calculus' in sys.modules)") == [
         "False", "exprcore", "exprcore_logic", "exprcore_numbers",
-    ]
-
-
-def test_only_exprcore_extended_numbers_imports_exprcore_extended_numbers():
-    for package in ["exprcore_logic", "exprcore_numbers", "exprcore_matrices"]:
-        assert imports_inside("exprcore_extended_numbers", package) == {}, package
-    assert loaded_after("import sys, exprcore_extended_numbers") == [
-        "exprcore", "exprcore_extended_numbers", "exprcore_logic", "exprcore_numbers",
     ]
