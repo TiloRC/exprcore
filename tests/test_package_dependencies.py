@@ -6,13 +6,13 @@ from pathlib import Path
 from exprcore import core
 
 ROOT = Path(__file__).resolve().parent.parent
-MODULE_COUNTS = {"exprcore": 12, "exprcore_logic": 1, "exprcore_numbers": 10, "exprcore_matrices": 1}
+MODULE_COUNTS = {"exprcore": 13, "exprcore_logic": 1, "exprcore_numbers": 10, "exprcore_matrices": 1}
 LAYERS = ["exprcore.core", "exprcore.assumptions", "exprcore.rewriting", "exprcore.normalising"]
 PACKAGES_ABOVE_EXPRCORE = ["exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
 HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE = {
     "exprcore.normalising._properties": {"_set_properties"},
 }
-PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {}
+PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {"exprcore.assumptions._extending": {"_compare_expressions"}}
 PRIVATE_NAMES_A_LAYER_GIVES_THE_LAYERS_ABOVE = {
     "exprcore.assumptions": {"_has_a_value", "_holds"},
     "exprcore.rewriting": {"_check_declared_function"},

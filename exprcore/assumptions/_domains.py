@@ -58,16 +58,7 @@ def declare_function(name, *parameters, returns, domain, evaluate=None):
         if names.count(n) > 1:
             raise ValueError(f"{name} has two parameters named {n}")
 
-    if domain is None and name in names_awaiting_a_domain:
-        pass
-    elif not (isinstance(domain, Expr) and domain.kind is BoolKind):
-        raise TypeError(f"the domain of {name} must be a BoolKind expression, got {domain!r}")
-    else:
-        for e in _subexpressions(domain):
-            if e.is_symbol and e not in symbols:
-                raise ValueError(
-                    f"the domain of {name} mentions {e!r}, which is not one of its parameters"
-                )
+    _check_domain(name, domain, symbols)
 
     if evaluate is not None and not callable(evaluate):
         raise TypeError(f"evaluate of {name} must be a function of its literal arguments, got {evaluate!r}")
@@ -82,6 +73,18 @@ def declare_function(name, *parameters, returns, domain, evaluate=None):
     if evaluate is not None:
         _evaluations[function] = evaluate
     return function
+
+
+def _check_domain(name, domain, symbols):
+    if domain is None and name in names_awaiting_a_domain:
+        return
+    if not (isinstance(domain, Expr) and domain.kind is BoolKind):
+        raise TypeError(f"the domain of {name} must be a BoolKind expression, got {domain!r}")
+    for e in _subexpressions(domain):
+        if e.is_symbol and e not in symbols:
+            raise ValueError(
+                f"the domain of {name} mentions {e!r}, which is not one of its parameters"
+            )
 
 
 def _subexpressions(e):
