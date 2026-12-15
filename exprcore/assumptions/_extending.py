@@ -37,47 +37,92 @@ _OPERATORS = {
 
 
 def extend_kind(name, kind, literals, declarations, domains=None, print_literal=None, literal_sort_key=None):
-    """Declare a kind whose literals are those of kind and more, with a counterpart of each declaration of kind.
+    """Declare a kind that takes the literals of kind and more, and a counterpart over it of each of declarations.
+
+    Parameters
+    ==========
+
+    name : str
+        The name of the new kind.
+    kind : Kind
+        The kind to extend. It and what is declared over it stay as they are.
+    literals : type or tuple of types
+        The literal types the new kind takes besides those of kind.
+    declarations : iterable
+        The functions and function macros that take or return kind, and the
+        declared constants of kind, to give a counterpart. Any other object
+        is left out. A counterpart has the name of the original, and its
+        operator where the original has one.
+    domains : dict of function to condition, optional
+        The domain of the counterpart of a function in declarations, where it
+        is not to be the domain of the function. The condition is written
+        over kind, with symbols named as in function.names.
+    print_literal : callable, optional
+        Called as print_literal(value) for a value of a type in literals.
+        Returns the str it is printed as. Without it that is repr(value).
+    literal_sort_key : callable, optional
+        Called as literal_sort_key(value) for a value of a type in literals.
+        Returns the key that orders it among the values of those types, all
+        of which come after the literals of kind. Without it the key is value.
+
+    Returns
+    =======
+
+    tuple of Kind and dict
+        The new kind, and a dict from each of declarations that got a
+        counterpart to that counterpart.
 
     >>> from enum import Enum
     >>> from fractions import Fraction
-    >>> from exprcore.assumptions import domain, evaluate, true
+    >>> from exprcore.assumptions import domain, evaluate
     >>> from exprcore.core import literal_constant, symbol
     >>> import exprcore_numbers as numbers
     >>> class Unbounded(Enum):
     ...     infinity = "infinity"
+    >>> numbers.Pow.names, numbers.Pow.kind
+    (('base', 'exp'), FunctionKind((NumberKind, NumberKind), NumberKind))
+    >>> base, exp = symbol("base", numbers.NumberKind), symbol("exp", numbers.NumberKind)
     >>> WithInfinity, counterparts = extend_kind(
     ...     "WithInfinity", numbers.NumberKind, Unbounded,
     ...     [getattr(numbers, name) for name in numbers.__all__],
-    ...     domains={numbers.Pow: true}, print_literal=lambda value: value.value,
+    ...     domains={numbers.Pow: numbers.Ne(base, exp)}, print_literal=lambda value: value.value,
     ... )
     >>> Add, Pow, Sub, log, pi = (counterparts[f] for f in (numbers.Add, numbers.Pow, numbers.Sub, numbers.log, numbers.pi))
     >>> x, infinity = symbol("x", WithInfinity), literal_constant(Unbounded.infinity, WithInfinity)
     >>> x + infinity, (x - pi).head is Add, Add is numbers.Add, Add.kind
     (Add(x, infinity), True, False, FunctionKind((Many(WithInfinity),), WithInfinity))
+
+    Neither kind takes an expression of the other.
+
     >>> x + symbol("y", numbers.NumberKind)
     Traceback (most recent call last):
         ...
     TypeError: Add expects WithInfinity, got NumberKind: y
+    >>> numbers.Add(x, x)
+    Traceback (most recent call last):
+        ...
+    TypeError: Add expects NumberKind, got WithInfinity: x
 
     The literals of kind keep their standard form and their printing.
 
     >>> literal_constant(Fraction(4, 2), WithInfinity), literal_constant(Fraction(1, 2), WithInfinity)
     (2, Rational(1, 2))
 
-    A domain is carried over unless one is given.
+    The domain of a counterpart is over the new kind, whether carried over or given.
 
-    >>> domain(log), domain(log).args[0].kind, domain(numbers.Pow), domain(Pow)
-    (Ne(x, 0), WithInfinity, Or(Ne(base, 0), Gt(re(exp), 0)), true)
+    >>> domain(log), domain(Pow), {e.kind for e in (*domain(log).args, *domain(Pow).args)}
+    (Ne(x, 0), Ne(base, exp), {WithInfinity})
+    >>> domain(numbers.Pow)
+    Or(Ne(base, 0), Gt(re(exp), 0))
 
-    A counterpart evaluates where its arguments are literals of kind.
+    A counterpart evaluates only where each argument is a literal that kind takes.
 
     >>> evaluate(Add, [WithInfinity(1), WithInfinity(Fraction(1, 2))])
     WithInfinity(Fraction(3, 2))
     >>> evaluate(Add, [WithInfinity(1), WithInfinity(Unbounded.infinity)]) is None
     True
 
-    A declaration that needs another is refused without it.
+    The call is refused where a domain or the body of a macro uses a declaration that is not in declarations.
 
     >>> extend_kind("Broken", numbers.NumberKind, Unbounded, [numbers.log])
     Traceback (most recent call last):
