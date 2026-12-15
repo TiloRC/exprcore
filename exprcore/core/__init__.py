@@ -95,10 +95,12 @@ from ._compiled import (
     symbol,
     symbols,
 )
+from ._extending import base_kind, extend_kind, extended, extended_from
 from ._lambdas import Lambda, is_lambda
 
 __all__ = [
     "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Lambda", "Literal", "Many", "Symbol",
-    "accept_plain_values", "accepts_plain_values", "declare_constant", "declare_function", "declare_function_macro",
-    "declare_kind", "declare_kind_family", "is_lambda", "literal_constant", "set_operator", "symbol", "symbols",
+    "accept_plain_values", "accepts_plain_values", "base_kind", "declare_constant", "declare_function",
+    "declare_function_macro", "declare_kind", "declare_kind_family", "extend_kind", "extended", "extended_from",
+    "is_lambda", "literal_constant", "set_operator", "symbol", "symbols",
 ]

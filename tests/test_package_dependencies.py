@@ -6,7 +6,7 @@ from pathlib import Path
 from exprcore import core
 
 ROOT = Path(__file__).resolve().parent.parent
-MODULE_COUNTS = {"exprcore": 12, "exprcore_logic": 1, "exprcore_numbers": 10, "exprcore_matrices": 1}
+MODULE_COUNTS = {"exprcore": 13, "exprcore_logic": 1, "exprcore_numbers": 10, "exprcore_matrices": 1}
 LAYERS = ["exprcore.core", "exprcore.assumptions", "exprcore.rewriting", "exprcore.normalising"]
 PACKAGES_ABOVE_EXPRCORE = ["exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
 HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE = {
@@ -160,7 +160,9 @@ def test_importing_the_core_loads_no_other_module_of_exprcore_and_no_other_packa
         "print(*sorted(name for name in sys.modules if name.startswith('exprcore')))"
     )
     run = subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True)
-    assert run.stdout.split() == ["exprcore", "exprcore.core", "exprcore.core._compiled", "exprcore.core._lambdas"]
+    assert run.stdout.split() == [
+        "exprcore", "exprcore.core", "exprcore.core._compiled", "exprcore.core._extending", "exprcore.core._lambdas",
+    ]
 
 
 def test_a_module_inside_a_layer_is_imported_only_from_inside_that_layer():
