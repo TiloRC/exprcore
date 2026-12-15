@@ -160,4 +160,5 @@ of 0.
 
 `exprcore.core`, then `exprcore.assumptions`, then `exprcore.rewriting`, then `exprcore.normalising`: each imports only from the ones before it.
 `exprcore_logic`, `exprcore_numbers` and `exprcore_matrices` import from exprcore, and exprcore imports none of them.
+`exprcore_extended_numbers` imports from exprcore and `exprcore_numbers`, and none of them imports it.
 `tests/test_package_dependencies.py` checks this and lists each exception.
