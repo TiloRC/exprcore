@@ -7,6 +7,7 @@ from exprcore.core import (
     KindFamily,
     Lambda,
     Literal,
+    LiteralDeclaration,
     Many,
     Symbol,
     accept_plain_values,
@@ -15,8 +16,10 @@ from exprcore.core import (
     declare_function_macro,
     declare_kind,
     declare_kind_family,
+    declare_literal,
     is_lambda,
     literal_constant,
+    literal_declarations,
     set_operator,
     symbol,
     symbols,
@@ -30,9 +33,10 @@ from .kinds import *  # noqa: F403
 from .relational import *  # noqa: F403
 
 __all__ = [
-    "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Literal", "Symbol",
-    "accept_plain_values", "accepts_plain_values", "literal_constant", "declare_constant", "declare_function", "declare_function_macro", "declare_kind",
-    "declare_kind_family", "set_operator", "symbol", "symbols", "BoolKind", "Many", "Lambda", "is_lambda",
+    "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Literal", "LiteralDeclaration", "Symbol",
+    "accept_plain_values", "accepts_plain_values", "declare_constant", "declare_function", "declare_function_macro",
+    "declare_kind", "declare_kind_family", "declare_literal", "literal_constant", "literal_declarations",
+    "set_operator", "symbol", "symbols", "BoolKind", "Many", "Lambda", "is_lambda",
     *kinds.__all__,
     *arithmetic.__all__,
     *constants.__all__,

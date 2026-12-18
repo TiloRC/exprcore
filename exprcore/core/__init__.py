@@ -25,8 +25,9 @@ Calling a function macro builds its body with the arguments in place of its para
 
 A kind called with a value makes a literal, and literal_constant makes the leaf of an expression that holds one.
 
-    >>> from exprcore.core import Many, accepts_plain_values, literal_constant
-    >>> Count = declare_kind("Count", literals=int)
+    >>> from exprcore.core import Many, accepts_plain_values, declare_literal, literal_constant
+    >>> Count = declare_kind("Count")
+    >>> declare_literal(int, kind=Count)
     >>> Total = declare_function("Total", Many(Count), returns=Count, domain=true)
     >>> three, node, n = Count(3), literal_constant(3, Count), symbol("n", Count)
     >>> three, three.value, three.kind, node, node.head, node.literal, node.args
@@ -79,6 +80,7 @@ from ._compiled import (
     Kind,
     KindFamily,
     Literal,
+    LiteralDeclaration,
     Many,
     Symbol,
     _compare_expressions,
@@ -90,7 +92,9 @@ from ._compiled import (
     declare_function_macro,
     declare_kind,
     declare_kind_family,
+    declare_literal,
     literal_constant,
+    literal_declarations,
     set_operator,
     symbol,
     symbols,
@@ -98,7 +102,8 @@ from ._compiled import (
 from ._lambdas import Lambda, is_lambda
 
 __all__ = [
-    "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Lambda", "Literal", "Many", "Symbol",
-    "accept_plain_values", "accepts_plain_values", "declare_constant", "declare_function", "declare_function_macro",
-    "declare_kind", "declare_kind_family", "is_lambda", "literal_constant", "set_operator", "symbol", "symbols",
+    "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Lambda", "Literal", "LiteralDeclaration",
+    "Many", "Symbol", "accept_plain_values", "accepts_plain_values", "declare_constant", "declare_function",
+    "declare_function_macro", "declare_kind", "declare_kind_family", "declare_literal", "is_lambda",
+    "literal_constant", "literal_declarations", "set_operator", "symbol", "symbols",
 ]

@@ -1,9 +1,10 @@
 import pytest
 
 from exprcore.assumptions import BoolKind, declare_function, evaluate, true
-from exprcore.core import Many, declare_kind, literal_constant, symbol
+from exprcore.core import Many, declare_kind, declare_literal, literal_constant, symbol
 
-Hours = declare_kind("HoursOnAClock", literals=int)
+Hours = declare_kind("HoursOnAClock")
+declare_literal(int, kind=Hours)
 start = symbol("start", Hours)
 
 
