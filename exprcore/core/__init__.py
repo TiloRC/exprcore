@@ -25,8 +25,9 @@ Calling a function macro builds its body with the arguments in place of its para
 
 A kind called with a value makes a literal, and literal_constant makes the leaf of an expression that holds one.
 
-    >>> from exprcore.core import Many, accepts_plain_values, literal_constant
-    >>> Count = declare_kind("Count", literals=int)
+    >>> from exprcore.core import Many, accepts_plain_values, declare_literal, literal_constant
+    >>> Count = declare_kind("Count")
+    >>> declare_literal(int, kind=Count)
     >>> Total = declare_function("Total", Many(Count), returns=Count, domain=true)
     >>> three, node, n = Count(3), literal_constant(3, Count), symbol("n", Count)
     >>> three, three.value, three.kind, node, node.head, node.literal, node.args
@@ -59,6 +60,52 @@ A plain value is refused where an expression is expected until accept_plain_valu
     >>> Total(n, 3), Total(n, 3) == Total(n, node), accepts_plain_values(Count)
     (Total(n, 3), True, True)
 
+declare_literal adds an exact Python type to an existing kind, once per pair.
+
+    >>> declare_literal(str, kind=Count, input_only=True, convert=int)
+    >>> Total(n, "3"), Count("3"), Count.literals
+    (Total(n, 3), Count(3), (<class 'int'>,))
+    >>> declare_literal(int, kind=Count)
+    Traceback (most recent call last):
+        ...
+    ValueError: Count: a literal declaration for int already exists
+
+The expected kind selects the conversion, and the stored type selects the printer and sort key.
+
+    >>> Hour = declare_kind("Hour")
+    >>> declare_literal(int, kind=Hour, convert=lambda n: n % 24,
+    ...                 print_literal=lambda h: f"{h}h", literal_sort_key=lambda h: (h - 6) % 24)
+    >>> accept_plain_values(Hour)
+    >>> At = declare_function("At", Count, Hour, returns=Count, domain=true)
+    >>> At(25, 25), At(25, 25).args[1].literal
+    (At(25, 1h), Hour(1))
+    >>> literal_constant(25)
+    Traceback (most recent call last):
+        ...
+    TypeError: literal_constant: ambiguous kind for 25. Use literal_constant(value, kind)
+    >>> literal_constant(25, Count), literal_constant(25, Hour)
+    (25, 1h)
+
+literal_declarations returns a tuple of read-only declarations, including the input-only ones.
+
+    >>> from exprcore.core import literal_declarations
+    >>> [(d.kind, d.value_type, d.input_only) for d in literal_declarations(Count)]
+    [(Count, <class 'int'>, False), (Count, <class 'str'>, True)]
+    >>> hour, = literal_declarations(Hour)
+    >>> hour.convert(25), hour.print_literal(1), hour.literal_sort_key(6) < hour.literal_sort_key(1)
+    (1, '1h', True)
+
+Copying a representation to another kind supplies no evaluator or algebraic law.
+
+    >>> from exprcore.assumptions import evaluate
+    >>> Other = declare_kind("Other")
+    >>> for d in literal_declarations(Count):
+    ...     declare_literal(d.value_type, kind=Other, convert=d.convert, input_only=d.input_only,
+    ...                     print_literal=d.print_literal, literal_sort_key=d.literal_sort_key)
+    >>> Sum = declare_function("Sum", Many(Other), returns=Other, domain=true)
+    >>> Other("3"), evaluate(Sum, [Other("3"), Other(4)]) is None
+    (Other(3), True)
+
 set_operator reads the kinds of the two operands from the function or the function macro.
 
     >>> Vector = declare_kind("Vector")
@@ -79,6 +126,7 @@ from ._compiled import (
     Kind,
     KindFamily,
     Literal,
+    LiteralDeclaration,
     Many,
     Symbol,
     _compare_expressions,
@@ -90,7 +138,9 @@ from ._compiled import (
     declare_function_macro,
     declare_kind,
     declare_kind_family,
+    declare_literal,
     literal_constant,
+    literal_declarations,
     set_operator,
     symbol,
     symbols,
@@ -98,7 +148,8 @@ from ._compiled import (
 from ._lambdas import Lambda, is_lambda
 
 __all__ = [
-    "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Lambda", "Literal", "Many", "Symbol",
-    "accept_plain_values", "accepts_plain_values", "declare_constant", "declare_function", "declare_function_macro",
-    "declare_kind", "declare_kind_family", "is_lambda", "literal_constant", "set_operator", "symbol", "symbols",
+    "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Lambda", "Literal", "LiteralDeclaration",
+    "Many", "Symbol", "accept_plain_values", "accepts_plain_values", "declare_constant", "declare_function",
+    "declare_function_macro", "declare_kind", "declare_kind_family", "declare_literal", "is_lambda",
+    "literal_constant", "literal_declarations", "set_operator", "symbol", "symbols",
 ]

@@ -1,7 +1,7 @@
 import pytest
 
 from exprcore.assumptions import BoolKind, declare_function, false, true
-from exprcore.core import Lambda, Many, declare_kind, symbol, symbols
+from exprcore.core import Lambda, Many, declare_kind, declare_literal, symbol, symbols
 from exprcore.normalising import declare_properties, property_rules
 from exprcore_logic import And
 from exprcore_numbers import Add, Mul, NumberKind, Pow, log
@@ -12,9 +12,11 @@ term, factor = symbols("term factor", NumberKind)
 
 Word = declare_kind("WordDeclaredWithExpressions")
 a, word = symbols("a word", Word)
-Steps = declare_kind("StepsDeclaredWithExpressions", literals=int)
+Steps = declare_kind("StepsDeclaredWithExpressions")
+declare_literal(int, kind=Steps)
 steps = symbol("steps", Steps)
-Colours = declare_kind("ColoursDeclaredWithExpressions", literals=bytes)
+Colours = declare_kind("ColoursDeclaredWithExpressions")
+declare_literal(bytes, kind=Colours)
 
 
 def many(name, kind=Word):

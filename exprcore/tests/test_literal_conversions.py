@@ -4,14 +4,16 @@ from pathlib import Path
 import pytest
 
 from exprcore.assumptions import declare_function, true
-from exprcore.core import Many, declare_kind, literal_constant, symbol
+from exprcore.core import Many, declare_kind, declare_literal, literal_constant, symbol
 
 
 def write_as_degrees(value):
     return f"Degrees({value!r})"
 
 
-Angle = declare_kind("Angle", literals=int, print_literal=write_as_degrees, convert={float: round})
+Angle = declare_kind("Angle")
+declare_literal(int, kind=Angle, print_literal=write_as_degrees)
+declare_literal(float, kind=Angle, convert=round, input_only=True)
 Turn = declare_function("Turn", Many(Angle), returns=Angle, domain=true)
 
 
@@ -34,12 +36,15 @@ def test_a_value_whose_type_is_neither_a_literal_type_nor_in_convert_is_refused(
 
 
 def test_a_kind_with_int_and_fraction_literals_keeps_a_whole_fraction_unless_it_converts_it():
-    Ratio = declare_kind("RatioThatKeepsFractions", literals=(int, Fraction))
+    Ratio = declare_kind("RatioThatKeepsFractions")
+    declare_literal(int, kind=Ratio)
+    declare_literal(Fraction, kind=Ratio)
     assert repr(Ratio(Fraction(4, 2))) == "RatioThatKeepsFractions(Fraction(2, 1))"
 
 
 def test_print_literal_must_return_a_str():
-    Unprintable = declare_kind("Unprintable", literals=int, print_literal=lambda value: value)
+    Unprintable = declare_kind("Unprintable")
+    declare_literal(int, kind=Unprintable, print_literal=lambda value: value)
     with pytest.raises(TypeError, match=r"^Unprintable: print_literal turned 3 into 3, which is not a str$"):
         repr(literal_constant(3, Unprintable))
 
@@ -47,7 +52,7 @@ def test_print_literal_must_return_a_str():
 def test_print_literal_must_be_a_function():
     message = r"^Broken: print_literal must be a function from the value of a literal to a str, got 'Degrees'$"
     with pytest.raises(TypeError, match=message):
-        declare_kind("Broken", literals=int, print_literal="Degrees")
+        declare_literal(int, kind=declare_kind("Broken"), print_literal="Degrees")
 
 
 def test_the_compiled_core_does_not_mention_fractions():

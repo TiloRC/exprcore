@@ -5,7 +5,7 @@ import pytest
 from exprcore.assumptions import _has_a_value, true
 from exprcore.rewriting import rewrite, rule
 from exprcore_numbers import (
-    Add, E, Many, Mul, NumberKind, Pow, Rational, accept_plain_values, declare_function, declare_kind,
+    Add, E, Many, Mul, NumberKind, Pow, Rational, accept_plain_values, declare_function, declare_kind, declare_literal,
     literal_constant, sin, symbol,
 )
 from exprcore_numbers.arithmetic_rules import rules
@@ -72,7 +72,10 @@ def test_repr_of_a_rational_literal_too_long_to_print_raises_as_it_does_for_an_i
 
 
 def test_repr_of_a_fraction_literal_of_another_kind_is_the_repr_of_the_fraction():
-    Real = declare_kind("Real", literals=(int, float, Fraction))
+    Real = declare_kind("Real")
+    declare_literal(int, kind=Real)
+    declare_literal(float, kind=Real)
+    declare_literal(Fraction, kind=Real)
     Plus = declare_function("Plus", Many(Real), returns=Real, domain=true)
     r = symbol("r", Real)
     accept_plain_values(Real)
@@ -112,7 +115,8 @@ def test_a_fraction_argument_with_denominator_one_is_the_integer_literal():
 
 
 def test_denominator_one_stays_a_fraction_in_a_kind_without_int_literals():
-    OnlyFractions = declare_kind("OnlyFractions", literals=Fraction)
+    OnlyFractions = declare_kind("OnlyFractions")
+    declare_literal(Fraction, kind=OnlyFractions)
     assert repr(literal_constant(Fraction(2, 1), OnlyFractions)) == "Fraction(2, 1)"
 
 

@@ -6,7 +6,7 @@ import pytest
 from exprcore.assumptions import declare_function, evaluate, false, true
 from exprcore.core import (
     Expr, Kind, Literal, Many, accept_plain_values, accepts_plain_values, declare_function_macro, declare_kind,
-    literal_constant, set_operator, symbol,
+    declare_literal, literal_constant, set_operator, symbol,
 )
 from exprcore.rewriting import rewrite, rule
 from exprcore_logic import Or
@@ -29,7 +29,9 @@ def test_a_literal_has_none_of_the_attributes_of_an_expression():
 
 
 def test_literals_are_equal_by_kind_and_value():
-    Other = declare_kind("OtherKindOfLiteralTests", literals=(int, float))
+    Other = declare_kind("OtherKindOfLiteralTests")
+    declare_literal(int, kind=Other)
+    declare_literal(float, kind=Other)
     assert three == NumberKind(3) and hash(three) == hash(NumberKind(3)) and three is not NumberKind(3)
     assert three != NumberKind(4) and three != Other(3) and Other(1) != Other(1.0) and three != 3
     assert NumberKind(Fraction(6, 2)) == three and len({three, NumberKind(3), Other(3)}) == 2
@@ -68,8 +70,8 @@ def test_literal_constant_makes_the_leaf_from_a_value_and_a_kind_or_from_a_liter
 
 
 def test_literal_constant_refuses_what_it_cannot_read():
-    with pytest.raises(TypeError, match=r"^literal_constant expects a literal, or a value and a kind, got 3$"):
-        literal_constant(3)
+    with pytest.raises(TypeError, match=r"^literal_constant expects a literal, or a value and a kind, got None$"):
+        literal_constant(None)
     with pytest.raises(TypeError, match=r"^literal_constant expects a literal of BoolKind, got NumberKind\(3\)$"):
         literal_constant(three, BoolKind)
     with pytest.raises(TypeError, match=r"^NumberKind takes a literal of type int or Fraction, got float: 0.5$"):
@@ -110,8 +112,11 @@ def test_what_takes_expressions_gives_expressions_and_evaluate_takes_and_gives_l
         evaluate(Add, [three, node])
 
 
-Length = declare_kind("LengthOfLiteralTests", literals=(int, float), convert={float: round})
-Weight = declare_kind("WeightOfLiteralTests", literals=int)
+Length = declare_kind("LengthOfLiteralTests")
+declare_literal(int, kind=Length)
+declare_literal(float, kind=Length, convert=round)
+Weight = declare_kind("WeightOfLiteralTests")
+declare_literal(int, kind=Weight)
 Join = declare_function("JoinOfLiteralTests", Many(Length), returns=Length, domain=true)
 Load = declare_function("LoadOfLiteralTests", Length, Weight, returns=Weight, domain=true)
 Twice = declare_function_macro("TwiceOfLiteralTests", symbol("a", Length), body=Join(symbol("a", Length), symbol("a", Length)))
@@ -160,7 +165,9 @@ def test_whether_plain_values_are_accepted_is_not_kept_on_the_kind():
 
 
 def test_accepting_plain_values_for_some_kinds_leaves_every_other_kind_as_it_was():
-    kinds = [declare_kind(f"Kind{position}OfManyOfLiteralTests", literals=int) for position in range(300)]
+    kinds = [declare_kind(f"Kind{position}OfManyOfLiteralTests") for position in range(300)]
+    for kind in kinds:
+        declare_literal(int, kind=kind)
     assert not any(accepts_plain_values(kind) for kind in kinds)
     for kind in kinds[::7]:
         accept_plain_values(kind)
@@ -172,7 +179,8 @@ def test_accepting_plain_values_for_some_kinds_leaves_every_other_kind_as_it_was
         Take(1, 2)
 
 
-Word = declare_kind("WordOfLiteralTests", literals=str)
+Word = declare_kind("WordOfLiteralTests")
+declare_literal(str, kind=Word)
 Concat = declare_function("ConcatOfLiteralTests", Many(Word), returns=Word, domain=true)
 set_operator(Concat, "+")
 

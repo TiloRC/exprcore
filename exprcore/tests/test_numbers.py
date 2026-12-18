@@ -5,20 +5,22 @@ import pytest
 from exprcore.assumptions import true
 from exprcore_logic import And
 from exprcore_numbers import BoolKind, NumberKind, Symbol, declare_function, declare_kind, symbol, symbols
-from exprcore.core import literal_constant
+from exprcore.core import declare_literal, literal_constant
 
 x, y = symbols("x y", NumberKind)
 p = symbol("p", BoolKind)
 
 
-def test_a_kind_declares_its_literal_types():
+def test_literal_types_in_declaration_order():
     assert NumberKind.literals == (int, Fraction) and BoolKind.literals == (bool,)
-    assert declare_kind("K", literals=(int, float)).literals == (int, float)
     assert nr.FunctionKind((NumberKind,), NumberKind).literals == ()
     assert nr.declare_kind_family("Box")(NumberKind).literals == ()
-    assert declare_kind("S", literals=(int, str)).literals == (int, str)
-    with pytest.raises(TypeError, match="^T: literals must be a type or a tuple of types, got 3$"):
-        declare_kind("T", literals=3)
+    K = declare_kind("K")
+    declare_literal(int, kind=K)
+    declare_literal(str, kind=K)
+    assert K.literals == (int, str)
+    with pytest.raises(TypeError, match="^K: expected a literal type, got 3$"):
+        declare_literal(3, kind=K)
 
 
 def test_literal_constant_makes_a_leaf_that_holds_a_literal():
@@ -38,7 +40,9 @@ def test_literal_constant_equality_and_hash():
     assert literal_constant(3, NumberKind) == literal_constant(3, NumberKind) and hash(literal_constant(3, NumberKind)) == hash(literal_constant(3, NumberKind))
     assert literal_constant(3, NumberKind) != symbol("3", NumberKind) and (literal_constant(3, NumberKind) == 3) is False
     assert literal_constant(10**30, NumberKind) == literal_constant(10**30, NumberKind)
-    Other = declare_kind("Other", literals=(int, float))
+    Other = declare_kind("Other")
+    declare_literal(int, kind=Other)
+    declare_literal(float, kind=Other)
     assert Other(3) != literal_constant(3, NumberKind)
     assert Other(1) != Other(1.0)
     assert len({literal_constant(1, NumberKind), literal_constant(1, NumberKind), Other(1), Other(1.0)}) == 3

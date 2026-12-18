@@ -9,7 +9,7 @@ import pytest
 from exprcore.assumptions import true
 from exprcore.rewriting import rewrite, rule
 from exprcore_numbers import (
-    Add, Lambda, NumberKind, declare_function, declare_kind, literal_constant, sin, symbol, symbols,
+    Add, Lambda, NumberKind, declare_function, declare_kind, declare_literal, literal_constant, sin, symbol, symbols,
 )
 from exprcore_numbers.arithmetic_rules import rules
 from exprcore_numbers.lean import to_lean
@@ -266,7 +266,8 @@ class Tally:
         return 0
 
 
-TallyKind = declare_kind("TallyKind", literals=Tally)
+TallyKind = declare_kind("TallyKind")
+declare_literal(Tally, kind=TallyKind)
 grow = declare_function("grow", TallyKind, returns=TallyKind, domain=true)
 
 

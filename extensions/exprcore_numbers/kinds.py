@@ -1,6 +1,6 @@
 from fractions import Fraction
 
-from exprcore.core import declare_kind, literal_constant
+from exprcore.core import declare_kind, declare_literal, literal_constant
 
 __all__ = ["NumberKind", "Rational"]
 
@@ -15,17 +15,16 @@ def _turn_whole_fraction_into_int(value):
 
 def _write_as_rational(value):
     """
-    >>> _write_as_rational(Fraction(-1, 2)), _write_as_rational(3)
-    ('Rational(-1, 2)', '3')
+    >>> _write_as_rational(Fraction(-1, 2))
+    'Rational(-1, 2)'
     """
-    if type(value) is Fraction:
-        return f"Rational({value.numerator!r}, {value.denominator!r})"
-    return repr(value)
+    return f"Rational({value.numerator!r}, {value.denominator!r})"
 
 
-NumberKind = declare_kind(
-    "NumberKind", literals=(int, Fraction), convert={Fraction: _turn_whole_fraction_into_int},
-    print_literal=_write_as_rational,
+NumberKind = declare_kind("NumberKind")
+declare_literal(int, kind=NumberKind)
+declare_literal(
+    Fraction, kind=NumberKind, convert=_turn_whole_fraction_into_int, print_literal=_write_as_rational,
 )
 
 

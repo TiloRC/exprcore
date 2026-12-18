@@ -5,7 +5,7 @@ import pytest
 from exprcore.assumptions import false, true
 from exprcore.core import literal_constant
 from exprcore_logic import And, Not, Or
-from exprcore_numbers import BoolKind, NumberKind, declare_kind, symbol
+from exprcore_numbers import BoolKind, NumberKind, declare_kind, declare_literal, symbol
 from exprcore_numbers.lean import to_lean
 
 x, p = symbol("x", NumberKind), symbol("p", BoolKind)
@@ -101,5 +101,6 @@ def test_a_declared_kind_rejects_a_python_bool():
 
 
 def test_a_kind_with_bool_literals_prints_them_as_python_does():
-    Bit = declare_kind("BitKind", literals=bool)
+    Bit = declare_kind("BitKind")
+    declare_literal(bool, kind=Bit)
     assert (Bit(True).value, repr(Bit(True)), repr(literal_constant(True, Bit))) == (True, "BitKind(True)", "True")

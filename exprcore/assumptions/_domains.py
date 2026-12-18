@@ -132,8 +132,9 @@ def evaluate(head, args):
         evaluate(*args). None if head was declared without evaluate.
 
     >>> from exprcore.assumptions import true
-    >>> from exprcore.core import Many, declare_kind, literal_constant, symbol
-    >>> Count = declare_kind("Count", literals=int)
+    >>> from exprcore.core import Many, declare_kind, declare_literal, literal_constant, symbol
+    >>> Count = declare_kind("Count")
+    >>> declare_literal(int, kind=Count)
     >>> count_terms, count_terms_as_int = lambda *terms: Count(len(terms)), lambda *terms: len(terms)
     >>> Size = declare_function("Size", Many(Count), returns=Count, domain=true, evaluate=count_terms)
     >>> evaluate(Size, [Count(5), Count(7)])

@@ -7,7 +7,7 @@ from exprcore_numbers import (
 )
 from exprcore.assumptions import evaluate
 from exprcore_numbers._numbers import MAX_BITS
-from exprcore.core import symbol
+from exprcore.core import declare_literal, symbol
 
 true, false = BoolKind(True), BoolKind(False)
 
@@ -187,7 +187,8 @@ def test_a_literal_of_another_kind_is_refused():
 
 
 def test_a_literal_of_another_kind_is_refused_before_add_could_evaluate_it():
-    Float = declare_kind("FloatForEvaluation", literals=float)
+    Float = declare_kind("FloatForEvaluation")
+    declare_literal(float, kind=Float)
     with pytest.raises(TypeError, match=r"^Add expects NumberKind, got FloatForEvaluation: 0.5$"):
         Add(literal_constant(0.5, Float), literal_constant(0.5, Float))
 
