@@ -116,6 +116,25 @@ def _replace(e, replacements):
 
 
 def declare_evaluation(head, evaluator):
+    """Declare how evaluate computes a literal for head.
+
+    Parameters
+    ==========
+
+    head : function
+        A declared function. A second declaration for the same head raises ValueError.
+    evaluator : callable
+        Called as evaluator(*args) with the literals passed to evaluate.
+        Return a literal of head.kind.output or None.
+
+    >>> from exprcore.assumptions import BoolKind, declare_evaluation, declare_function, evaluate, true
+    >>> Flip = declare_function("Flip", BoolKind, returns=BoolKind, domain=true)
+    >>> evaluate(Flip, [BoolKind(True)]) is None
+    True
+    >>> declare_evaluation(Flip, lambda p: BoolKind(not p.value))
+    >>> Flip(true), evaluate(Flip, [BoolKind(True)])
+    (Flip(true), BoolKind(False))
+    """
     if not _is_declared_function(head):
         raise TypeError(f"declare_evaluation expects a declared function, got {head!r}")
     if head in _evaluations:
@@ -126,23 +145,28 @@ def declare_evaluation(head, evaluator):
 
 
 def evaluate(head, args):
-    """The literal that head applied to the literals args is equal to, or None where there is none.
+    """Evaluate head on literal arguments.
 
-    Args:
-        head: A function.
-        args: Literals of the kinds that head takes.
+    Parameters
+    ==========
 
-    Returns:
-        What the evaluator given to declare_evaluation for head returns when called as
-        evaluator(*args). None if no evaluator was declared for head.
+    head : function
+        A declared function.
+    args : sequence of literals
+        Literals of the kinds that head takes.
 
-    >>> from exprcore.assumptions import true
-    >>> from exprcore.core import Many, declare_kind, declare_literal, literal_constant, symbol
+    Returns
+    =======
+
+    literal or None
+        The result of evaluator(*args), or None if no evaluator was declared.
+
+    >>> from exprcore.assumptions import declare_evaluation, declare_function, evaluate, true
+    >>> from exprcore.core import Many, declare_kind, declare_literal, literal_constant
     >>> Count = declare_kind("Count")
     >>> declare_literal(int, kind=Count)
-    >>> count_terms, count_terms_as_int = lambda *terms: Count(len(terms)), lambda *terms: len(terms)
     >>> Size = declare_function("Size", Many(Count), returns=Count, domain=true)
-    >>> declare_evaluation(Size, count_terms)
+    >>> declare_evaluation(Size, lambda *terms: Count(len(terms)))
     >>> evaluate(Size, [Count(5), Count(7)])
     Count(2)
     >>> evaluate(Size, [Count(5), literal_constant(7, Count)])
@@ -150,7 +174,7 @@ def evaluate(head, args):
         ...
     TypeError: evaluate of Size expects a literal of Count, got 7
     >>> Length = declare_function("Length", Many(Count), returns=Count, domain=true)
-    >>> declare_evaluation(Length, count_terms_as_int)
+    >>> declare_evaluation(Length, lambda *terms: len(terms))
     >>> evaluate(Length, [Count(5), Count(7)])
     Traceback (most recent call last):
         ...
