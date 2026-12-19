@@ -25,7 +25,7 @@ A domain must be a BoolKind expression whose symbols are all parameters.
         ...
     ValueError: the domain of f mentions y, which is not one of its parameters
 
-A function declared with evaluate is evaluated on literals and gives a literal.
+evaluate takes literals and gives a literal or None.
 
     >>> from fractions import Fraction
     >>> from exprcore_numbers import Add, Lt
@@ -39,7 +39,7 @@ from exprcore.core import Expr, Literal, Many, symbol
 
 from ._booleans import BoolKind
 
-__all__ = ["declare_function", "domain", "domain_of", "evaluate", "names_awaiting_a_domain"]
+__all__ = ["declare_evaluation", "declare_function", "domain", "domain_of", "evaluate", "names_awaiting_a_domain"]
 
 _domains = {}
 _evaluations = {}
@@ -47,7 +47,7 @@ _evaluations = {}
 names_awaiting_a_domain = set()
 
 
-def declare_function(name, *parameters, returns, domain, evaluate=None):
+def declare_function(name, *parameters, returns, domain):
     symbols = [p for p in parameters if isinstance(p, Expr) and p.is_symbol]
     if symbols and len(symbols) != len(parameters):
         raise TypeError(
@@ -69,9 +69,6 @@ def declare_function(name, *parameters, returns, domain, evaluate=None):
                     f"the domain of {name} mentions {e!r}, which is not one of its parameters"
                 )
 
-    if evaluate is not None and not callable(evaluate):
-        raise TypeError(f"evaluate of {name} must be a function of its literal arguments, got {evaluate!r}")
-
     if symbols:
         parameters = [symbol.kind for symbol in symbols]
     function = core.declare_function(
@@ -79,8 +76,6 @@ def declare_function(name, *parameters, returns, domain, evaluate=None):
     )
     if domain is not None:
         _domains[function] = domain
-    if evaluate is not None:
-        _evaluations[function] = evaluate
     return function
 
 
@@ -120,6 +115,16 @@ def _replace(e, replacements):
     return _replace(e.head, replacements)(*(_replace(arg, replacements) for arg in e.args))
 
 
+def declare_evaluation(head, evaluator):
+    if not _is_declared_function(head):
+        raise TypeError(f"declare_evaluation expects a declared function, got {head!r}")
+    if head in _evaluations:
+        raise ValueError(f"an evaluator for {head!r} is already declared")
+    if not callable(evaluator):
+        raise TypeError(f"the evaluator for {head!r} must be callable, got {evaluator!r}")
+    _evaluations[head] = evaluator
+
+
 def evaluate(head, args):
     """The literal that head applied to the literals args is equal to, or None where there is none.
 
@@ -128,22 +133,24 @@ def evaluate(head, args):
         args: Literals of the kinds that head takes.
 
     Returns:
-        What the evaluate given to declare_function for head returns when called as
-        evaluate(*args). None if head was declared without evaluate.
+        What the evaluator given to declare_evaluation for head returns when called as
+        evaluator(*args). None if no evaluator was declared for head.
 
     >>> from exprcore.assumptions import true
     >>> from exprcore.core import Many, declare_kind, declare_literal, literal_constant, symbol
     >>> Count = declare_kind("Count")
     >>> declare_literal(int, kind=Count)
     >>> count_terms, count_terms_as_int = lambda *terms: Count(len(terms)), lambda *terms: len(terms)
-    >>> Size = declare_function("Size", Many(Count), returns=Count, domain=true, evaluate=count_terms)
+    >>> Size = declare_function("Size", Many(Count), returns=Count, domain=true)
+    >>> declare_evaluation(Size, count_terms)
     >>> evaluate(Size, [Count(5), Count(7)])
     Count(2)
     >>> evaluate(Size, [Count(5), literal_constant(7, Count)])
     Traceback (most recent call last):
         ...
     TypeError: evaluate of Size expects a literal of Count, got 7
-    >>> Length = declare_function("Length", Many(Count), returns=Count, domain=true, evaluate=count_terms_as_int)
+    >>> Length = declare_function("Length", Many(Count), returns=Count, domain=true)
+    >>> declare_evaluation(Length, count_terms_as_int)
     >>> evaluate(Length, [Count(5), Count(7)])
     Traceback (most recent call last):
         ...
