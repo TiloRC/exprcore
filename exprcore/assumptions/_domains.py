@@ -148,6 +148,30 @@ def declare_literal_evaluator(head, evaluator):
 
 
 def literal_evaluator(head):
+    """Look up the literal evaluator for head.
+
+    Parameters
+    ==========
+
+    head : function
+        A declared function.
+
+    Returns
+    =======
+
+    callable or None
+        The callable passed to declare_literal_evaluator, or None if none was declared.
+
+    >>> from exprcore.assumptions import BoolKind, declare_function, declare_literal_evaluator, literal_evaluator, true
+    >>> Keep = declare_function("Keep", BoolKind, returns=BoolKind, domain=true)
+    >>> literal_evaluator(Keep) is None
+    True
+    >>> def keep(p):
+    ...     return p
+    >>> declare_literal_evaluator(Keep, keep)
+    >>> literal_evaluator(Keep) is keep
+    True
+    """
     if not _is_declared_function(head):
         raise TypeError(f"literal_evaluator expects a declared function, got {head!r}")
     return _literal_evaluators.get(head)
@@ -168,7 +192,8 @@ def evaluate_literals(head, args):
     =======
 
     literal or None
-        The result of evaluator(*args), or None if no evaluator was declared.
+        The result of evaluator(*args) for evaluator = literal_evaluator(head),
+        or None if no evaluator was declared.
 
     >>> from exprcore.assumptions import declare_function, declare_literal_evaluator, evaluate_literals, true
     >>> from exprcore.core import Many, declare_kind, declare_literal, literal_constant
