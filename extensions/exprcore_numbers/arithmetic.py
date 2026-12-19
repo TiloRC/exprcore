@@ -17,7 +17,7 @@ Sub, Div and Neg are function macros, so no node is built for them.
     True
 """
 
-from exprcore.assumptions import declare_evaluation, declare_function, true
+from exprcore.assumptions import declare_function, declare_literal_evaluator, true
 from exprcore.core import Many, declare_function_macro, literal_constant, set_operator, symbols
 from exprcore.normalising import declare_properties
 from exprcore_logic import Or
@@ -40,9 +40,9 @@ Pow = declare_function(
     "Pow", base, exponent, returns=NumberKind,
     domain=Or(Ne(base, zero), Gt(re(exponent), zero)),
 )
-declare_evaluation(Add, add_literals)
-declare_evaluation(Mul, multiply_literals)
-declare_evaluation(Pow, raise_literal_to_power)
+declare_literal_evaluator(Add, add_literals)
+declare_literal_evaluator(Mul, multiply_literals)
+declare_literal_evaluator(Pow, raise_literal_to_power)
 
 declare_properties(
     Add, is_associative=True, is_commutative=True, identity_element=zero,

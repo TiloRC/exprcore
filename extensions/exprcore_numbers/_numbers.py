@@ -1,17 +1,17 @@
 """Exact arithmetic on number literals.
 
     >>> from exprcore_numbers import Add, Lt, Mul, NumberKind, Pow
-    >>> from exprcore.assumptions import evaluate
+    >>> from exprcore.assumptions import evaluate_literals
     >>> half, zero, two = NumberKind(Fraction(1, 2)), NumberKind(0), NumberKind(2)
-    >>> evaluate(Add, [half, two]), evaluate(Mul, [half, two]), evaluate(Pow, [half, two])
+    >>> evaluate_literals(Add, [half, two]), evaluate_literals(Mul, [half, two]), evaluate_literals(Pow, [half, two])
     (NumberKind(Fraction(5, 2)), NumberKind(1), NumberKind(Fraction(1, 4)))
-    >>> evaluate(Lt, [half, two]), evaluate(Pow, [two, NumberKind(-1)])
+    >>> evaluate_literals(Lt, [half, two]), evaluate_literals(Pow, [two, NumberKind(-1)])
     (BoolKind(True), NumberKind(Fraction(1, 2)))
-    >>> evaluate(Pow, [zero, zero]), evaluate(Pow, [two, half])
+    >>> evaluate_literals(Pow, [zero, zero]), evaluate_literals(Pow, [two, half])
     (None, None)
-    >>> evaluate(Pow, [two, NumberKind(MAX_BITS)]) == NumberKind(2**MAX_BITS)
+    >>> evaluate_literals(Pow, [two, NumberKind(MAX_BITS)]) == NumberKind(2**MAX_BITS)
     True
-    >>> evaluate(Pow, [two, NumberKind(MAX_BITS + 1)]) is None
+    >>> evaluate_literals(Pow, [two, NumberKind(MAX_BITS + 1)]) is None
     True
 """
 
