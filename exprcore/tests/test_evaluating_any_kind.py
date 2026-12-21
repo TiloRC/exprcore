@@ -1,7 +1,7 @@
 import pytest
 
 from exprcore.assumptions import (
-    BoolKind, evaluate_literals, literal_evaluator, register_literal_evaluator,
+    BoolKind, evaluate_literals, register_literal_evaluator,
 )
 from exprcore.core import Many, declare_function, declare_kind, declare_literal, literal_constant, symbol
 
@@ -27,13 +27,13 @@ def test_an_existing_function_can_have_an_evaluator_registered_once():
         return Hours(hour.value + 1)
 
     Tick = declare_function("Tick", start, returns=Hours)
-    assert literal_evaluator(Tick) is None
+    assert Tick.literal_evaluator is None
     assert evaluate_literals(Tick, [Hours(3)]) is None
     register_literal_evaluator(Tick, tick)
-    assert literal_evaluator(Tick) is tick
+    assert Tick.literal_evaluator is tick
     with pytest.raises(ValueError, match=r"^an evaluator for Tick is already registered$"):
         register_literal_evaluator(Tick, lambda hour: None)
-    assert literal_evaluator(Tick) is tick
+    assert Tick.literal_evaluator is tick
     assert evaluate_literals(Tick, [Hours(3)]) == Hours(4)
 
 
@@ -75,9 +75,9 @@ def test_register_literal_evaluator_requires_a_declared_function():
         register_literal_evaluator(start, turn_the_clock)
 
 
-def test_literal_evaluator_requires_a_declared_function():
-    with pytest.raises(TypeError, match=r"^literal_evaluator expects a declared function, got start$"):
-        literal_evaluator(start)
+def test_evaluate_literals_requires_a_declared_function():
+    with pytest.raises(TypeError, match=r"^evaluate_literals expects a declared function, got start$"):
+        evaluate_literals(start, [])
 
 
 def test_the_evaluator_must_be_callable():

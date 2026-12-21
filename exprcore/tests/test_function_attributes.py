@@ -1,7 +1,7 @@
 import pytest
 
 from exprcore.assumptions import (
-    BoolKind, domain, domain_of, evaluate_literals, literal_evaluator, register_domain, register_literal_evaluator, true,
+    BoolKind, domain_of, evaluate_literals, register_domain, register_literal_evaluator, true,
 )
 from exprcore.core import Lambda, declare_function, symbol
 from exprcore.normalising import register_properties
@@ -10,8 +10,7 @@ from exprcore_numbers import Add, NumberKind
 
 def test_registered_information_is_visible_on_the_function():
     assert {"domain", "literal_evaluator", "properties"} <= set(dir(Add))
-    assert Add.domain is domain(Add) is true
-    assert Add.literal_evaluator is literal_evaluator(Add)
+    assert Add.domain is true
     assert Add.literal_evaluator(NumberKind(2), NumberKind(3)) == NumberKind(5)
     assert Add.properties.is_commutative
 

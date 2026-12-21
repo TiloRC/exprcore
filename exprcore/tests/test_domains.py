@@ -1,5 +1,5 @@
 import pytest
-from exprcore.assumptions import domain, domain_of, false, register_domain, true
+from exprcore.assumptions import domain_of, false, register_domain, true
 from exprcore.core import declare_function, literal_constant
 from exprcore.rewriting import rewrite
 from exprcore_numbers import BoolKind, Eq, Lambda, Lt, Ne, NumberKind, Pow, log, sin, symbol, symbols, tan
@@ -10,12 +10,12 @@ x, y = symbols("x y", NumberKind)
 
 
 def test_registered_domains():
-    assert domain(sin) == true
-    assert repr(domain(log)) == "Ne(x, 0)"
-    assert repr(domain(tan)) == "Ne(cos(x), 0)"
-    assert repr(domain(Lt)) == "And(Eq(re(lhs), lhs), Eq(re(rhs), rhs))"
-    assert domain(Derivative) == true and domain(Lambda(x, x).head) is None
-    assert domain(Integral) is None
+    assert sin.domain == true
+    assert repr(log.domain) == "Ne(x, 0)"
+    assert repr(tan.domain) == "Ne(cos(x), 0)"
+    assert repr(Lt.domain) == "And(Eq(re(lhs), lhs), Eq(re(rhs), rhs))"
+    assert Derivative.domain == true and Lambda(x, x).head.domain is None
+    assert Integral.domain is None
 
 
 def test_the_domain_of_an_application():
@@ -31,25 +31,25 @@ def test_the_domain_of_an_application():
 def test_an_application_gets_its_domain_when_the_head_does():
     f = declare_function("f", NumberKind, returns=NumberKind)
     e = f(y)
-    assert domain(f) is None and domain_of(e) is None
+    assert f.domain is None and domain_of(e) is None
     assert rewrite(e * 0, rules, ask=lambda condition: True) == e * 0
     condition = Ne(x, 0)
     register_domain(f, condition, parameters=(x,))
     assert f.names == ()
-    assert domain(f) is condition
+    assert f.domain is condition
     assert domain_of(e) == Ne(y, 0)
     assert rewrite(e * 0, rules) == e * 0
     assert rewrite(e * 0, rules, ask=lambda c: c == Ne(y, 0)) == literal_constant(0, NumberKind)
     with pytest.raises(ValueError, match="a domain for f is already registered"):
         register_domain(f, true)
-    assert domain(f) is condition and domain_of(e) == Ne(y, 0)
+    assert f.domain is condition and domain_of(e) == Ne(y, 0)
 
 
 def test_domains_belong_to_functions_even_when_the_names_are_the_same():
     total, nowhere, unknown = [declare_function("f", NumberKind, returns=NumberKind) for _ in range(3)]
     register_domain(total, true)
     register_domain(nowhere, false)
-    assert [domain(f) for f in (total, nowhere, unknown)] == [true, false, None]
+    assert [f.domain for f in (total, nowhere, unknown)] == [true, false, None]
     assert [domain_of(f(x)) for f in (total, nowhere, unknown)] == [true, false, None]
 
 
@@ -72,9 +72,9 @@ def test_what_register_domain_refuses():
         register_domain(declare_function("f", NumberKind, returns=NumberKind), Ne(x, 0))
     with pytest.raises(TypeError, match="register_domain expects a declared function, got x"):
         register_domain(x, true)
-    with pytest.raises(TypeError, match="domain expects a declared function, got x"):
-        domain(x)
-    assert domain(f) is None
+    with pytest.raises(AttributeError):
+        x.domain
+    assert f.domain is None
     register_domain(f, Ne(x, 0))
     assert domain_of(f(y)) == Ne(y, 0)
 
