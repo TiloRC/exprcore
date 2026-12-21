@@ -97,13 +97,13 @@ literal_declarations returns a tuple of read-only declarations, including the in
 
 Copying a representation to another kind supplies no evaluator or algebraic law.
 
-    >>> from exprcore.assumptions import evaluate
+    >>> from exprcore.assumptions import evaluate_literals
     >>> Other = declare_kind("Other")
     >>> for d in literal_declarations(Count):
     ...     declare_literal(d.value_type, kind=Other, convert=d.convert, input_only=d.input_only,
     ...                     print_literal=d.print_literal, literal_sort_key=d.literal_sort_key)
     >>> Sum = declare_function("Sum", Many(Other), returns=Other, domain=true)
-    >>> Other("3"), evaluate(Sum, [Other("3"), Other(4)]) is None
+    >>> Other("3"), evaluate_literals(Sum, [Other("3"), Other(4)]) is None
     (Other(3), True)
 
 set_operator reads the kinds of the two operands from the function or the function macro.

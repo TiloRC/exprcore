@@ -3,7 +3,7 @@ import sys
 from fractions import Fraction
 
 import pytest
-from exprcore.assumptions import declare_function, evaluate, false, true
+from exprcore.assumptions import declare_function, evaluate_literals, false, true
 from exprcore.core import (
     Expr, Kind, Literal, Many, accept_plain_values, accepts_plain_values, declare_function_macro, declare_kind,
     declare_literal, literal_constant, set_operator, symbol,
@@ -102,14 +102,15 @@ def test_a_literal_constant_is_an_operand_and_an_argument():
     assert repr(Or(x < y, literal_constant(True, BoolKind))) == "Or(Lt(x, y), true)"
 
 
-def test_what_takes_expressions_gives_expressions_and_evaluate_takes_and_gives_literals():
+def test_rewrite_works_on_expressions_and_evaluate_literals_on_literals():
     one = literal_constant(1, NumberKind)
     rewritten = rewrite(x * 0 + one * one, rules)
     assert rewritten == one and isinstance(rewritten, Expr) and rewritten.is_literal_constant
-    assert evaluate(Add, [three, NumberKind(4)]) == NumberKind(7) and evaluate(Lt, [three, NumberKind(4)]) == BoolKind(True)
-    assert evaluate(Lt, [three, three]) != false
-    with pytest.raises(TypeError, match=r"^evaluate of Add expects a literal of NumberKind, got 3$"):
-        evaluate(Add, [three, node])
+    assert evaluate_literals(Add, [three, NumberKind(4)]) == NumberKind(7)
+    assert evaluate_literals(Lt, [three, NumberKind(4)]) == BoolKind(True)
+    assert evaluate_literals(Lt, [three, three]) != false
+    with pytest.raises(TypeError, match=r"^evaluate_literals of Add expects a literal of NumberKind, got 3$"):
+        evaluate_literals(Add, [three, node])
 
 
 Length = declare_kind("LengthOfLiteralTests")
