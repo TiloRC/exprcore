@@ -197,6 +197,39 @@ _registration_handlers = {}
 
 
 def registration_handler(name):
+    """Add a keyword to register.
+
+    Parameters
+    ==========
+
+    name : str
+        A keyword with no handler yet. A second handler raises ValueError.
+
+    Returns
+    =======
+
+    callable
+        A decorator for handler(head, value, undo). After each change, call
+        undo(action, *args) to have register call action(*args) on failure.
+        The decorator returns the handler unchanged. register ignores the
+        result of calling the handler.
+
+    >>> from exprcore.assumptions import BoolKind
+    >>> labels = {}
+    >>> @registration_handler("label")
+    ... def label(head, value, undo):
+    ...     if head in labels:
+    ...         raise ValueError("already labelled")
+    ...     labels[head] = value
+    ...     undo(labels.pop, head)
+    >>> Flip = declare_function("Flip", BoolKind, returns=BoolKind)
+    >>> register(Flip, label="flip", domain=1)
+    Traceback (most recent call last):
+        ...
+    TypeError: the domain of Flip must be a BoolKind expression, got 1
+    >>> labels
+    {}
+    """
     if not isinstance(name, str) or not name.isidentifier():
         raise ValueError(f"expected a registration name, got {name!r}")
 
@@ -212,6 +245,40 @@ def registration_handler(name):
 
 
 def register(head, /, **values):
+    """Register details of a function with the handlers imported so far.
+
+    Parameters
+    ==========
+
+    head : function
+        A declared function.
+    values : keyword arguments
+        Each name selects a handler. An unknown name raises TypeError.
+        Handlers run in keyword order. If one raises, register runs the
+        undo actions recorded in this call in reverse order.
+
+    Returns
+    =======
+
+    function
+        The same head.
+
+    >>> from exprcore.assumptions import BoolKind, true
+    >>> from exprcore.normalising import Properties
+    >>> Both = declare_function("Both", Many(BoolKind), returns=BoolKind)
+    >>> register(Both, domain=true) is Both
+    True
+    >>> register(Both, properties=Properties(is_associative=True), domain=true)
+    Traceback (most recent call last):
+        ...
+    ValueError: a domain for Both is already registered
+    >>> Both.domain, Both.properties
+    (true, Properties())
+    >>> register(Both, properties=Properties(is_associative=True))
+    Both
+    >>> Both.properties
+    Properties(is_associative=True)
+    """
     if not isinstance(head, Expr) or not _is_function_declaration(head):
         raise TypeError(f"register expects a declared function, got {head!r}")
     for name in values:
