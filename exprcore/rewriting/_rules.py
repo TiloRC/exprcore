@@ -186,3 +186,12 @@ def is_unordered(f):
 def is_flat(f):
     _check_declared_function("is_flat", f)
     return f in _flat
+
+
+def _register_order(f, properties, undo):
+    if properties.is_associative:
+        flat(f)
+        undo(_flat.remove, f)
+    if properties.is_commutative:
+        unordered(f)
+        undo(_unordered.remove, f)

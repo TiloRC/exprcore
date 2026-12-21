@@ -126,6 +126,8 @@ set_operator reads the kinds of the two operands from the function or the functi
     (Scale(x, v), Mul(x, x))
 """
 
+from contextlib import ExitStack as _ExitStack
+
 from ._compiled import (
     Expr,
     FunctionKind,
@@ -158,7 +160,7 @@ __all__ = [
     "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Lambda", "Literal", "LiteralDeclaration",
     "Many", "Symbol", "accept_plain_values", "accepts_plain_values", "declare_constant", "declare_function",
     "declare_function_macro", "declare_kind", "declare_kind_family", "declare_literal", "is_lambda",
-    "literal_constant", "literal_declarations", "set_operator", "symbol", "symbols",
+    "literal_constant", "literal_declarations", "register", "registration_handler", "set_operator", "symbol", "symbols",
 ]
 
 
@@ -189,3 +191,101 @@ def _expr_dir(e):
 
 
 Expr.__dir__ = _expr_dir
+
+
+_registration_handlers = {}
+
+
+def registration_handler(name):
+    """Add a keyword to register.
+
+    Parameters
+    ==========
+
+    name : str
+        A keyword with no handler yet. A second handler raises ValueError.
+
+    Returns
+    =======
+
+    callable
+        A decorator for handler(head, value, undo). After each change, call
+        undo(action, *args) to have register call action(*args) on failure.
+        The decorator returns the handler unchanged. register ignores the
+        result of calling the handler.
+
+    >>> from exprcore.assumptions import BoolKind
+    >>> labels = {}
+    >>> @registration_handler("label")
+    ... def label(head, value, undo):
+    ...     if head in labels:
+    ...         raise ValueError("already labelled")
+    ...     labels[head] = value
+    ...     undo(labels.pop, head)
+    >>> Flip = declare_function("Flip", BoolKind, returns=BoolKind)
+    >>> register(Flip, label="flip", domain=1)
+    Traceback (most recent call last):
+        ...
+    TypeError: the domain of Flip must be a BoolKind expression, got 1
+    >>> labels
+    {}
+    """
+    if not isinstance(name, str) or not name.isidentifier():
+        raise ValueError(f"expected a registration name, got {name!r}")
+
+    def decorate(handler):
+        if name in _registration_handlers:
+            raise ValueError(f"a handler for {name!r} is already registered")
+        if not callable(handler):
+            raise TypeError(f"the handler for {name!r} must be callable")
+        _registration_handlers[name] = handler
+        return handler
+
+    return decorate
+
+
+def register(head, /, **values):
+    """Register details of a function with the handlers imported so far.
+
+    Parameters
+    ==========
+
+    head : function
+        A declared function.
+    values : keyword arguments
+        Each name selects a handler. An unknown name raises TypeError.
+        Handlers run in keyword order. If one raises, register runs the
+        undo actions recorded in this call in reverse order.
+
+    Returns
+    =======
+
+    function
+        The same head.
+
+    >>> from exprcore.assumptions import BoolKind, true
+    >>> from exprcore.normalising import Properties
+    >>> Both = declare_function("Both", Many(BoolKind), returns=BoolKind)
+    >>> register(Both, domain=true) is Both
+    True
+    >>> register(Both, properties=Properties(is_associative=True), domain=true)
+    Traceback (most recent call last):
+        ...
+    ValueError: a domain for Both is already registered
+    >>> Both.domain, Both.properties
+    (true, Properties())
+    >>> register(Both, properties=Properties(is_associative=True))
+    Both
+    >>> Both.properties
+    Properties(is_associative=True)
+    """
+    if not isinstance(head, Expr) or not _is_function_declaration(head):
+        raise TypeError(f"register expects a declared function, got {head!r}")
+    for name in values:
+        if name not in _registration_handlers:
+            raise TypeError(f"no registration handler for {name!r}")
+    with _ExitStack() as changes:
+        for name, value in values.items():
+            _registration_handlers[name](head, value, changes.callback)
+        changes.pop_all()
+    return head

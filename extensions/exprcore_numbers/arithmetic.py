@@ -17,9 +17,9 @@ Sub, Div and Neg are function macros, so no node is built for them.
     True
 """
 
-from exprcore.assumptions import register_domain, register_literal_evaluator, true
-from exprcore.core import Many, declare_function, declare_function_macro, literal_constant, set_operator, symbols
-from exprcore.normalising import register_properties
+from exprcore.assumptions import true
+from exprcore.core import Many, declare_function, declare_function_macro, literal_constant, register, set_operator, symbols
+from exprcore.normalising import Properties
 from exprcore_logic import Or
 
 from ._numbers import add_literals, multiply_literals, raise_literal_to_power
@@ -38,22 +38,20 @@ Add = declare_function("Add", terms, returns=NumberKind)
 Mul = declare_function("Mul", factors, returns=NumberKind)
 Pow = declare_function("Pow", base, exponent, returns=NumberKind)
 
-register_domain(Add, true)
-register_domain(Mul, true)
-register_domain(Pow, Or(Ne(base, zero), Gt(re(exponent), zero)))
-
-register_literal_evaluator(Add, add_literals)
-register_literal_evaluator(Mul, multiply_literals)
-register_literal_evaluator(Pow, raise_literal_to_power)
-
-register_properties(
-    Add, is_associative=True, is_commutative=True, identity_element=zero,
-    repetition=Mul(two, term),
+register(
+    Add, domain=true, literal_evaluator=add_literals,
+    properties=Properties(
+        is_associative=True, is_commutative=True, identity_element=zero, repetition=Mul(two, term),
+    ),
 )
-register_properties(
-    Mul, is_associative=True, is_commutative=True, identity_element=one, absorbing_element=zero,
-    repetition=Pow(factor, two),
+register(
+    Mul, domain=true, literal_evaluator=multiply_literals,
+    properties=Properties(
+        is_associative=True, is_commutative=True, identity_element=one, absorbing_element=zero,
+        repetition=Pow(factor, two),
+    ),
 )
+register(Pow, domain=Or(Ne(base, zero), Gt(re(exponent), zero)), literal_evaluator=raise_literal_to_power)
 
 a, b = symbols("a b", NumberKind)
 

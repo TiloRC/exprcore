@@ -19,7 +19,7 @@ ASSUMPTIONS_NAMES = {
     "register_domain", "register_literal_evaluator", "true",
 }
 REWRITING_NAMES = {"Rule", "flat", "is_flat", "is_unordered", "rewrite", "rule", "unordered"}
-NORMALISING_NAMES = {"property_rules", "register_properties"}
+NORMALISING_NAMES = {"Properties", "property_rules", "register_properties"}
 
 
 def test_import_exprcore_exposes_no_name():
