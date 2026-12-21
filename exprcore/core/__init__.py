@@ -137,7 +137,7 @@ from ._compiled import (
     Many,
     Symbol,
     _compare_expressions,
-    _set_properties,
+    _is_function_declaration,
     accept_plain_values,
     accepts_plain_values,
     declare_constant,
@@ -160,3 +160,32 @@ __all__ = [
     "declare_function_macro", "declare_kind", "declare_kind_family", "declare_literal", "is_lambda",
     "literal_constant", "literal_declarations", "set_operator", "symbol", "symbols",
 ]
+
+
+_function_attributes = {}
+
+
+def _set_function_attribute(name, getter, *, declared_only):
+    def read(e):
+        if declared_only:
+            if not _is_function_declaration(e):
+                raise AttributeError(name)
+        elif e.kind.output is None or (not e.is_atom and name in e.head.names):
+            raise AttributeError(name)
+        return getter(e)
+
+    _function_attributes[name] = declared_only
+    setattr(Expr, name, property(read))
+
+
+def _expr_dir(e):
+    names = object.__dir__(e)
+    if not _is_function_declaration(e):
+        parameters = () if e.is_atom else e.head.names
+        for name, declared_only in _function_attributes.items():
+            if name not in parameters and (declared_only or e.kind.output is None):
+                names.remove(name)
+    return names
+
+
+Expr.__dir__ = _expr_dir

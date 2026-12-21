@@ -33,7 +33,6 @@ impl Signature {
 }
 
 static MANY: PyOnceLock<Py<KindFamily>> = PyOnceLock::new();
-static PROPERTIES: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
 
 fn run_element(py: Python<'_>, kind: KindRef) -> Option<KindRef> {
     let many = MANY.get(py)?;
@@ -1439,11 +1438,6 @@ impl Expr {
                 }
             }
         }
-        if let (Some(_), Some(properties)) = (&this.kind.signature, PROPERTIES.get(py)) {
-            if name == "properties" {
-                return Ok(properties.bind(py).call1((slf,))?.unbind());
-            }
-        }
         Err(PyAttributeError::new_err(format!(
             "'Expr' object has no attribute '{name}'"
         )))
@@ -1873,11 +1867,9 @@ fn declare_function_macro<'py>(
     })
 }
 
-#[pyfunction(name = "_set_properties")]
-fn set_properties(py: Python<'_>, properties: Py<PyAny>) -> PyResult<()> {
-    PROPERTIES
-        .set(py, properties)
-        .map_err(|_| PyValueError::new_err("the properties are already set"))
+#[pyfunction]
+fn _is_function_declaration(e: &Expr) -> bool {
+    e.is_declared_constant() && e.kind.signature.is_some()
 }
 
 #[pymodule(name = "_compiled")]
@@ -1911,6 +1903,6 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(literal_constant, m)?)?;
     m.add_function(wrap_pyfunction!(accept_plain_values, m)?)?;
     m.add_function(wrap_pyfunction!(accepts_plain_values, m)?)?;
-    m.add_function(wrap_pyfunction!(set_properties, m)?)?;
+    m.add_function(wrap_pyfunction!(_is_function_declaration, m)?)?;
     Ok(())
 }

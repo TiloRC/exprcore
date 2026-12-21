@@ -426,7 +426,7 @@ def _properties_of(F):
     return _properties_of_function.get(F, _no_properties)
 
 
-core._set_properties(_properties_of)
+core._set_function_attribute("properties", _properties_of, declared_only=False)
 
 
 def property_rules(F):

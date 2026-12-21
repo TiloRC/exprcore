@@ -15,7 +15,7 @@ MACHINERY_NAMES = {
 }
 NUMBER_NAMES = {"NumberKind", "Rational", "Add", "Mul", "Pow", "sin", "Lt", "Eq", "pi", "E", "I"}
 ASSUMPTIONS_NAMES = {
-    "BoolKind", "domain", "domain_of", "evaluate_literals", "false", "literal_evaluator",
+    "BoolKind", "domain_of", "evaluate_literals", "false",
     "register_domain", "register_literal_evaluator", "true",
 }
 REWRITING_NAMES = {"Rule", "flat", "is_flat", "is_unordered", "rewrite", "rule", "unordered"}
