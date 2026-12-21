@@ -250,13 +250,13 @@ def register_properties(
     applied_to_each: dict | None = None,
     applied_to_each_when: Expr | None = None,
 ) -> None:
-    """Declare the algebraic properties of F.
+    """Register the algebraic properties of F.
 
     Parameters
     ==========
 
     F : function
-        A declared function. A second declaration for the same F is refused.
+        A declared function. A second registration for the same F raises ValueError.
     is_associative : bool, optional
         True where F(a, F(b, c)) is F(a, b, c). F takes any number of
         arguments of the kind it returns.
@@ -332,7 +332,7 @@ def register_properties(
     >>> Tally.properties.repetition
     Lambda(count, word, Times(count, word))
 
-    Mul declares repetition=Pow(factor, 2) and Add declares repetition=Mul(2, term).
+    Mul and Add have repetition=Pow(factor, 2) and repetition=Mul(2, term), respectively.
 
     >>> x = symbol("x", NumberKind)
     >>> Mul.properties.repetition, Add.properties.repetition

@@ -1,4 +1,4 @@
-"""domain looks up the condition declared for a function.
+"""domain looks up the condition registered for a function.
 
     >>> from exprcore.assumptions import domain, domain_of, register_domain
     >>> from exprcore_numbers import Ne, NumberKind, Pow, accept_plain_values, declare_function, log, sin, symbol
@@ -47,13 +47,13 @@ _literal_evaluators = {}
 
 
 def register_domain(head, condition, *, parameters=None):
-    """Declare when applications of head have a value.
+    """Register the condition under which applications of head have a value.
 
     Parameters
     ==========
 
     head : function
-        A declared function. A second declaration for the same head raises ValueError.
+        A declared function. A second registration for the same head raises ValueError.
     condition : expression
         A BoolKind expression whose symbols are all parameters. Use true for
         a function defined on every input.
@@ -120,7 +120,7 @@ def _is_declared_function(e):
 
 
 def domain(function):
-    """Look up the domain declared for a function.
+    """Look up the domain registered for a function.
 
     Parameters
     ==========
@@ -132,7 +132,7 @@ def domain(function):
     =======
 
     expression or None
-        The condition passed to register_domain, or None if none was declared.
+        The condition passed to register_domain, or None if none was registered.
 
     >>> from exprcore.assumptions import BoolKind, domain, register_domain, true
     >>> from exprcore.core import declare_function
@@ -162,7 +162,7 @@ def domain_of(e):
 
     expression or None
         The condition with each parameter replaced by its argument,
-        or None if no domain was declared for e.head.
+        or None if no domain was registered for e.head.
 
     >>> from exprcore.assumptions import domain, domain_of
     >>> from exprcore.core import symbol
@@ -188,13 +188,13 @@ def _replace(e, replacements):
 
 
 def register_literal_evaluator(head, evaluator):
-    """Declare how evaluate_literals computes a literal for head.
+    """Register the callable that evaluate_literals uses for head.
 
     Parameters
     ==========
 
     head : function
-        A declared function. A second declaration for the same head raises ValueError.
+        A declared function. A second registration for the same head raises ValueError.
     evaluator : callable
         Called as evaluator(*args) with the literals passed to evaluate_literals.
         Return a literal of head.kind.output or None.
@@ -230,7 +230,7 @@ def literal_evaluator(head):
     =======
 
     callable or None
-        The callable passed to register_literal_evaluator, or None if none was declared.
+        The callable passed to register_literal_evaluator, or None if none was registered.
 
     >>> from exprcore.assumptions import BoolKind, literal_evaluator, register_literal_evaluator
     >>> from exprcore.core import declare_function
@@ -264,7 +264,7 @@ def evaluate_literals(head, args):
 
     literal or None
         The result of evaluator(*args) for evaluator = literal_evaluator(head),
-        or None if no evaluator was declared.
+        or None if no evaluator was registered.
 
     >>> from exprcore.assumptions import evaluate_literals, register_literal_evaluator
     >>> from exprcore.core import Many, declare_function, declare_kind, declare_literal, literal_constant
