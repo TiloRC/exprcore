@@ -6,14 +6,13 @@ from exprcore_numbers import (
     BoolKind, Expr, Kind, KindFamily, NumberKind, declare_function, declare_kind,
     declare_kind_family, set_operator,
 )
-from exprcore.assumptions import true
 from exprcore.core import symbol, symbols
 
 TupleKind = declare_kind_family("TupleKind")
 MatrixKind = declare_kind_family("MatrixKind", params=1)
 
 Pair = TupleKind(NumberKind, BoolKind)
-Piece = declare_function("Piece", symbol("expr", NumberKind), symbol("condition", BoolKind), returns=Pair, domain=true)
+Piece = declare_function("Piece", symbol("expr", NumberKind), symbol("condition", BoolKind), returns=Pair)
 
 x, y = symbols("x y", NumberKind)
 
@@ -104,9 +103,9 @@ def test_an_instantiated_kind_in_signatures():
     assert repr(p) == "Piece(x, Lt(x, y))"
     assert (p.expr, p.condition) == (x, x < y)
     Matrix = MatrixKind(NumberKind)
-    MatAdd = declare_function("MatAdd", nr.Many(Matrix), returns=Matrix, domain=true)
-    Trace = declare_function("Trace", Matrix, returns=NumberKind, domain=true)
-    First = declare_function("First", Pair, returns=NumberKind, domain=true)
+    MatAdd = declare_function("MatAdd", nr.Many(Matrix), returns=Matrix)
+    Trace = declare_function("Trace", Matrix, returns=NumberKind)
+    First = declare_function("First", Pair, returns=NumberKind)
     A, B = symbols("A B", Matrix)
     assert MatAdd(A, B).kind is Matrix
     assert Trace(MatAdd(A, B)).kind is NumberKind
@@ -117,7 +116,7 @@ def test_an_instantiated_kind_in_signatures():
 
 def test_a_function_shows_what_was_declared():
     Matrix = MatrixKind(NumberKind)
-    MatAdd = declare_function("MatAdd", Matrix, nr.Many(Matrix), returns=Matrix, domain=true)
+    MatAdd = declare_function("MatAdd", Matrix, nr.Many(Matrix), returns=Matrix)
     assert MatAdd.name == "MatAdd"
     assert MatAdd.kind.inputs == (Matrix, nr.Many(Matrix)) and MatAdd.kind.output is Matrix
     assert MatAdd.names == ()
@@ -130,7 +129,7 @@ def test_a_function_shows_what_was_declared():
 
 def test_an_instantiated_kind_is_checked():
     Matrix = MatrixKind(NumberKind)
-    Trace = declare_function("Trace", Matrix, returns=NumberKind, domain=true)
+    Trace = declare_function("Trace", Matrix, returns=NumberKind)
     with pytest.raises(TypeError, match=r"^Trace expects MatrixKind\(NumberKind\), got MatrixKind\(BoolKind\): P$"):
         Trace(symbol("P", MatrixKind(BoolKind)))
     with pytest.raises(TypeError, match=r"^Trace expects MatrixKind\(NumberKind\), got NumberKind: x$"):
@@ -142,13 +141,13 @@ def test_an_instantiated_kind_is_checked():
 
 
 def test_the_result_kind_is_the_declared_one():
-    Wrap = declare_function("Wrap", nr.Many(MatrixKind(NumberKind)), returns=Pair, domain=true)
+    Wrap = declare_function("Wrap", nr.Many(MatrixKind(NumberKind)), returns=Pair)
     assert Wrap(symbol("A", MatrixKind(NumberKind))).kind is Pair
 
 
 def test_an_instantiated_kind_has_its_own_operators():
     Matrix = MatrixKind(declare_kind("Scalar"))
-    MatMul = declare_function("MatMul", nr.Many(Matrix), returns=Matrix, domain=true)
+    MatMul = declare_function("MatMul", nr.Many(Matrix), returns=Matrix)
     set_operator(MatMul, "*")
     A, B = symbol("A", Matrix), symbol("B", MatrixKind(Matrix.params[0]))
     assert repr(A * B) == "MatMul(A, B)"
@@ -213,9 +212,9 @@ def test_a_parameter_must_be_a_kind():
 
 def test_a_family_is_not_a_kind():
     with pytest.raises(TypeError, match=r"^expected a kind, got <kind family TupleKind>$"):
-        declare_function("f", TupleKind, returns=NumberKind, domain=true)
+        declare_function("f", TupleKind, returns=NumberKind)
     with pytest.raises(ValueError, match=r"^returns must be a kind, got <kind family TupleKind>$"):
-        declare_function("f", NumberKind, returns=TupleKind, domain=true)
+        declare_function("f", NumberKind, returns=TupleKind)
 
 
 def test_kinds_and_families_are_read_only():

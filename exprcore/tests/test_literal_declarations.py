@@ -1,8 +1,7 @@
 import pytest
 
-from exprcore.assumptions import declare_function, true
 from exprcore.core import (
-    LiteralDeclaration, _compare_expressions, accept_plain_values, declare_function_macro,
+    LiteralDeclaration, _compare_expressions, accept_plain_values, declare_function, declare_function_macro,
     declare_kind, declare_kind_family, declare_literal, literal_constant, literal_declarations,
     set_operator, symbol,
 )
@@ -14,7 +13,7 @@ def test_a_new_representation_is_seen_by_an_existing_function_macro_operator_and
     declare_literal(int, kind=Count)
     accept_plain_values(Count)
     n = symbol("n", Count)
-    Plus = declare_function("Plus", Count, Count, returns=Count, domain=true)
+    Plus = declare_function("Plus", Count, Count, returns=Count)
     Twice = declare_function_macro("Twice", n, body=Plus(n, n))
     set_operator(Plus, "+")
     two = literal_constant(2, Count)
@@ -37,7 +36,7 @@ def test_the_same_python_value_in_different_positions_is_read_as_the_expected_ki
     declare_literal(int, kind=Hour, convert=lambda n: n % 24, print_literal=lambda n: f"hour({n})")
     accept_plain_values(Day)
     accept_plain_values(Hour)
-    At = declare_function("At", Day, Hour, returns=Day, domain=true)
+    At = declare_function("At", Day, Hour, returns=Day)
     e = At(25, 25)
     assert repr(e) == "At(day(25), hour(1))"
     assert e.args == (literal_constant(25, Day), literal_constant(1, Hour))
@@ -139,9 +138,9 @@ def test_ambiguous_operators_report_the_matching_kinds_without_running_conversio
     accept_plain_values(A)
     accept_plain_values(B)
     declare_literal(int, kind=A, convert=converted)
-    Add = declare_function("Add", A, A, returns=A, domain=true)
-    Left = declare_function("Left", B, A, returns=A, domain=true)
-    Right = declare_function("Right", A, B, returns=A, domain=true)
+    Add = declare_function("Add", A, A, returns=A)
+    Left = declare_function("Left", B, A, returns=A)
+    Right = declare_function("Right", A, B, returns=A)
     for function in (Add, Left, Right):
         set_operator(function, "+")
     a = symbol("a", A)

@@ -6,7 +6,6 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from exprcore.assumptions import true
 from exprcore.rewriting import rewrite, rule
 from exprcore_numbers import (
     Add, Lambda, NumberKind, declare_function, declare_kind, declare_literal, literal_constant, sin, symbol, symbols,
@@ -268,7 +267,7 @@ class Tally:
 
 TallyKind = declare_kind("TallyKind")
 declare_literal(Tally, kind=TallyKind)
-grow = declare_function("grow", TallyKind, returns=TallyKind, domain=true)
+grow = declare_function("grow", TallyKind, returns=TallyKind)
 
 
 def test_hashing_every_subterm_of_a_chain_is_linear():

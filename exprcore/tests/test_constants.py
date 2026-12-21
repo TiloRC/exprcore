@@ -54,7 +54,7 @@ def test_is_atom_is_true_for_every_atom_and_false_for_an_application():
 
 
 def test_a_call_with_no_arguments_is_not_a_leaf():
-    Nothing = declare_function("Nothing", returns=NumberKind, domain=true)
+    Nothing = declare_function("Nothing", returns=NumberKind)
     call = Nothing()
     assert (Nothing.is_atom, call.is_atom, call.is_constant, call.args, call.head) == (True, False, False, (), Nothing)
 

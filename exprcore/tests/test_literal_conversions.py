@@ -3,8 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from exprcore.assumptions import declare_function, true
-from exprcore.core import Many, declare_kind, declare_literal, literal_constant, symbol
+from exprcore.core import Many, declare_function, declare_kind, declare_literal, literal_constant, symbol
 
 
 def write_as_degrees(value):
@@ -14,7 +13,7 @@ def write_as_degrees(value):
 Angle = declare_kind("Angle")
 declare_literal(int, kind=Angle, print_literal=write_as_degrees)
 declare_literal(float, kind=Angle, convert=round, input_only=True)
-Turn = declare_function("Turn", Many(Angle), returns=Angle, domain=true)
+Turn = declare_function("Turn", Many(Angle), returns=Angle)
 
 
 def test_a_kind_prints_its_literal_constants_with_print_literal():

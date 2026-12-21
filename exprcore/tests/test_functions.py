@@ -10,19 +10,16 @@ from exprcore_numbers import (
     Many,
     NumberKind,
     Symbol,
-    declare_function,
     is_lambda,
 )
-from exprcore.assumptions import true
-from exprcore.core import symbol, symbols
-from exprcore.core import literal_constant
+from exprcore.core import declare_function, literal_constant, symbol, symbols
 
 x, y = symbols("x y", NumberKind)
 p = symbol("p", BoolKind)
 NumToNum = FunctionKind((NumberKind,), NumberKind)
 f = symbol("f", NumToNum)
-Apply = declare_function("Apply", symbol("fn", NumToNum), symbol("point", NumberKind), returns=NumberKind, domain=true)
-Derivative = declare_function("Derivative", NumberKind, Symbol(NumberKind), returns=NumberKind, domain=true)
+Apply = declare_function("Apply", symbol("fn", NumToNum), symbol("point", NumberKind), returns=NumberKind)
+Derivative = declare_function("Derivative", NumberKind, Symbol(NumberKind), returns=NumberKind)
 
 
 def test_a_declared_function_is_an_expression_of_a_function_kind():
@@ -72,7 +69,7 @@ def test_wrong_kind_wrong_count_and_calling_a_non_function():
 
 
 def test_a_run_of_arguments():
-    Max = declare_function("Max", NumberKind, Many(NumberKind), returns=NumberKind, domain=true)
+    Max = declare_function("Max", NumberKind, Many(NumberKind), returns=NumberKind)
     assert Max.kind is FunctionKind((NumberKind, Many(NumberKind)), NumberKind)
     assert Max.params == (NumberKind, Many(NumberKind))
     assert repr(Max(x, y, x)) == "Max(x, y, x)"
@@ -89,7 +86,7 @@ def test_a_run_variable_is_a_symbol_of_a_run_kind():
     assert nr.Add.kind is FunctionKind((Many(NumberKind),), NumberKind)
     assert nr.Add.names == ("terms",)
     assert nr.Add(x, y, 1).terms == (x, y, literal_constant(1, NumberKind)) and nr.Add().terms == ()
-    Shift = declare_function("Shift", symbol("by", NumberKind), symbol("values", Many(NumberKind)), returns=NumberKind, domain=true)
+    Shift = declare_function("Shift", symbol("by", NumberKind), symbol("values", Many(NumberKind)), returns=NumberKind)
     assert (Shift(x, y, 1).by, Shift(x, y, 1).values) == (x, (y, literal_constant(1, NumberKind)))
 
 
@@ -105,18 +102,18 @@ def test_where_a_run_kind_is_refused():
     with pytest.raises(TypeError, match=r"^a run can only be the last input, got Many\(NumberKind\) at position 0$"):
         FunctionKind((Many(NumberKind), NumberKind), NumberKind)
     with pytest.raises(TypeError, match=r"^a function cannot return a run, got Many\(NumberKind\)$"):
-        declare_function("f", x, returns=Many(NumberKind), domain=true)
+        declare_function("f", x, returns=Many(NumberKind))
     with pytest.raises(TypeError, match=r"^Many\(Many\(NumberKind\)\) is a run of runs, which is not supported$"):
         FunctionKind((Many(Many(NumberKind)),), NumberKind)
     with pytest.raises(TypeError, match=r"^f: a run cannot be marked Symbol\(Many\(NumberKind\)\)$"):
-        declare_function("f", Symbol(Many(NumberKind)), returns=NumberKind, domain=true)
+        declare_function("f", Symbol(Many(NumberKind)), returns=NumberKind)
     with pytest.raises(TypeError, match=r"^Many\(NumberKind\) takes no literals, got int: 1$"):
         Many(NumberKind)(1)
 
 
 def test_two_declarations_with_the_same_name_are_different():
-    a = declare_function("a", NumberKind, returns=NumberKind, domain=true)
-    b = declare_function("a", NumberKind, returns=NumberKind, domain=true)
+    a = declare_function("a", NumberKind, returns=NumberKind)
+    b = declare_function("a", NumberKind, returns=NumberKind)
     assert a.kind is b.kind
     assert a != b and a == a
     assert a(x) != b(x) and a(x) == a(x)
@@ -192,6 +189,19 @@ def test_equality_and_hash_across_forms():
     assert hash(Lambda(x, sin_x)) == hash(Lambda(symbol("x", NumberKind), nr.sin(x)))
     assert Lambda(x, x) != Lambda(y, y)
     assert hash(f(x)) == hash(symbol("f", NumToNum)(x)) and f(x) == symbol("f", NumToNum)(x)
+
+
+def test_a_function_takes_kinds_or_distinctly_named_symbols():
+    with pytest.raises(ValueError, match="f has two parameters named x"):
+        declare_function("f", x, symbol("x", BoolKind), returns=NumberKind)
+    with pytest.raises(TypeError, match="either every parameter of f is a symbol or none is"):
+        declare_function("f", x, Symbol(NumberKind), returns=NumberKind)
+    with pytest.raises(TypeError, match="names cannot be given with symbol parameters"):
+        declare_function("f", x, returns=NumberKind, names=("other",))
+    with pytest.raises(ValueError, match="f has two parameters named x"):
+        declare_function("f", NumberKind, BoolKind, returns=NumberKind, names=("x", "x"))
+    with pytest.raises(TypeError, match="domain"):
+        declare_function("f", x, returns=NumberKind, domain=p)
 
 
 def test_named_arguments_come_from_the_head():

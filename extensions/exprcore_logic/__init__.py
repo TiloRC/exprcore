@@ -24,15 +24,19 @@ true and false are the literal constants that hold the literals of BoolKind.
     (BoolKind(True), false, False)
 """
 
-from exprcore.assumptions import BoolKind, declare_function, false, true
-from exprcore.core import Many
+from exprcore.assumptions import BoolKind, declare_domain, false, true
+from exprcore.core import Many, declare_function
 from exprcore.normalising import declare_properties
 
 __all__ = ["And", "Not", "Or"]
 
-And = declare_function("And", Many(BoolKind), returns=BoolKind, domain=true)
-Or = declare_function("Or", Many(BoolKind), returns=BoolKind, domain=true)
-Not = declare_function("Not", BoolKind, returns=BoolKind, domain=true)
+And = declare_function("And", Many(BoolKind), returns=BoolKind)
+Or = declare_function("Or", Many(BoolKind), returns=BoolKind)
+Not = declare_function("Not", BoolKind, returns=BoolKind)
+
+declare_domain(And, true)
+declare_domain(Or, true)
+declare_domain(Not, true)
 
 declare_properties(
     And, is_associative=True, is_commutative=True, identity_element=true,

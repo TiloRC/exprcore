@@ -1,4 +1,4 @@
-from exprcore.assumptions import BoolKind, declare_function
+from exprcore.assumptions import BoolKind
 from exprcore.core import (
     Expr,
     FunctionKind,
@@ -13,6 +13,7 @@ from exprcore.core import (
     accept_plain_values,
     accepts_plain_values,
     declare_constant,
+    declare_function,
     declare_function_macro,
     declare_kind,
     declare_kind_family,

@@ -2,7 +2,6 @@ from fractions import Fraction
 
 import exprcore_numbers as nr
 import pytest
-from exprcore.assumptions import true
 from exprcore_logic import And
 from exprcore_numbers import BoolKind, NumberKind, Symbol, declare_function, declare_kind, symbol, symbols
 from exprcore.core import declare_literal, literal_constant
@@ -56,7 +55,7 @@ def test_a_value_takes_the_kind_of_its_position():
         And(p, 1)
     with pytest.raises(TypeError, match="^Add expects NumberKind, got bool: True$"):
         nr.Add(x, True)
-    D = declare_function("D", NumberKind, Symbol(NumberKind), returns=NumberKind, domain=true)
+    D = declare_function("D", NumberKind, Symbol(NumberKind), returns=NumberKind)
     with pytest.raises(TypeError, match="^D expects a NumberKind symbol, got NumberKind: 1$"):
         D(x, 1)
 

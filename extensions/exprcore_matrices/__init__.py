@@ -20,8 +20,7 @@ A number is not accepted where a matrix is expected.
     TypeError: Determinant expects MatrixKind(NumberKind), got NumberKind: x
 """
 
-from exprcore.assumptions import declare_function, names_awaiting_a_domain
-from exprcore.core import Many, declare_kind_family, set_operator
+from exprcore.core import Many, declare_function, declare_kind_family, set_operator
 from exprcore_numbers.kinds import NumberKind
 
 __all__ = [
@@ -33,13 +32,12 @@ MatrixKind = declare_kind_family("MatrixKind", params=1)
 
 Matrix = MatrixKind(NumberKind)
 
-names_awaiting_a_domain.update({"MatAdd", "MatMul", "Transpose", "Inverse", "Determinant", "Trace"})
-MatAdd = declare_function("MatAdd", Many(Matrix), returns=Matrix, domain=None)
-MatMul = declare_function("MatMul", Many(Matrix), returns=Matrix, domain=None)
-Transpose = declare_function("Transpose", Matrix, returns=Matrix, domain=None)
-Inverse = declare_function("Inverse", Matrix, returns=Matrix, domain=None)
-Determinant = declare_function("Determinant", Matrix, returns=NumberKind, domain=None)
-Trace = declare_function("Trace", Matrix, returns=NumberKind, domain=None)
+MatAdd = declare_function("MatAdd", Many(Matrix), returns=Matrix)
+MatMul = declare_function("MatMul", Many(Matrix), returns=Matrix)
+Transpose = declare_function("Transpose", Matrix, returns=Matrix)
+Inverse = declare_function("Inverse", Matrix, returns=Matrix)
+Determinant = declare_function("Determinant", Matrix, returns=NumberKind)
+Trace = declare_function("Trace", Matrix, returns=NumberKind)
 
 set_operator(MatAdd, "+")
 set_operator(MatMul, "*")

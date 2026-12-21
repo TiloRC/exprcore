@@ -1,14 +1,13 @@
 import exprcore_numbers as nr
 import pytest
 from exprcore import core
-from exprcore.assumptions import true
 from exprcore_numbers import BoolKind, Expr, Kind, NumberKind, declare_function, declare_kind, set_operator, symbol, symbols
 
 SetKind = declare_kind("SetKind")
 
-Union = declare_function("Union", nr.Many(SetKind), returns=SetKind, domain=true)
-Interval = declare_function("Interval", symbol("start", NumberKind), symbol("end", NumberKind), returns=SetKind, domain=true)
-Contains = declare_function("Contains", NumberKind, SetKind, returns=BoolKind, domain=true)
+Union = declare_function("Union", nr.Many(SetKind), returns=SetKind)
+Interval = declare_function("Interval", symbol("start", NumberKind), symbol("end", NumberKind), returns=SetKind)
+Contains = declare_function("Contains", NumberKind, SetKind, returns=BoolKind)
 set_operator(Union, "+")
 
 x, y = symbols("x y", NumberKind)
@@ -36,7 +35,7 @@ def test_a_kind_is_an_object_declared_with_declare_kind():
 def test_every_call_of_declare_kind_makes_a_different_kind():
     a, b = declare_kind("Twin"), declare_kind("Twin")
     assert a is not b
-    f = declare_function("f", a, returns=a, domain=true)
+    f = declare_function("f", a, returns=a)
     with pytest.raises(TypeError, match=r"^f expects Twin, got Twin: t$"):
         f(symbol("t", b))
     assert symbol("t", a) != symbol("t", b)
@@ -153,11 +152,11 @@ def test_set_operator_once_for_each_kind_and_operator():
 def test_only_a_kind_is_accepted_where_a_kind_is_expected():
     for not_a_kind, text in ((Expr, "<class 'exprcore.Expr'>"), (int, "<class 'int'>"), (x + 1, r"Add\(x, 1\)"), ("NumberKind", "'NumberKind'"), (Kind, "<class 'exprcore.Kind'>")):
         with pytest.raises(TypeError, match=f"^expected a kind, got {text}$"):
-            declare_function("f", not_a_kind, returns=NumberKind, domain=true)
+            declare_function("f", not_a_kind, returns=NumberKind)
         with pytest.raises(TypeError, match=f"^expected a kind, got {text}$"):
             nr.Many(not_a_kind)
         with pytest.raises(ValueError, match=f"^returns must be a kind, got {text}$"):
-            declare_function("f", NumberKind, returns=not_a_kind, domain=true)
+            declare_function("f", NumberKind, returns=not_a_kind)
 
 
 def test_an_argument_must_be_an_expression():

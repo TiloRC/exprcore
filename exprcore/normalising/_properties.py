@@ -97,12 +97,11 @@ def _is_at_one_position(F, element):
 
 def _repetition_template(F, two_copies):
     """
-    >>> from exprcore.assumptions import true
     >>> from exprcore_numbers import BoolKind, Lambda, Mul, NumberKind, Pow, accept_plain_values, declare_function, log, symbol
     >>> accept_plain_values(NumberKind)
     >>> x, y, count, p = symbol("x", NumberKind), symbol("y", NumberKind), symbol("count", NumberKind), symbol("p", BoolKind)
-    >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind, domain=true)
-    >>> Scale = declare_function("Scale", NumberKind, BoolKind, returns=BoolKind, domain=true)
+    >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind)
+    >>> Scale = declare_function("Scale", NumberKind, BoolKind, returns=BoolKind)
     >>> _repetition_template(G, Pow(x, 2)), _repetition_template(G, Mul(2, x))
     (Lambda(count, x, Pow(x, count)), Lambda(count, x, Mul(count, x)))
     >>> _repetition_template(G, Pow(count, 2)), _repetition_template(G, Lambda((y, x), Pow(x, y)))
@@ -177,11 +176,10 @@ def _one_copy(F):
 
 def _checked_repetition(F, template):
     """
-    >>> from exprcore.assumptions import true
     >>> from exprcore_numbers import BoolKind, Lambda, Mul, NumberKind, accept_plain_values, declare_function, log, symbol
     >>> accept_plain_values(NumberKind)
     >>> count, term, p = symbol("count", NumberKind), symbol("term", NumberKind), symbol("p", BoolKind)
-    >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind, domain=true)
+    >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind)
     >>> _checked_repetition(G, Lambda((count, p), p))
     Traceback (most recent call last):
         ...
@@ -303,33 +301,33 @@ def declare_properties(
         Not applied yet, so refused. The condition that applied_to_each needs, in
         the symbols of applied_to_each, such as IsInteger(n).
 
-    >>> from exprcore.assumptions import declare_function, true
-    >>> from exprcore.core import Many, accept_plain_values, declare_constant, declare_kind, symbol
+    >>> from exprcore.assumptions import true
+    >>> from exprcore.core import Many, accept_plain_values, declare_constant, declare_function, declare_kind, symbol
     >>> from exprcore_numbers import Add, Mul, NumberKind, Pow
     >>> accept_plain_values(NumberKind)
     >>> Word = declare_kind("Word")
     >>> word = symbol("word", Word)
     >>> empty, void = declare_constant("empty", Word), declare_constant("void", Word)
-    >>> Join = declare_function("Join", Many(Word), returns=Word, domain=true)
+    >>> Join = declare_function("Join", Many(Word), returns=Word)
     >>> declare_properties(Join, is_associative=True, identity_element=empty)
     >>> Join.properties
     Properties(is_associative=True, identity_element=empty)
-    >>> Either = declare_function("Either", Many(Word), returns=Word, domain=true)
+    >>> Either = declare_function("Either", Many(Word), returns=Word)
     >>> declare_properties(Either, is_associative=True, is_commutative=True, absorbing_element=void)
     >>> Either.properties.is_commutative, Either.properties.absorbing_element, property_rules(Either)
     (True, void, [Rule(Either(a, void), void, name='either_absorbing')])
 
     Two copies of an argument of an idempotent function are one.
 
-    >>> Both = declare_function("Both", Many(Word), returns=Word, domain=true)
+    >>> Both = declare_function("Both", Many(Word), returns=Word)
     >>> declare_properties(Both, is_associative=True, is_commutative=True, is_idempotent=True)
     >>> Both.properties.repetition, property_rules(Both)
     (Lambda(count, a, a), [Rule(Both(a, a), a, name='both_idempotent')])
 
     repetition is kept as a function of the count and the argument.
 
-    >>> Tally = declare_function("Tally", Many(Word), returns=Word, domain=true)
-    >>> Times = declare_function("Times", symbol("times", NumberKind), word, returns=Word, domain=true)
+    >>> Tally = declare_function("Tally", Many(Word), returns=Word)
+    >>> Times = declare_function("Times", symbol("times", NumberKind), word, returns=Word)
     >>> declare_properties(Tally, is_associative=True, is_commutative=True, repetition=Times(2, word))
     >>> Tally.properties.repetition
     Lambda(count, word, Times(count, word))
@@ -342,7 +340,7 @@ def declare_properties(
 
     A value of the wrong form is refused, and so is a property that is not applied yet.
 
-    >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind, domain=true)
+    >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind)
     >>> declare_properties(G, is_commutative=1)
     Traceback (most recent call last):
         ...

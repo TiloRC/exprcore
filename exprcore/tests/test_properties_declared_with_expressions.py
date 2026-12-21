@@ -1,7 +1,7 @@
 import pytest
 
-from exprcore.assumptions import BoolKind, declare_function, false, true
-from exprcore.core import Lambda, Many, declare_kind, declare_literal, symbol, symbols
+from exprcore.assumptions import BoolKind, false, true
+from exprcore.core import Lambda, Many, declare_function, declare_kind, declare_literal, symbol, symbols
 from exprcore.normalising import declare_properties, property_rules
 from exprcore_logic import And
 from exprcore_numbers import Add, Mul, NumberKind, Pow, log
@@ -20,17 +20,17 @@ declare_literal(bytes, kind=Colours)
 
 
 def many(name, kind=Word):
-    return declare_function(name, Many(kind), returns=kind, domain=true)
+    return declare_function(name, Many(kind), returns=kind)
 
 
 def two(name):
-    return declare_function(name, NumberKind, NumberKind, returns=NumberKind, domain=true)
+    return declare_function(name, NumberKind, NumberKind, returns=NumberKind)
 
 
 def tallies(name, repetition, **properties):
     Tally = many(f"Tally{name}")
-    Times = declare_function(f"Times{name}", count, word, returns=Word, domain=true)
-    Repeat = declare_function(f"Repeat{name}", word, count, returns=Word, domain=true)
+    Times = declare_function(f"Times{name}", count, word, returns=Word)
+    Repeat = declare_function(f"Repeat{name}", word, count, returns=Word)
     declare_properties(Tally, is_associative=True, repetition=repetition(Times, Repeat), **properties)
     return Tally, Times, Repeat
 
@@ -57,7 +57,7 @@ def test_the_repetitions_of_add_and_mul_are_the_lambdas_they_were():
 
 def test_the_count_has_the_kind_of_the_literal_2():
     Walk = many("WalkWithSteps")
-    Stride = declare_function("StrideWithSteps", steps, word, returns=Word, domain=true)
+    Stride = declare_function("StrideWithSteps", steps, word, returns=Word)
     declare_properties(Walk, is_associative=True, is_commutative=True, repetition=Stride(literal_constant(2, Steps), word))
     assert Walk.properties.repetition == Lambda((symbol("count", Steps), word), Stride(symbol("count", Steps), word))
 
@@ -116,7 +116,7 @@ def test_is_idempotent_must_be_true_or_false():
 
 
 def test_is_idempotent_is_refused_on_a_function_that_does_not_take_what_it_returns():
-    Apart = declare_function("ApartNotIdempotent", NumberKind, NumberKind, returns=BoolKind, domain=true)
+    Apart = declare_function("ApartNotIdempotent", NumberKind, NumberKind, returns=BoolKind)
     with pytest.raises(TypeError, match=r"^ApartNotIdempotent expects NumberKind, got BoolKind: a$"):
         declare_properties(Apart, is_idempotent=True)
     assert dict(Apart.properties) == {}
@@ -140,7 +140,7 @@ def test_a_repetition_of_the_wrong_form_is_refused(name, repetition, message):
 
 
 def test_a_repetition_of_a_symbol_of_another_kind_is_refused():
-    Scale = declare_function("ScaleOfAnotherKind", NumberKind, BoolKind, returns=BoolKind, domain=true)
+    Scale = declare_function("ScaleOfAnotherKind", NumberKind, BoolKind, returns=BoolKind)
     refused(
         "RefusedKind",
         "the repetition of RefusedKind writes copies of BoolKind as BoolKind, but RefusedKind returns NumberKind",
@@ -149,7 +149,7 @@ def test_a_repetition_of_a_symbol_of_another_kind_is_refused():
 
 
 def test_a_repetition_that_does_not_return_the_kind_of_the_function_is_refused():
-    Compare = declare_function("CompareOfAnotherKind", NumberKind, NumberKind, returns=BoolKind, domain=true)
+    Compare = declare_function("CompareOfAnotherKind", NumberKind, NumberKind, returns=BoolKind)
     refused(
         "RefusedWritten",
         "the repetition of RefusedWritten writes copies of NumberKind as BoolKind, but RefusedWritten returns NumberKind",
@@ -158,7 +158,7 @@ def test_a_repetition_that_does_not_return_the_kind_of_the_function_is_refused()
 
 
 def test_a_repetition_whose_literal_has_a_kind_that_cannot_count_is_refused():
-    Tint = declare_function("TintOfColours", Colours, NumberKind, returns=NumberKind, domain=true)
+    Tint = declare_function("TintOfColours", Colours, NumberKind, returns=NumberKind)
     Refused = two("RefusedColours")
     with pytest.raises(TypeError, match=(
         r"^the count of the repetition of RefusedColours has ColoursDeclaredWithExpressions, which cannot "

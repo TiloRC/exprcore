@@ -2,7 +2,7 @@ from fractions import Fraction
 
 import pytest
 
-from exprcore.assumptions import _has_a_value, true
+from exprcore.assumptions import _has_a_value
 from exprcore.rewriting import rewrite, rule
 from exprcore_numbers import (
     Add, E, Many, Mul, NumberKind, Pow, Rational, accept_plain_values, declare_function, declare_kind, declare_literal,
@@ -76,7 +76,7 @@ def test_repr_of_a_fraction_literal_of_another_kind_is_the_repr_of_the_fraction(
     declare_literal(int, kind=Real)
     declare_literal(float, kind=Real)
     declare_literal(Fraction, kind=Real)
-    Plus = declare_function("Plus", Many(Real), returns=Real, domain=true)
+    Plus = declare_function("Plus", Many(Real), returns=Real)
     r = symbol("r", Real)
     accept_plain_values(Real)
     e = Plus(r, Fraction(1, 2))

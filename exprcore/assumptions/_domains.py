@@ -1,6 +1,6 @@
-"""Each function has a declared domain.
+"""domain looks up the condition declared for a function.
 
-    >>> from exprcore.assumptions import domain, domain_of, true
+    >>> from exprcore.assumptions import declare_domain, domain, domain_of
     >>> from exprcore_numbers import Ne, NumberKind, Pow, accept_plain_values, declare_function, log, sin, symbol
     >>> accept_plain_values(NumberKind)
     >>> domain(log), domain(sin), domain(Pow)
@@ -15,12 +15,12 @@ domain_of puts the arguments of an application in place of the parameters.
 A domain must be a BoolKind expression whose symbols are all parameters.
 
     >>> t = symbol("t", NumberKind)
-    >>> sinc = declare_function("sinc", t, returns=NumberKind, domain=true)
-    >>> declare_function("f", t, returns=NumberKind, domain=log(y))
+    >>> f = declare_function("f", t, returns=NumberKind)
+    >>> declare_domain(f, log(y))
     Traceback (most recent call last):
         ...
     TypeError: the domain of f must be a BoolKind expression, got log(y)
-    >>> declare_function("f", t, returns=NumberKind, domain=Ne(y, 0))
+    >>> declare_domain(f, Ne(y, 0))
     Traceback (most recent call last):
         ...
     ValueError: the domain of f mentions y, which is not one of its parameters
@@ -34,52 +34,49 @@ evaluate_literals takes literals and gives a literal or None.
     (NumberKind(1), BoolKind(False))
 """
 
-from exprcore import core
 from exprcore.core import Expr, Literal, Many, symbol
 
 from ._booleans import BoolKind
 
 __all__ = [
-    "declare_function", "declare_literal_evaluator", "domain", "domain_of", "evaluate_literals",
-    "literal_evaluator", "names_awaiting_a_domain",
+    "declare_domain", "declare_literal_evaluator", "domain", "domain_of", "evaluate_literals", "literal_evaluator",
 ]
 
 _domains = {}
 _literal_evaluators = {}
 
-names_awaiting_a_domain = set()
+
+def declare_domain(head, condition, *, parameters=None):
+    if not _is_declared_function(head):
+        raise TypeError(f"declare_domain expects a declared function, got {head!r}")
+    if head in _domains:
+        raise ValueError(f"a domain for {head!r} is already declared")
+    if not (isinstance(condition, Expr) and condition.kind is BoolKind):
+        raise TypeError(f"the domain of {head!r} must be a BoolKind expression, got {condition!r}")
+    parameters = _domain_parameters(head, parameters)
+    for e in _subexpressions(condition):
+        if e.is_symbol and e not in parameters:
+            raise ValueError(
+                f"the domain of {head!r} mentions {e!r}, which is not one of its parameters"
+            )
+    _domains[head] = condition, parameters
 
 
-def declare_function(name, *parameters, returns, domain):
-    symbols = [p for p in parameters if isinstance(p, Expr) and p.is_symbol]
-    if symbols and len(symbols) != len(parameters):
-        raise TypeError(
-            f"either every parameter of {name} is a symbol or none is, got {parameters!r}"
-        )
-    names = [symbol.name for symbol in symbols]
-    for n in names:
-        if names.count(n) > 1:
-            raise ValueError(f"{name} has two parameters named {n}")
-
-    if domain is None and name in names_awaiting_a_domain:
-        pass
-    elif not (isinstance(domain, Expr) and domain.kind is BoolKind):
-        raise TypeError(f"the domain of {name} must be a BoolKind expression, got {domain!r}")
-    else:
-        for e in _subexpressions(domain):
-            if e.is_symbol and e not in symbols:
-                raise ValueError(
-                    f"the domain of {name} mentions {e!r}, which is not one of its parameters"
-                )
-
-    if symbols:
-        parameters = [symbol.kind for symbol in symbols]
-    function = core.declare_function(
-        name, *parameters, returns=returns, names=tuple(names)
-    )
-    if domain is not None:
-        _domains[function] = domain
-    return function
+def _domain_parameters(head, parameters):
+    inputs = head.kind.inputs
+    if parameters is None:
+        return tuple(symbol(name, kind) for name, kind in zip(head.names, inputs))
+    parameters = tuple(parameters)
+    if len(parameters) != len(inputs):
+        raise ValueError(f"the domain of {head!r} needs {len(inputs)} parameters, got {len(parameters)}")
+    names = set()
+    for parameter, kind in zip(parameters, inputs):
+        if not (isinstance(parameter, Expr) and parameter.is_symbol and parameter.kind is kind):
+            raise TypeError(f"the domain of {head!r} expects a {kind!r} symbol, got {parameter!r}")
+        if parameter.name in names:
+            raise ValueError(f"the domain of {head!r} has two parameters named {parameter.name}")
+        names.add(parameter.name)
+    return parameters
 
 
 def _subexpressions(e):
@@ -97,16 +94,15 @@ def _is_declared_function(e):
 def domain(function):
     if not _is_declared_function(function):
         raise TypeError(f"domain expects a declared function, got {function!r}")
-    return _domains.get(function)
+    return _domains[function][0] if function in _domains else None
 
 
 def domain_of(e):
     if not (isinstance(e, Expr) and _is_declared_function(e.head)):
         raise TypeError(f"domain_of expects an application of a declared function, got {e!r}")
-    condition = domain(e.head)
-    if condition is None:
+    if e.head not in _domains:
         return None
-    parameters = [symbol(name, kind) for kind, name in zip(e.head.kind.inputs, e.head.names)]
+    condition, parameters = _domains[e.head]
     return _replace(condition, dict(zip(parameters, e.args)))
 
 
@@ -130,8 +126,9 @@ def declare_literal_evaluator(head, evaluator):
         Called as evaluator(*args) with the literals passed to evaluate_literals.
         Return a literal of head.kind.output or None.
 
-    >>> from exprcore.assumptions import BoolKind, declare_function, declare_literal_evaluator, evaluate_literals, true
-    >>> Flip = declare_function("Flip", BoolKind, returns=BoolKind, domain=true)
+    >>> from exprcore.assumptions import BoolKind, declare_literal_evaluator, evaluate_literals, true
+    >>> from exprcore.core import declare_function
+    >>> Flip = declare_function("Flip", BoolKind, returns=BoolKind)
     >>> evaluate_literals(Flip, [BoolKind(True)]) is None
     True
     >>> declare_literal_evaluator(Flip, lambda p: BoolKind(not p.value))
@@ -162,8 +159,9 @@ def literal_evaluator(head):
     callable or None
         The callable passed to declare_literal_evaluator, or None if none was declared.
 
-    >>> from exprcore.assumptions import BoolKind, declare_function, declare_literal_evaluator, literal_evaluator, true
-    >>> Keep = declare_function("Keep", BoolKind, returns=BoolKind, domain=true)
+    >>> from exprcore.assumptions import BoolKind, declare_literal_evaluator, literal_evaluator
+    >>> from exprcore.core import declare_function
+    >>> Keep = declare_function("Keep", BoolKind, returns=BoolKind)
     >>> literal_evaluator(Keep) is None
     True
     >>> def keep(p):
@@ -195,11 +193,11 @@ def evaluate_literals(head, args):
         The result of evaluator(*args) for evaluator = literal_evaluator(head),
         or None if no evaluator was declared.
 
-    >>> from exprcore.assumptions import declare_function, declare_literal_evaluator, evaluate_literals, true
-    >>> from exprcore.core import Many, declare_kind, declare_literal, literal_constant
+    >>> from exprcore.assumptions import declare_literal_evaluator, evaluate_literals
+    >>> from exprcore.core import Many, declare_function, declare_kind, declare_literal, literal_constant
     >>> Count = declare_kind("Count")
     >>> declare_literal(int, kind=Count)
-    >>> Size = declare_function("Size", Many(Count), returns=Count, domain=true)
+    >>> Size = declare_function("Size", Many(Count), returns=Count)
     >>> declare_literal_evaluator(Size, lambda *terms: Count(len(terms)))
     >>> evaluate_literals(Size, [Count(5), Count(7)])
     Count(2)
@@ -207,7 +205,7 @@ def evaluate_literals(head, args):
     Traceback (most recent call last):
         ...
     TypeError: evaluate_literals of Size expects a literal of Count, got 7
-    >>> Length = declare_function("Length", Many(Count), returns=Count, domain=true)
+    >>> Length = declare_function("Length", Many(Count), returns=Count)
     >>> declare_literal_evaluator(Length, lambda *terms: len(terms))
     >>> evaluate_literals(Length, [Count(5), Count(7)])
     Traceback (most recent call last):

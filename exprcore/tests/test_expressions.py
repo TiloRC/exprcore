@@ -1,6 +1,5 @@
 import exprcore_numbers as nr
 import pytest
-from exprcore.assumptions import true
 from exprcore_numbers import BoolKind, Expr, NumberKind, symbol, symbols
 
 x, y, z = symbols("x y z", NumberKind)
@@ -63,8 +62,8 @@ def test_equality_and_hash_distinguish_kinds():
     assert symbol("p", NumberKind) != symbol("p", BoolKind)
     assert hash(symbol("p", NumberKind)) != hash(symbol("p", BoolKind))
     assert len({symbol("p", NumberKind), symbol("p", BoolKind), symbol("p", NumberKind)}) == 2
-    f = nr.declare_function("f", NumberKind, returns=NumberKind, domain=true)
-    g = nr.declare_function("f", NumberKind, returns=BoolKind, domain=true)
+    f = nr.declare_function("f", NumberKind, returns=NumberKind)
+    g = nr.declare_function("f", NumberKind, returns=BoolKind)
     assert f(x) == f(x)
     assert f(x) != g(x)
 

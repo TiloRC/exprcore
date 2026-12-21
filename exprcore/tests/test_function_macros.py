@@ -1,8 +1,7 @@
 import pytest
 
 import exprcore_numbers as nr
-from exprcore.assumptions import declare_function, true
-from exprcore.core import Expr, FunctionMacro, Many, declare_function_macro, symbol, symbols
+from exprcore.core import Expr, FunctionMacro, Many, declare_function, declare_function_macro, symbol, symbols
 from exprcore_numbers import Add, BoolKind, Mul, NumberKind, Pow, Rational, sin
 from exprcore.core import literal_constant
 
@@ -11,7 +10,7 @@ x, y = symbols("x y", NumberKind)
 p = symbol("p", BoolKind)
 
 Mean = declare_function_macro("Mean", a, b, body=Mul(Add(a, b), Rational(1, 2)))
-Keep = declare_function("Keep", NumberKind, BoolKind, returns=NumberKind, domain=true)
+Keep = declare_function("Keep", NumberKind, BoolKind, returns=NumberKind)
 KeepIf = declare_function_macro("KeepIf", p, a, body=Keep(a, p))
 
 

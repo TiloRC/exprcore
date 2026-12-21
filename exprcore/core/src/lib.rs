@@ -9,7 +9,7 @@ use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
 use pyo3::sync::{MutexExt, PyOnceLock};
-use pyo3::types::{PyString, PyTuple, PyType};
+use pyo3::types::{PySet, PyString, PyTuple, PyType};
 
 struct KindData {
     id: usize,
@@ -1451,11 +1451,11 @@ impl Expr {
 }
 
 #[pyfunction]
-#[pyo3(signature = (name, *arg_kinds, returns, names=None))]
+#[pyo3(signature = (name, *parameters, returns, names=None))]
 fn declare_function<'py>(
     py: Python<'py>,
     name: Py<PyString>,
-    arg_kinds: &Bound<'py, PyTuple>,
+    parameters: &Bound<'py, PyTuple>,
     returns: &Bound<'py, PyAny>,
     names: Option<Py<PyTuple>>,
 ) -> PyResult<Bound<'py, Expr>> {
@@ -1468,9 +1468,18 @@ fn declare_function<'py>(
             )));
         }
     };
-    let mut kinds = Vec::with_capacity(arg_kinds.len());
-    let mut symbols = Vec::with_capacity(arg_kinds.len());
-    for param in arg_kinds.iter() {
+    let mut kinds = Vec::with_capacity(parameters.len());
+    let mut symbols = Vec::with_capacity(parameters.len());
+    let mut parameter_names = Vec::new();
+    for param in parameters.iter() {
+        if let Ok(expr) = param.cast_exact::<Expr>() {
+            if let Form::Symbol { name } = &expr.get().form {
+                parameter_names.push(name.clone_ref(py));
+                kinds.push(expr.get().kind);
+                symbols.push(false);
+                continue;
+            }
+        }
         match param.cast_exact::<SymbolMarker>() {
             Ok(marker) => {
                 let kind = marker.get().kind;
@@ -1491,6 +1500,21 @@ fn declare_function<'py>(
         }
     }
     let symbols = symbols.contains(&true).then(|| symbols.into_boxed_slice());
+    let names = if parameter_names.is_empty() {
+        names
+    } else {
+        if parameter_names.len() != parameters.len() {
+            return Err(PyTypeError::new_err(format!(
+                "either every parameter of {} is a symbol or none is, got {}",
+                name.bind(py),
+                describe(parameters.as_any())
+            )));
+        }
+        if names.is_some() {
+            return Err(PyTypeError::new_err("names cannot be given with symbol parameters"));
+        }
+        Some(PyTuple::new(py, parameter_names)?.unbind())
+    };
     let names = match names {
         Some(names) if names.bind(py).len() > kinds.len() => {
             return Err(PyValueError::new_err(format!(
@@ -1499,7 +1523,21 @@ fn declare_function<'py>(
             )));
         }
         Some(names) if names.bind(py).is_empty() => None,
-        other => other,
+        Some(names) => {
+            let seen = PySet::empty(py)?;
+            for parameter in names.bind(py).iter() {
+                let parameter = parameter.cast::<PyString>()?;
+                if seen.contains(parameter)? {
+                    return Err(PyValueError::new_err(format!(
+                        "{} has two parameters named {parameter}",
+                        name.bind(py)
+                    )));
+                }
+                seen.add(parameter)?;
+            }
+            Some(names)
+        }
+        None => None,
     };
     let kind = function_kind(py, &kinds, returns)?;
     let declared_before = DECLARED_COUNT.fetch_add(1, Ordering::Relaxed);

@@ -110,7 +110,7 @@ def test_properties_in_the_order_of_the_parameters_of_declare_properties():
         ("repetition", Lambda((count, factor), factor ** count)),
     ]
     assert Mul.properties.identity_element.kind is NumberKind
-    Q = declare_function("Q", Many(NumberKind), returns=NumberKind, domain=true)
+    Q = declare_function("Q", Many(NumberKind), returns=NumberKind)
     declare_properties(
         Q, absorbing_element=0, is_associative=False, repetition=None, is_commutative=True
     )
@@ -150,7 +150,7 @@ def test_a_property_cannot_be_named_after_an_attribute_of_properties():
 
 
 def test_a_function_that_declares_after_it_was_read():
-    R = declare_function("R", Many(NumberKind), returns=NumberKind, domain=true)
+    R = declare_function("R", Many(NumberKind), returns=NumberKind)
     assert R.properties.is_commutative is False and R.properties.identity_element is None
     assert dict(R.properties) == {}
     declare_properties(R, is_commutative=True, identity_element=0)
@@ -160,7 +160,7 @@ def test_a_function_that_declares_after_it_was_read():
 
 
 def test_refusals_record_nothing():
-    P = declare_function("P", NumberKind, NumberKind, returns=NumberKind, domain=true)
+    P = declare_function("P", NumberKind, NumberKind, returns=NumberKind)
     with pytest.raises(ValueError, match="properties of Add are already declared"):
         declare_properties(Add, absorbing_element=0)
     with pytest.raises(TypeError, match="unexpected keyword argument 'is_asociative'"):
@@ -182,7 +182,7 @@ def test_refusals_record_nothing():
 
 def test_a_repetition_that_writes_the_base_gives_the_rule_that_two_copies_are_one():
     one_copy = Lambda((symbol("count", NumberKind), a), a)
-    T = declare_function("T", Many(NumberKind), returns=NumberKind, domain=true)
+    T = declare_function("T", Many(NumberKind), returns=NumberKind)
     declare_properties(T, is_associative=True, repetition=one_copy)
     assert T.properties.repetition == one_copy and Pow.properties.repetition is None
     assert is_flat(T) and not is_unordered(T)
