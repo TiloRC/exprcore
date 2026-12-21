@@ -10,9 +10,12 @@ MODULE_COUNTS = {"exprcore": 12, "exprcore_logic": 1, "exprcore_numbers": 10, "e
 LAYERS = ["exprcore.core", "exprcore.assumptions", "exprcore.rewriting", "exprcore.normalising"]
 PACKAGES_ABOVE_EXPRCORE = ["exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
 HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE = {
-    "exprcore.normalising._properties": {"_set_properties"},
+    "exprcore.assumptions._domains": {"_set_function_attribute"},
+    "exprcore.normalising._properties": {"_set_function_attribute"},
 }
-PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {}
+PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {
+    "exprcore.assumptions._domains": {"_is_function_declaration"},
+}
 PRIVATE_NAMES_A_LAYER_GIVES_THE_LAYERS_ABOVE = {
     "exprcore.assumptions": {"_has_a_value", "_holds"},
     "exprcore.rewriting": {"_check_declared_function"},
@@ -82,7 +85,7 @@ def layer_of(module):
 
 
 def private_names_of_the_core_used(path):
-    private = {name for name in dir(core._compiled) if name.startswith("_") and not name.startswith("__")}
+    private = {name for name in dir(core) + dir(core._compiled) if name.startswith("_") and not name.startswith("__")}
     tree = ast.parse(path.read_text(encoding="utf-8"))
     used = set()
     for node in ast.walk(tree):
@@ -154,6 +157,21 @@ def test_exprcore_registers_properties_with_the_packages_above_it_made_unimporta
     assert run.stdout == "Properties(is_associative=True, is_commutative=True, identity_element=true)\n"
 
 
+def test_function_attributes_appear_when_their_layers_load():
+    code = (
+        "from exprcore.core import declare_function, declare_kind\n"
+        "K = declare_kind('K')\n"
+        "F = declare_function('F', K, returns=K)\n"
+        "assert {'domain', 'literal_evaluator', 'properties'}.isdisjoint(dir(F))\n"
+        "import exprcore.assumptions\n"
+        "assert F.domain is F.literal_evaluator is None\n"
+        "assert not hasattr(F, 'properties')\n"
+        "import exprcore.normalising\n"
+        "assert not dict(F.properties)"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
 def test_importing_the_core_loads_no_other_module_of_exprcore_and_no_other_package():
     code = (
         "import sys, exprcore.core\n"
@@ -181,7 +199,10 @@ def test_only_the_listed_hooks_fill_in_the_core_from_above():
             names = private_names_of_the_core_used(path)
             if names and not is_inside(module, "exprcore.core"):
                 used[module] = names
-    assert used == HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE | PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE
+    allowed = HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE.copy()
+    for module, names in PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE.items():
+        allowed[module] = allowed.get(module, set()) | names
+    assert used == allowed
 
 
 def test_only_the_listed_private_names_pass_from_one_layer_to_the_layers_above():

@@ -34,6 +34,7 @@ evaluate_literals takes literals and gives a literal or None.
     (NumberKind(1), BoolKind(False))
 """
 
+from exprcore import core
 from exprcore.core import Expr, Literal, Many, symbol
 
 from ._booleans import BoolKind
@@ -116,7 +117,7 @@ def _subexpressions(e):
 
 
 def _is_declared_function(e):
-    return isinstance(e, Expr) and e.is_declared_constant and e.kind.inputs is not None
+    return isinstance(e, Expr) and core._is_function_declaration(e)
 
 
 def domain(function):
@@ -145,7 +146,14 @@ def domain(function):
     """
     if not _is_declared_function(function):
         raise TypeError(f"domain expects a declared function, got {function!r}")
-    return _domains[function][0] if function in _domains else None
+    return _domain(function)
+
+
+def _domain(function):
+    return _domains.get(function, (None,))[0]
+
+
+core._set_function_attribute("domain", _domain, declared_only=True)
 
 
 def domain_of(e):
@@ -246,6 +254,9 @@ def literal_evaluator(head):
     if not _is_declared_function(head):
         raise TypeError(f"literal_evaluator expects a declared function, got {head!r}")
     return _literal_evaluators.get(head)
+
+
+core._set_function_attribute("literal_evaluator", _literal_evaluators.get, declared_only=True)
 
 
 def evaluate_literals(head, args):
