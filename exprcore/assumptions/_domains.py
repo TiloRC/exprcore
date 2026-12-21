@@ -47,6 +47,34 @@ _literal_evaluators = {}
 
 
 def declare_domain(head, condition, *, parameters=None):
+    """Declare when applications of head have a value.
+
+    Parameters
+    ==========
+
+    head : function
+        A declared function. A second declaration for the same head raises ValueError.
+    condition : expression
+        A BoolKind expression whose symbols are all parameters. Use true for
+        a function defined on every input.
+    parameters : sequence of symbols, optional
+        One symbol per input, in order, with matching kinds and distinct names.
+        By default, use the symbols from the declaration of head. If head
+        has no parameter names, supply parameters when condition uses symbols.
+
+    >>> from exprcore.assumptions import declare_domain, domain_of
+    >>> from exprcore.core import declare_function, literal_constant, symbols
+    >>> from exprcore_numbers import Ne, NumberKind
+    >>> x, y = symbols("x y", NumberKind)
+    >>> zero = literal_constant(0, NumberKind)
+    >>> f = declare_function("f", NumberKind, returns=NumberKind)
+    >>> e = f(y)
+    >>> domain_of(e) is None
+    True
+    >>> declare_domain(f, Ne(x, zero), parameters=(x,))
+    >>> domain_of(e)
+    Ne(y, 0)
+    """
     if not _is_declared_function(head):
         raise TypeError(f"declare_domain expects a declared function, got {head!r}")
     if head in _domains:
@@ -92,12 +120,57 @@ def _is_declared_function(e):
 
 
 def domain(function):
+    """Look up the domain declared for a function.
+
+    Parameters
+    ==========
+
+    function : function
+        A declared function.
+
+    Returns
+    =======
+
+    expression or None
+        The condition passed to declare_domain, or None if none was declared.
+
+    >>> from exprcore.assumptions import BoolKind, declare_domain, domain, true
+    >>> from exprcore.core import declare_function
+    >>> Flip = declare_function("Flip", BoolKind, returns=BoolKind)
+    >>> domain(Flip) is None
+    True
+    >>> declare_domain(Flip, true)
+    >>> domain(Flip)
+    true
+    """
     if not _is_declared_function(function):
         raise TypeError(f"domain expects a declared function, got {function!r}")
     return _domains[function][0] if function in _domains else None
 
 
 def domain_of(e):
+    """Substitute the arguments of e into the domain of e.head.
+
+    Parameters
+    ==========
+
+    e : expression
+        An application of a declared function.
+
+    Returns
+    =======
+
+    expression or None
+        The condition with each parameter replaced by its argument,
+        or None if no domain was declared for e.head.
+
+    >>> from exprcore.assumptions import domain, domain_of
+    >>> from exprcore.core import symbol
+    >>> from exprcore_numbers import NumberKind, log
+    >>> y = symbol("y", NumberKind)
+    >>> domain(log), domain_of(log(y))
+    (Ne(x, 0), Ne(y, 0))
+    """
     if not (isinstance(e, Expr) and _is_declared_function(e.head)):
         raise TypeError(f"domain_of expects an application of a declared function, got {e!r}")
     if e.head not in _domains:
