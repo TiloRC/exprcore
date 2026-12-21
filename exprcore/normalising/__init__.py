@@ -1,3 +1,3 @@
-from ._properties import property_rules, register_properties
+from ._properties import Properties, property_rules, register_properties
 
-__all__ = ["property_rules", "register_properties"]
+__all__ = ["Properties", "property_rules", "register_properties"]

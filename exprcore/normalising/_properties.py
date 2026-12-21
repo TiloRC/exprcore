@@ -30,9 +30,9 @@
 
 from exprcore import core
 from exprcore.core import Expr, is_lambda, symbol
-from exprcore.rewriting import _check_declared_function, flat, rule, unordered
+from exprcore.rewriting import _check_declared_function, _register_order, rule
 
-__all__ = ["property_rules", "register_properties"]
+__all__ = ["Properties", "property_rules", "register_properties"]
 
 _defaults = {
     "is_associative": False,
@@ -47,7 +47,10 @@ _elements = {"identity_element", "absorbing_element"}
 class Properties:
     __slots__ = ("_declared",)
 
-    def __init__(self, declared):
+    def __init__(self, **declared):
+        for name in declared:
+            if name not in _defaults and name != "is_idempotent" and name not in _not_applied_yet:
+                raise TypeError(f"{name} is not a property")
         self._declared = declared
 
     def __getattr__(self, name):
@@ -63,7 +66,7 @@ class Properties:
 
 
 _properties_of_function = {}
-_no_properties = Properties({})
+_no_properties = Properties()
 
 
 def _check_true_or_false(name, value):
@@ -399,14 +402,25 @@ def register_properties(
     ... )
     """
     _check_declared_function("register_properties", F)
+    given = dict(locals())
+    del given["F"]
+    core.register(F, properties=Properties(**given))
+
+
+@core.registration_handler("properties")
+def _register_properties(F, properties, undo):
+    if not isinstance(properties, Properties):
+        raise TypeError(f"expected Properties, got {properties!r}")
     if F in _properties_of_function:
         raise ValueError(f"the properties of {F!r} are already registered")
-    given = dict(locals())
+    given = _defaults | dict(properties)
+    is_idempotent = given.get("is_idempotent", False)
+    repetition = given["repetition"]
     for name in _not_applied_yet:
-        if given[name] is not None:
+        if given.get(name) is not None:
             raise NotImplementedError(f"{name} is not applied yet")
     for name in _elements:
-        if _is_at_one_position(F, given[name]):
+        if _is_at_one_position(F, given.get(name)):
             raise NotImplementedError(f"{name} at one position is not applied yet")
     _check_true_or_false("is_idempotent", is_idempotent)
     if is_idempotent:
@@ -414,12 +428,10 @@ def register_properties(
             raise TypeError(f"{F!r} is idempotent, so it has no repetition, got {repetition!r}")
         given["repetition"] = _one_copy(F)
     bound = {name: _bind(F, name, given[name]) for name in _defaults if given[name] is not _defaults[name]}
-    if bound.get("is_associative"):
-        flat(F)
-    if bound.get("is_commutative"):
-        unordered(F)
-    has = {name: v for name, v in bound.items() if v is not None and v is not False}
-    _properties_of_function[F] = Properties(has)
+    result = Properties(**{name: v for name, v in bound.items() if v is not None and v is not False})
+    _register_order(F, result, undo)
+    _properties_of_function[F] = result
+    undo(_properties_of_function.pop, F)
 
 
 def _properties_of(F):

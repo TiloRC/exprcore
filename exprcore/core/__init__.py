@@ -126,6 +126,8 @@ set_operator reads the kinds of the two operands from the function or the functi
     (Scale(x, v), Mul(x, x))
 """
 
+from contextlib import ExitStack as _ExitStack
+
 from ._compiled import (
     Expr,
     FunctionKind,
@@ -158,7 +160,7 @@ __all__ = [
     "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Lambda", "Literal", "LiteralDeclaration",
     "Many", "Symbol", "accept_plain_values", "accepts_plain_values", "declare_constant", "declare_function",
     "declare_function_macro", "declare_kind", "declare_kind_family", "declare_literal", "is_lambda",
-    "literal_constant", "literal_declarations", "set_operator", "symbol", "symbols",
+    "literal_constant", "literal_declarations", "register", "registration_handler", "set_operator", "symbol", "symbols",
 ]
 
 
@@ -189,3 +191,34 @@ def _expr_dir(e):
 
 
 Expr.__dir__ = _expr_dir
+
+
+_registration_handlers = {}
+
+
+def registration_handler(name):
+    if not isinstance(name, str) or not name.isidentifier():
+        raise ValueError(f"expected a registration name, got {name!r}")
+
+    def decorate(handler):
+        if name in _registration_handlers:
+            raise ValueError(f"a handler for {name!r} is already registered")
+        if not callable(handler):
+            raise TypeError(f"the handler for {name!r} must be callable")
+        _registration_handlers[name] = handler
+        return handler
+
+    return decorate
+
+
+def register(head, /, **values):
+    if not isinstance(head, Expr) or not _is_function_declaration(head):
+        raise TypeError(f"register expects a declared function, got {head!r}")
+    for name in values:
+        if name not in _registration_handlers:
+            raise TypeError(f"no registration handler for {name!r}")
+    with _ExitStack() as changes:
+        for name, value in values.items():
+            _registration_handlers[name](head, value, changes.callback)
+        changes.pop_all()
+    return head

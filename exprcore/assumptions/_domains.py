@@ -254,3 +254,15 @@ def evaluate_literals(head, args):
             f"evaluate_literals of {head!r} returned {result!r}, which is not a literal of {head.kind.output!r}"
         )
     return result
+
+
+@core.registration_handler("domain")
+def _register_domain(head, value, undo):
+    register_domain(head, value)
+    undo(_domains.pop, head)
+
+
+@core.registration_handler("literal_evaluator")
+def _register_literal_evaluator(head, value, undo):
+    register_literal_evaluator(head, value)
+    undo(_literal_evaluators.pop, head)

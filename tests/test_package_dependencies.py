@@ -18,7 +18,7 @@ PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {
 }
 PRIVATE_NAMES_A_LAYER_GIVES_THE_LAYERS_ABOVE = {
     "exprcore.assumptions": {"_has_a_value", "_holds"},
-    "exprcore.rewriting": {"_check_declared_function"},
+    "exprcore.rewriting": {"_check_declared_function", "_register_order"},
 }
 MAY_IMPORT_CALCULUS = {"exprcore_numbers.lean"}
 
