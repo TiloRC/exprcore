@@ -143,11 +143,11 @@ def domain_of(e):
         The condition with each parameter replaced by its argument,
         or None if no domain was registered for e.head.
 
-    >>> from exprcore.assumptions import domain, domain_of
+    >>> from exprcore.assumptions import domain_of
     >>> from exprcore.core import symbol
     >>> from exprcore_numbers import NumberKind, log
     >>> y = symbol("y", NumberKind)
-    >>> domain(log), domain_of(log(y))
+    >>> log.domain, domain_of(log(y))
     (Ne(x, 0), Ne(y, 0))
     """
     if not (isinstance(e, Expr) and _is_declared_function(e.head)):
@@ -214,7 +214,7 @@ def evaluate_literals(head, args):
     =======
 
     literal or None
-        The result of evaluator(*args) for evaluator = literal_evaluator(head),
+        The result of evaluator(*args) for evaluator = head.literal_evaluator,
         or None if no evaluator was registered.
 
     >>> from exprcore.assumptions import evaluate_literals, register_literal_evaluator
