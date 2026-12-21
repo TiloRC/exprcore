@@ -139,15 +139,15 @@ def test_importing_the_normalising_layer_alone_loads_no_other_package():
     assert loaded_after("import sys, exprcore.normalising") == ["exprcore"]
 
 
-def test_exprcore_declares_properties_with_the_packages_above_it_made_unimportable():
+def test_exprcore_registers_properties_with_the_packages_above_it_made_unimportable():
     code = (
         "import sys\n"
         "sys.modules['exprcore_logic'] = sys.modules['exprcore_numbers'] = sys.modules['exprcore_matrices'] = None\n"
         "from exprcore.assumptions import BoolKind, true\n"
         "from exprcore.core import Many, declare_function\n"
-        "from exprcore.normalising import declare_properties\n"
+        "from exprcore.normalising import register_properties\n"
         "Both = declare_function('Both', Many(BoolKind), returns=BoolKind)\n"
-        "declare_properties(Both, is_associative=True, is_commutative=True, identity_element=true)\n"
+        "register_properties(Both, is_associative=True, is_commutative=True, identity_element=true)\n"
         "print(Both.properties)"
     )
     run = subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True)

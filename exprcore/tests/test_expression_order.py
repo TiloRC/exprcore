@@ -11,7 +11,7 @@ from exprcore_numbers import (
     declare_function, declare_kind, declare_literal, pi, sin,
 )
 from exprcore.core import _compare_expressions as compare_expressions, literal_constant, symbol, symbols
-from exprcore.normalising import declare_properties
+from exprcore.normalising import register_properties
 
 x, y = symbols("x y", NumberKind)
 two, ten = literal_constant(2, NumberKind), literal_constant(10, NumberKind)
@@ -262,7 +262,7 @@ def test_less_than_on_numbers_still_builds_an_expression():
 
 
 Bag = declare_function("BagForOrder", Many(NumberKind), returns=NumberKind)
-declare_properties(Bag, is_associative=True, is_commutative=True)
+register_properties(Bag, is_associative=True, is_commutative=True)
 twin, other_twin = declare_constant("twin", NumberKind), declare_constant("twin", NumberKind)
 VARIED = [
     two, ten, literal_constant(2, NumberKind), Rational(1, 2), E, pi, twin, other_twin, x, y, symbol("x", NumberKind),

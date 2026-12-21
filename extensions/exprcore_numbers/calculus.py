@@ -35,7 +35,7 @@ An expression is not accepted where a function is expected.
     TypeError: Integral expects FunctionKind((NumberKind,), NumberKind), got NumberKind: Mul(x, x)
 """
 
-from exprcore.assumptions import declare_domain, true
+from exprcore.assumptions import register_domain, true
 from exprcore.core import FunctionKind, declare_function, symbols
 
 from .kinds import NumberKind
@@ -58,5 +58,5 @@ Limit = declare_function("Limit", function, point, returns=NumberKind)
 Derivative = declare_function("Derivative", function, returns=NumberFunction)
 Antiderivative = declare_function("Antiderivative", function, returns=NumberFunction)
 
-declare_domain(Derivative, true)
-declare_domain(Antiderivative, true)
+register_domain(Derivative, true)
+register_domain(Antiderivative, true)

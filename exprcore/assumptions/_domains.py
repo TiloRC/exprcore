@@ -1,6 +1,6 @@
 """domain looks up the condition declared for a function.
 
-    >>> from exprcore.assumptions import declare_domain, domain, domain_of
+    >>> from exprcore.assumptions import domain, domain_of, register_domain
     >>> from exprcore_numbers import Ne, NumberKind, Pow, accept_plain_values, declare_function, log, sin, symbol
     >>> accept_plain_values(NumberKind)
     >>> domain(log), domain(sin), domain(Pow)
@@ -16,11 +16,11 @@ A domain must be a BoolKind expression whose symbols are all parameters.
 
     >>> t = symbol("t", NumberKind)
     >>> f = declare_function("f", t, returns=NumberKind)
-    >>> declare_domain(f, log(y))
+    >>> register_domain(f, log(y))
     Traceback (most recent call last):
         ...
     TypeError: the domain of f must be a BoolKind expression, got log(y)
-    >>> declare_domain(f, Ne(y, 0))
+    >>> register_domain(f, Ne(y, 0))
     Traceback (most recent call last):
         ...
     ValueError: the domain of f mentions y, which is not one of its parameters
@@ -39,14 +39,14 @@ from exprcore.core import Expr, Literal, Many, symbol
 from ._booleans import BoolKind
 
 __all__ = [
-    "declare_domain", "declare_literal_evaluator", "domain", "domain_of", "evaluate_literals", "literal_evaluator",
+    "domain", "domain_of", "evaluate_literals", "literal_evaluator", "register_domain", "register_literal_evaluator",
 ]
 
 _domains = {}
 _literal_evaluators = {}
 
 
-def declare_domain(head, condition, *, parameters=None):
+def register_domain(head, condition, *, parameters=None):
     """Declare when applications of head have a value.
 
     Parameters
@@ -62,7 +62,7 @@ def declare_domain(head, condition, *, parameters=None):
         By default, use the symbols from the declaration of head. If head
         has no parameter names, supply parameters when condition uses symbols.
 
-    >>> from exprcore.assumptions import declare_domain, domain_of
+    >>> from exprcore.assumptions import domain_of, register_domain
     >>> from exprcore.core import declare_function, literal_constant, symbols
     >>> from exprcore_numbers import Ne, NumberKind
     >>> x, y = symbols("x y", NumberKind)
@@ -71,14 +71,14 @@ def declare_domain(head, condition, *, parameters=None):
     >>> e = f(y)
     >>> domain_of(e) is None
     True
-    >>> declare_domain(f, Ne(x, zero), parameters=(x,))
+    >>> register_domain(f, Ne(x, zero), parameters=(x,))
     >>> domain_of(e)
     Ne(y, 0)
     """
     if not _is_declared_function(head):
-        raise TypeError(f"declare_domain expects a declared function, got {head!r}")
+        raise TypeError(f"register_domain expects a declared function, got {head!r}")
     if head in _domains:
-        raise ValueError(f"a domain for {head!r} is already declared")
+        raise ValueError(f"a domain for {head!r} is already registered")
     if not (isinstance(condition, Expr) and condition.kind is BoolKind):
         raise TypeError(f"the domain of {head!r} must be a BoolKind expression, got {condition!r}")
     parameters = _domain_parameters(head, parameters)
@@ -132,14 +132,14 @@ def domain(function):
     =======
 
     expression or None
-        The condition passed to declare_domain, or None if none was declared.
+        The condition passed to register_domain, or None if none was declared.
 
-    >>> from exprcore.assumptions import BoolKind, declare_domain, domain, true
+    >>> from exprcore.assumptions import BoolKind, domain, register_domain, true
     >>> from exprcore.core import declare_function
     >>> Flip = declare_function("Flip", BoolKind, returns=BoolKind)
     >>> domain(Flip) is None
     True
-    >>> declare_domain(Flip, true)
+    >>> register_domain(Flip, true)
     >>> domain(Flip)
     true
     """
@@ -187,7 +187,7 @@ def _replace(e, replacements):
     return _replace(e.head, replacements)(*(_replace(arg, replacements) for arg in e.args))
 
 
-def declare_literal_evaluator(head, evaluator):
+def register_literal_evaluator(head, evaluator):
     """Declare how evaluate_literals computes a literal for head.
 
     Parameters
@@ -199,19 +199,19 @@ def declare_literal_evaluator(head, evaluator):
         Called as evaluator(*args) with the literals passed to evaluate_literals.
         Return a literal of head.kind.output or None.
 
-    >>> from exprcore.assumptions import BoolKind, declare_literal_evaluator, evaluate_literals, true
+    >>> from exprcore.assumptions import BoolKind, evaluate_literals, register_literal_evaluator, true
     >>> from exprcore.core import declare_function
     >>> Flip = declare_function("Flip", BoolKind, returns=BoolKind)
     >>> evaluate_literals(Flip, [BoolKind(True)]) is None
     True
-    >>> declare_literal_evaluator(Flip, lambda p: BoolKind(not p.value))
+    >>> register_literal_evaluator(Flip, lambda p: BoolKind(not p.value))
     >>> Flip(true), evaluate_literals(Flip, [BoolKind(True)])
     (Flip(true), BoolKind(False))
     """
     if not _is_declared_function(head):
-        raise TypeError(f"declare_literal_evaluator expects a declared function, got {head!r}")
+        raise TypeError(f"register_literal_evaluator expects a declared function, got {head!r}")
     if head in _literal_evaluators:
-        raise ValueError(f"an evaluator for {head!r} is already declared")
+        raise ValueError(f"an evaluator for {head!r} is already registered")
     if not callable(evaluator):
         raise TypeError(f"the evaluator for {head!r} must be callable, got {evaluator!r}")
     _literal_evaluators[head] = evaluator
@@ -230,16 +230,16 @@ def literal_evaluator(head):
     =======
 
     callable or None
-        The callable passed to declare_literal_evaluator, or None if none was declared.
+        The callable passed to register_literal_evaluator, or None if none was declared.
 
-    >>> from exprcore.assumptions import BoolKind, declare_literal_evaluator, literal_evaluator
+    >>> from exprcore.assumptions import BoolKind, literal_evaluator, register_literal_evaluator
     >>> from exprcore.core import declare_function
     >>> Keep = declare_function("Keep", BoolKind, returns=BoolKind)
     >>> literal_evaluator(Keep) is None
     True
     >>> def keep(p):
     ...     return p
-    >>> declare_literal_evaluator(Keep, keep)
+    >>> register_literal_evaluator(Keep, keep)
     >>> literal_evaluator(Keep) is keep
     True
     """
@@ -266,12 +266,12 @@ def evaluate_literals(head, args):
         The result of evaluator(*args) for evaluator = literal_evaluator(head),
         or None if no evaluator was declared.
 
-    >>> from exprcore.assumptions import declare_literal_evaluator, evaluate_literals
+    >>> from exprcore.assumptions import evaluate_literals, register_literal_evaluator
     >>> from exprcore.core import Many, declare_function, declare_kind, declare_literal, literal_constant
     >>> Count = declare_kind("Count")
     >>> declare_literal(int, kind=Count)
     >>> Size = declare_function("Size", Many(Count), returns=Count)
-    >>> declare_literal_evaluator(Size, lambda *terms: Count(len(terms)))
+    >>> register_literal_evaluator(Size, lambda *terms: Count(len(terms)))
     >>> evaluate_literals(Size, [Count(5), Count(7)])
     Count(2)
     >>> evaluate_literals(Size, [Count(5), literal_constant(7, Count)])
@@ -279,7 +279,7 @@ def evaluate_literals(head, args):
         ...
     TypeError: evaluate_literals of Size expects a literal of Count, got 7
     >>> Length = declare_function("Length", Many(Count), returns=Count)
-    >>> declare_literal_evaluator(Length, lambda *terms: len(terms))
+    >>> register_literal_evaluator(Length, lambda *terms: len(terms))
     >>> evaluate_literals(Length, [Count(5), Count(7)])
     Traceback (most recent call last):
         ...

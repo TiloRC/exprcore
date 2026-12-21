@@ -1,7 +1,7 @@
 import pytest
 
 from exprcore.assumptions import (
-    BoolKind, declare_literal_evaluator, evaluate_literals, literal_evaluator,
+    BoolKind, evaluate_literals, literal_evaluator, register_literal_evaluator,
 )
 from exprcore.core import Many, declare_function, declare_kind, declare_literal, literal_constant, symbol
 
@@ -15,31 +15,31 @@ def turn_the_clock(*hours):
 
 
 Then = declare_function("Then", Many(Hours), returns=Hours)
-declare_literal_evaluator(Then, turn_the_clock)
+register_literal_evaluator(Then, turn_the_clock)
 
 
 def test_evaluate_literals_works_for_a_kind_that_is_not_a_number():
     assert evaluate_literals(Then, [Hours(9), Hours(5)]) == Hours(2)
 
 
-def test_an_existing_function_can_have_an_evaluator_declared_once():
+def test_an_existing_function_can_have_an_evaluator_registered_once():
     def tick(hour):
         return Hours(hour.value + 1)
 
     Tick = declare_function("Tick", start, returns=Hours)
     assert literal_evaluator(Tick) is None
     assert evaluate_literals(Tick, [Hours(3)]) is None
-    declare_literal_evaluator(Tick, tick)
+    register_literal_evaluator(Tick, tick)
     assert literal_evaluator(Tick) is tick
-    with pytest.raises(ValueError, match=r"^an evaluator for Tick is already declared$"):
-        declare_literal_evaluator(Tick, lambda hour: None)
+    with pytest.raises(ValueError, match=r"^an evaluator for Tick is already registered$"):
+        register_literal_evaluator(Tick, lambda hour: None)
     assert literal_evaluator(Tick) is tick
     assert evaluate_literals(Tick, [Hours(3)]) == Hours(4)
 
 
 def test_building_an_application_does_not_call_the_evaluator():
     Hold = declare_function("Hold", start, returns=Hours)
-    declare_literal_evaluator(Hold, lambda hour: pytest.fail("called the evaluator"))
+    register_literal_evaluator(Hold, lambda hour: pytest.fail("called the evaluator"))
     assert Hold(literal_constant(Hours(3))).head is Hold
 
 
@@ -50,13 +50,13 @@ def test_evaluate_literals_refuses_a_symbol_among_the_arguments():
 
 def test_an_evaluation_that_returns_none_gives_none():
     Never = declare_function("Never", start, returns=Hours)
-    declare_literal_evaluator(Never, lambda hour: None)
+    register_literal_evaluator(Never, lambda hour: None)
     assert evaluate_literals(Never, [Hours(3)]) is None
 
 
 def test_an_evaluation_that_returns_a_literal_of_another_kind_is_an_error():
     Wrong = declare_function("Wrong", start, returns=Hours)
-    declare_literal_evaluator(Wrong, lambda hour: BoolKind(True))
+    register_literal_evaluator(Wrong, lambda hour: BoolKind(True))
     message = r"^evaluate_literals of Wrong returned BoolKind\(True\), which is not a literal of HoursOnAClock$"
     with pytest.raises(TypeError, match=message):
         evaluate_literals(Wrong, [Hours(3)])
@@ -64,15 +64,15 @@ def test_an_evaluation_that_returns_a_literal_of_another_kind_is_an_error():
 
 def test_an_evaluation_that_returns_a_literal_constant_is_an_error():
     Wrapped = declare_function("Wrapped", start, returns=Hours)
-    declare_literal_evaluator(Wrapped, lambda hour: literal_constant(hour))
+    register_literal_evaluator(Wrapped, lambda hour: literal_constant(hour))
     message = r"^evaluate_literals of Wrapped returned 3, which is not a literal of HoursOnAClock$"
     with pytest.raises(TypeError, match=message):
         evaluate_literals(Wrapped, [Hours(3)])
 
 
-def test_declare_literal_evaluator_requires_a_declared_function():
-    with pytest.raises(TypeError, match=r"^declare_literal_evaluator expects a declared function, got start$"):
-        declare_literal_evaluator(start, turn_the_clock)
+def test_register_literal_evaluator_requires_a_declared_function():
+    with pytest.raises(TypeError, match=r"^register_literal_evaluator expects a declared function, got start$"):
+        register_literal_evaluator(start, turn_the_clock)
 
 
 def test_literal_evaluator_requires_a_declared_function():
@@ -83,4 +83,4 @@ def test_literal_evaluator_requires_a_declared_function():
 def test_the_evaluator_must_be_callable():
     Broken = declare_function("Broken", start, returns=Hours)
     with pytest.raises(TypeError, match=r"^the evaluator for Broken must be callable, got 3$"):
-        declare_literal_evaluator(Broken, 3)
+        register_literal_evaluator(Broken, 3)

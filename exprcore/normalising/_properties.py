@@ -32,7 +32,7 @@ from exprcore import core
 from exprcore.core import Expr, is_lambda, symbol
 from exprcore.rewriting import _check_declared_function, flat, rule, unordered
 
-__all__ = ["declare_properties", "property_rules"]
+__all__ = ["property_rules", "register_properties"]
 
 _defaults = {
     "is_associative": False,
@@ -234,7 +234,7 @@ _not_applied_yet = (
 )
 
 
-def declare_properties(
+def register_properties(
     F: Expr,
     *,
     is_associative: bool = False,
@@ -309,18 +309,18 @@ def declare_properties(
     >>> word = symbol("word", Word)
     >>> empty, void = declare_constant("empty", Word), declare_constant("void", Word)
     >>> Join = declare_function("Join", Many(Word), returns=Word)
-    >>> declare_properties(Join, is_associative=True, identity_element=empty)
+    >>> register_properties(Join, is_associative=True, identity_element=empty)
     >>> Join.properties
     Properties(is_associative=True, identity_element=empty)
     >>> Either = declare_function("Either", Many(Word), returns=Word)
-    >>> declare_properties(Either, is_associative=True, is_commutative=True, absorbing_element=void)
+    >>> register_properties(Either, is_associative=True, is_commutative=True, absorbing_element=void)
     >>> Either.properties.is_commutative, Either.properties.absorbing_element, property_rules(Either)
     (True, void, [Rule(Either(a, void), void, name='either_absorbing')])
 
     Two copies of an argument of an idempotent function are one.
 
     >>> Both = declare_function("Both", Many(Word), returns=Word)
-    >>> declare_properties(Both, is_associative=True, is_commutative=True, is_idempotent=True)
+    >>> register_properties(Both, is_associative=True, is_commutative=True, is_idempotent=True)
     >>> Both.properties.repetition, property_rules(Both)
     (Lambda(count, a, a), [Rule(Both(a, a), a, name='both_idempotent')])
 
@@ -328,7 +328,7 @@ def declare_properties(
 
     >>> Tally = declare_function("Tally", Many(Word), returns=Word)
     >>> Times = declare_function("Times", symbol("times", NumberKind), word, returns=Word)
-    >>> declare_properties(Tally, is_associative=True, is_commutative=True, repetition=Times(2, word))
+    >>> register_properties(Tally, is_associative=True, is_commutative=True, repetition=Times(2, word))
     >>> Tally.properties.repetition
     Lambda(count, word, Times(count, word))
 
@@ -341,66 +341,66 @@ def declare_properties(
     A value of the wrong form is refused, and so is a property that is not applied yet.
 
     >>> G = declare_function("G", NumberKind, NumberKind, returns=NumberKind)
-    >>> declare_properties(G, is_commutative=1)
+    >>> register_properties(G, is_commutative=1)
     Traceback (most recent call last):
         ...
     TypeError: is_commutative must be True or False, got 1
-    >>> declare_properties(G, is_commutative=True, absorbing_element=true)
+    >>> register_properties(G, is_commutative=True, absorbing_element=true)
     Traceback (most recent call last):
         ...
     TypeError: G expects NumberKind, got BoolKind: true
-    >>> declare_properties(G, repetition=Pow(x, 3))
+    >>> register_properties(G, repetition=Pow(x, 3))
     Traceback (most recent call last):
         ...
     TypeError: the repetition of G must write 2 copies with the literal 2, got Pow(x, 3)
-    >>> declare_properties(G, is_idempotent=True, repetition=Pow(x, 2))
+    >>> register_properties(G, is_idempotent=True, repetition=Pow(x, 2))
     Traceback (most recent call last):
         ...
     TypeError: G is idempotent, so it has no repetition, got Pow(x, 2)
-    >>> declare_properties(G, inverse=Pow(x, -1))
+    >>> register_properties(G, inverse=Pow(x, -1))
     Traceback (most recent call last):
         ...
     NotImplementedError: inverse is not applied yet
-    >>> declare_properties(G, identity_element=G(x, 1))
+    >>> register_properties(G, identity_element=G(x, 1))
     Traceback (most recent call last):
         ...
     NotImplementedError: identity_element at one position is not applied yet
-    >>> declare_properties(G, is_commutative=True, identity_element=0)
+    >>> register_properties(G, is_commutative=True, identity_element=0)
     >>> G.properties, G.properties.absorbing_element, property_rules(G)
     (Properties(is_commutative=True, identity_element=0), None, [Rule(G(a, 0), a, name='g_identity')])
 
     Not applied yet: a value that is removed, or that is the result, at one position.
 
-    >>> declare_properties(Rotate, identity_element=Rotate(v, 0))  # doctest: +SKIP
-    >>> declare_properties(Pow, identity_element=Pow(x, 1), absorbing_element=Pow(1, x))  # doctest: +SKIP
+    >>> register_properties(Rotate, identity_element=Rotate(v, 0))  # doctest: +SKIP
+    >>> register_properties(Pow, identity_element=Pow(x, 1), absorbing_element=Pow(1, x))  # doctest: +SKIP
 
     Not applied yet: a function applied twice is the function applied once.
 
-    >>> declare_properties(Rotate, applied_twice={Rotate(Rotate(v, a), b): Rotate(v, Add(a, b))})  # doctest: +SKIP
-    >>> declare_properties(Not, applied_twice={Not(Not(p)): p})  # doctest: +SKIP
-    >>> declare_properties(  # doctest: +SKIP
+    >>> register_properties(Rotate, applied_twice={Rotate(Rotate(v, a), b): Rotate(v, Add(a, b))})  # doctest: +SKIP
+    >>> register_properties(Not, applied_twice={Not(Not(p)): p})  # doctest: +SKIP
+    >>> register_properties(  # doctest: +SKIP
     ...     Pow, applied_twice={Pow(Pow(x, a), b): Pow(x, Mul(a, b))}, applied_twice_when=IsInteger(b),
     ... )
 
     Not applied yet: a function applied to a combination is the combination of it applied to each part.
 
-    >>> declare_properties(  # doctest: +SKIP
+    >>> register_properties(  # doctest: +SKIP
     ...     Pow, applied_to_each={Pow(Mul(x, y), n): Mul(Pow(x, n), Pow(y, n))}, applied_to_each_when=IsInteger(n),
     ... )
-    >>> declare_properties(  # doctest: +SKIP
+    >>> register_properties(  # doctest: +SKIP
     ...     Transpose, applied_to_each={Transpose(MatAdd(A, B)): MatAdd(Transpose(A), Transpose(B))},
     ... )
 
     Not applied yet: an argument beside its inverse, and the copies that make the identity.
 
-    >>> declare_properties(  # doctest: +SKIP
+    >>> register_properties(  # doctest: +SKIP
     ...     Compose, is_associative=True, identity_element=identity, inverse=Inverse(g),
     ...     copies_that_make_the_identity=4,
     ... )
     """
-    _check_declared_function("declare_properties", F)
+    _check_declared_function("register_properties", F)
     if F in _properties_of_function:
-        raise ValueError(f"the properties of {F!r} are already declared")
+        raise ValueError(f"the properties of {F!r} are already registered")
     given = dict(locals())
     for name in _not_applied_yet:
         if given[name] is not None:
