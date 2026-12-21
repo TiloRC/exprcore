@@ -1,6 +1,6 @@
 import pytest
 
-from exprcore.normalising import declare_properties
+from exprcore.normalising import register_properties
 from exprcore_matrices import MatAdd, MatMul, Matrix
 from exprcore_numbers import Add, Mul, NumberKind, declare_function, symbol
 
@@ -99,12 +99,12 @@ def scale(name):
 
 def test_a_function_of_a_number_and_a_matrix_cannot_be_declared_commutative():
     with pytest.raises(ValueError, match="unordered needs a function whose arguments all have one kind"):
-        declare_properties(scale("CommutativeScale"), is_commutative=True)
+        register_properties(scale("CommutativeScale"), is_commutative=True)
 
 
 def test_a_function_of_a_number_and_a_matrix_cannot_be_declared_associative():
     with pytest.raises(ValueError, match="flat needs a function taking any number of arguments of the kind it returns"):
-        declare_properties(scale("AssociativeScale"), is_associative=True)
+        register_properties(scale("AssociativeScale"), is_associative=True)
 
 
 def test_a_function_of_a_number_then_a_matrix_takes_them_in_that_order():

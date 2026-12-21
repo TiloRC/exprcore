@@ -15,11 +15,11 @@ MACHINERY_NAMES = {
 }
 NUMBER_NAMES = {"NumberKind", "Rational", "Add", "Mul", "Pow", "sin", "Lt", "Eq", "pi", "E", "I"}
 ASSUMPTIONS_NAMES = {
-    "BoolKind", "declare_domain", "declare_literal_evaluator", "domain", "domain_of", "evaluate_literals",
-    "false", "literal_evaluator", "true",
+    "BoolKind", "domain", "domain_of", "evaluate_literals", "false", "literal_evaluator",
+    "register_domain", "register_literal_evaluator", "true",
 }
 REWRITING_NAMES = {"Rule", "flat", "is_flat", "is_unordered", "rewrite", "rule", "unordered"}
-NORMALISING_NAMES = {"declare_properties", "property_rules"}
+NORMALISING_NAMES = {"property_rules", "register_properties"}
 
 
 def test_import_exprcore_exposes_no_name():

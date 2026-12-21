@@ -2,7 +2,7 @@ import pytest
 
 from exprcore.assumptions import BoolKind, false, true
 from exprcore.core import Lambda, Many, declare_function, declare_kind, declare_literal, symbol, symbols
-from exprcore.normalising import declare_properties, property_rules
+from exprcore.normalising import property_rules, register_properties
 from exprcore_logic import And
 from exprcore_numbers import Add, Mul, NumberKind, Pow, log
 from exprcore.core import literal_constant
@@ -31,7 +31,7 @@ def tallies(name, repetition, **properties):
     Tally = many(f"Tally{name}")
     Times = declare_function(f"Times{name}", count, word, returns=Word)
     Repeat = declare_function(f"Repeat{name}", word, count, returns=Word)
-    declare_properties(Tally, is_associative=True, repetition=repetition(Times, Repeat), **properties)
+    register_properties(Tally, is_associative=True, repetition=repetition(Times, Repeat), **properties)
     return Tally, Times, Repeat
 
 
@@ -40,7 +40,7 @@ def tallies(name, repetition, **properties):
     (lambda Times, Repeat: Times(2, word), lambda Times, Repeat: Lambda((count, word), Times(count, word))),
     (lambda Times, Repeat: Repeat(word, 2), lambda Times, Repeat: Lambda((count, word), Repeat(word, count))),
 ])
-def test_a_repetition_written_with_2_is_declared_as_its_lambda(expression, template, commutative):
+def test_a_repetition_written_with_2_is_registered_as_its_lambda(expression, template, commutative):
     index = len(_declared)
     _declared.append(index)
     written = tallies(f"Written{index}", expression, is_commutative=commutative)
@@ -58,20 +58,20 @@ def test_the_repetitions_of_add_and_mul_are_the_lambdas_they_were():
 def test_the_count_has_the_kind_of_the_literal_2():
     Walk = many("WalkWithSteps")
     Stride = declare_function("StrideWithSteps", steps, word, returns=Word)
-    declare_properties(Walk, is_associative=True, is_commutative=True, repetition=Stride(literal_constant(2, Steps), word))
+    register_properties(Walk, is_associative=True, is_commutative=True, repetition=Stride(literal_constant(2, Steps), word))
     assert Walk.properties.repetition == Lambda((symbol("count", Steps), word), Stride(symbol("count", Steps), word))
 
 
 def test_a_base_named_count_gets_a_count_of_another_name():
     Sum = many("SumOfCounts", NumberKind)
-    declare_properties(Sum, is_associative=True, is_commutative=True, repetition=Mul(2, count))
+    register_properties(Sum, is_associative=True, is_commutative=True, repetition=Mul(2, count))
     assert Sum.properties.repetition == Lambda((symbol("copies", NumberKind), count), Mul(symbol("copies", NumberKind), count))
 
 
 @pytest.mark.parametrize("commutative", [False, True])
-def test_an_idempotent_function_declares_the_lambda_that_writes_the_base(commutative):
+def test_is_idempotent_registers_the_lambda_that_writes_the_base(commutative):
     Idempotent = many(f"Idempotent{commutative}")
-    declare_properties(Idempotent, is_associative=True, is_commutative=commutative, is_idempotent=True)
+    register_properties(Idempotent, is_associative=True, is_commutative=commutative, is_idempotent=True)
     assert dict(Idempotent.properties)["repetition"] == Lambda((symbol("count", Word), a), a)
     assert [r.name for r in property_rules(Idempotent)] == [f"idempotent{commutative}_idempotent".lower()]
 
@@ -84,19 +84,19 @@ def test_and_is_idempotent():
     }
 
 
-def test_is_idempotent_false_declares_nothing():
+def test_is_idempotent_false_registers_nothing():
     Plain = many("PlainNotIdempotent")
-    declare_properties(Plain, is_associative=True, is_idempotent=False)
+    register_properties(Plain, is_associative=True, is_idempotent=False)
     assert dict(Plain.properties) == {"is_associative": True}
 
 
 def refused(name, message, **properties):
     Refused = two(name)
     with pytest.raises(TypeError) as error:
-        declare_properties(Refused, **properties)
+        register_properties(Refused, **properties)
     assert str(error.value) == message
     assert dict(Refused.properties) == {}
-    declare_properties(Refused, is_commutative=True)
+    register_properties(Refused, is_commutative=True)
 
 
 def test_is_idempotent_and_repetition_together_are_refused():
@@ -118,7 +118,7 @@ def test_is_idempotent_must_be_true_or_false():
 def test_is_idempotent_is_refused_on_a_function_that_does_not_take_what_it_returns():
     Apart = declare_function("ApartNotIdempotent", NumberKind, NumberKind, returns=BoolKind)
     with pytest.raises(TypeError, match=r"^ApartNotIdempotent expects NumberKind, got BoolKind: a$"):
-        declare_properties(Apart, is_idempotent=True)
+        register_properties(Apart, is_idempotent=True)
     assert dict(Apart.properties) == {}
 
 
@@ -164,5 +164,5 @@ def test_a_repetition_whose_literal_has_a_kind_that_cannot_count_is_refused():
         r"^the count of the repetition of RefusedColours has ColoursDeclaredWithExpressions, which cannot "
         r"write 0, 1 and 1 \+ 1 as literals: "
     )):
-        declare_properties(Refused, repetition=Tint(literal_constant(b"2", Colours), x))
+        register_properties(Refused, repetition=Tint(literal_constant(b"2", Colours), x))
     assert dict(Refused.properties) == {}
