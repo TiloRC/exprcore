@@ -1,17 +1,16 @@
 import pytest
 
 import exprcore_numbers as nr
-from exprcore.assumptions import declare_function, true
-from exprcore.core import Many, declare_function_macro, declare_kind, set_operator, symbol, symbols
+from exprcore.core import Many, declare_function, declare_function_macro, declare_kind, set_operator, symbol, symbols
 from exprcore_numbers import NumberKind
 
 Vector = declare_kind("VectorOfOperatorTests")
 x, c = symbols("x c", NumberKind)
 u, v = symbols("u v", Vector)
 
-Scale = declare_function("Scale", NumberKind, Vector, returns=Vector, domain=true)
-Join = declare_function("Join", Many(Vector), returns=Vector, domain=true)
-Dot = declare_function("Dot", Vector, Vector, returns=NumberKind, domain=true)
+Scale = declare_function("Scale", NumberKind, Vector, returns=Vector)
+Join = declare_function("Join", Many(Vector), returns=Vector)
+Dot = declare_function("Dot", Vector, Vector, returns=NumberKind)
 ScaleOnTheRight = declare_function_macro("ScaleOnTheRight", v, c, body=Scale(c, v))
 Opposite = declare_function_macro("Opposite", v, body=Scale(-1, v))
 
@@ -79,14 +78,14 @@ def test_a_function_that_cannot_take_the_operands_is_refused():
         set_operator(Opposite, "-")
     with pytest.raises(TypeError, match=r"^ScaleOnTheRight cannot be the neg operator, which takes 1 operand: it takes 2 arguments$"):
         set_operator(ScaleOnTheRight, "neg")
-    Three = declare_function("Three", Vector, Vector, Many(Vector), returns=Vector, domain=true)
+    Three = declare_function("Three", Vector, Vector, Many(Vector), returns=Vector)
     with pytest.raises(TypeError, match=r"^Three cannot be the neg operator, which takes 1 operand: it takes at least 2 arguments$"):
         set_operator(Three, "neg")
 
 
 def test_a_function_of_any_number_of_arguments_can_be_a_unary_or_a_binary_operator():
     Other = declare_kind("OtherKindOfOperatorTests")
-    Gather = declare_function("Gather", Many(Other), returns=Other, domain=true)
+    Gather = declare_function("Gather", Many(Other), returns=Other)
     set_operator(Gather, "neg")
     set_operator(Gather, "-")
     s, t = symbols("s t", Other)
@@ -109,7 +108,7 @@ def test_set_operator_takes_a_function_or_a_macro_and_the_name_of_an_operator():
 def test_a_plain_value_beside_another_kind_becomes_a_literal_of_the_kind_the_function_takes():
     assert 2 * u == Scale(2, u) and u * 2 == Scale(2, u)
     Turn = declare_kind("TurnOfOperatorTests")
-    Power = declare_function("Power", Turn, NumberKind, returns=Turn, domain=true)
+    Power = declare_function("Power", Turn, NumberKind, returns=Turn)
     set_operator(Power, "**")
     r = symbol("r", Turn)
     assert r ** 3 == Power(r, 3) and (r ** 3).args[1].is_literal_constant

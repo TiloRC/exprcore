@@ -35,8 +35,8 @@ An expression is not accepted where a function is expected.
     TypeError: Integral expects FunctionKind((NumberKind,), NumberKind), got NumberKind: Mul(x, x)
 """
 
-from exprcore.assumptions import declare_function, names_awaiting_a_domain, true
-from exprcore.core import FunctionKind, symbols
+from exprcore.assumptions import declare_domain, true
+from exprcore.core import FunctionKind, declare_function, symbols
 
 from .kinds import NumberKind
 
@@ -51,10 +51,12 @@ integrand, summand = symbols("integrand summand", NumberFunction)
 factor, function = symbols("factor function", NumberFunction)
 lower, upper, point = symbols("lower upper point", NumberKind)
 
-names_awaiting_a_domain.update({"Integral", "Sum", "Product", "Limit"})
-Integral = declare_function("Integral", integrand, lower, upper, returns=NumberKind, domain=None)
-Sum = declare_function("Sum", summand, lower, upper, returns=NumberKind, domain=None)
-Product = declare_function("Product", factor, lower, upper, returns=NumberKind, domain=None)
-Limit = declare_function("Limit", function, point, returns=NumberKind, domain=None)
-Derivative = declare_function("Derivative", function, returns=NumberFunction, domain=true)
-Antiderivative = declare_function("Antiderivative", function, returns=NumberFunction, domain=true)
+Integral = declare_function("Integral", integrand, lower, upper, returns=NumberKind)
+Sum = declare_function("Sum", summand, lower, upper, returns=NumberKind)
+Product = declare_function("Product", factor, lower, upper, returns=NumberKind)
+Limit = declare_function("Limit", function, point, returns=NumberKind)
+Derivative = declare_function("Derivative", function, returns=NumberFunction)
+Antiderivative = declare_function("Antiderivative", function, returns=NumberFunction)
+
+declare_domain(Derivative, true)
+declare_domain(Antiderivative, true)

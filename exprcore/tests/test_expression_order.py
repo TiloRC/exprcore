@@ -10,7 +10,6 @@ from exprcore_numbers import (
     Add, E, FunctionKind, Lt, Many, Mul, NumberKind, Rational, cos, declare_constant,
     declare_function, declare_kind, declare_literal, pi, sin,
 )
-from exprcore.assumptions import true
 from exprcore.core import _compare_expressions as compare_expressions, literal_constant, symbol, symbols
 from exprcore.normalising import declare_properties
 
@@ -262,7 +261,7 @@ def test_less_than_on_numbers_still_builds_an_expression():
     assert (x < y) == Lt(x, y)
 
 
-Bag = declare_function("BagForOrder", Many(NumberKind), returns=NumberKind, domain=true)
+Bag = declare_function("BagForOrder", Many(NumberKind), returns=NumberKind)
 declare_properties(Bag, is_associative=True, is_commutative=True)
 twin, other_twin = declare_constant("twin", NumberKind), declare_constant("twin", NumberKind)
 VARIED = [

@@ -15,8 +15,8 @@ MACHINERY_NAMES = {
 }
 NUMBER_NAMES = {"NumberKind", "Rational", "Add", "Mul", "Pow", "sin", "Lt", "Eq", "pi", "E", "I"}
 ASSUMPTIONS_NAMES = {
-    "BoolKind", "declare_function", "declare_literal_evaluator", "domain", "domain_of", "evaluate_literals",
-    "false", "literal_evaluator", "names_awaiting_a_domain", "true",
+    "BoolKind", "declare_domain", "declare_literal_evaluator", "domain", "domain_of", "evaluate_literals",
+    "false", "literal_evaluator", "true",
 }
 REWRITING_NAMES = {"Rule", "flat", "is_flat", "is_unordered", "rewrite", "rule", "unordered"}
 NORMALISING_NAMES = {"declare_properties", "property_rules"}
@@ -57,7 +57,7 @@ def test_import_exprcore_numbers_exposes_the_machinery_and_the_numbers():
     for name in MACHINERY_NAMES:
         layer = next(layer for layer in (assumptions, core) if hasattr(layer, name))
         assert getattr(exprcore_numbers, name) is getattr(layer, name), name
-    assert exprcore_numbers.declare_function is assumptions.declare_function
+    assert exprcore_numbers.declare_function is core.declare_function
     assert exprcore_numbers.Lt is relational.Lt
 
 

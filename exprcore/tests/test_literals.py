@@ -3,9 +3,9 @@ import sys
 from fractions import Fraction
 
 import pytest
-from exprcore.assumptions import declare_function, evaluate_literals, false, true
+from exprcore.assumptions import evaluate_literals, false
 from exprcore.core import (
-    Expr, Kind, Literal, Many, accept_plain_values, accepts_plain_values, declare_function_macro, declare_kind,
+    Expr, Kind, Literal, Many, accept_plain_values, accepts_plain_values, declare_function, declare_function_macro, declare_kind,
     declare_literal, literal_constant, set_operator, symbol,
 )
 from exprcore.rewriting import rewrite, rule
@@ -83,7 +83,7 @@ def test_literal_constant_refuses_what_it_cannot_read():
 
 
 def test_only_a_literal_constant_has_a_literal():
-    for e in (x, Add, x + 3, Add(), declare_function("NoLiteral", returns=NumberKind, domain=true)()):
+    for e in (x, Add, x + 3, Add(), declare_function("NoLiteral", returns=NumberKind)()):
         with pytest.raises(AttributeError, match="^'Expr' object has no attribute 'literal'$"):
             e.literal
     for e in (node, x, x + 3):
@@ -118,8 +118,8 @@ declare_literal(int, kind=Length)
 declare_literal(float, kind=Length, convert=round)
 Weight = declare_kind("WeightOfLiteralTests")
 declare_literal(int, kind=Weight)
-Join = declare_function("JoinOfLiteralTests", Many(Length), returns=Length, domain=true)
-Load = declare_function("LoadOfLiteralTests", Length, Weight, returns=Weight, domain=true)
+Join = declare_function("JoinOfLiteralTests", Many(Length), returns=Length)
+Load = declare_function("LoadOfLiteralTests", Length, Weight, returns=Weight)
 Twice = declare_function_macro("TwiceOfLiteralTests", symbol("a", Length), body=Join(symbol("a", Length), symbol("a", Length)))
 set_operator(Join, "+")
 set_operator(Load, "*")
@@ -174,7 +174,7 @@ def test_accepting_plain_values_for_some_kinds_leaves_every_other_kind_as_it_was
         accept_plain_values(kind)
         accept_plain_values(kind)
     assert [position for position, kind in enumerate(kinds) if accepts_plain_values(kind)] == list(range(0, 300, 7))
-    Take = declare_function("TakeOfManyOfLiteralTests", kinds[7], kinds[8], returns=kinds[7], domain=true)
+    Take = declare_function("TakeOfManyOfLiteralTests", kinds[7], kinds[8], returns=kinds[7])
     assert Take(1, literal_constant(2, kinds[8])) == Take(literal_constant(1, kinds[7]), literal_constant(2, kinds[8]))
     with pytest.raises(TypeError, match=r"^TakeOfManyOfLiteralTests expects Kind8OfManyOfLiteralTests, got int: 2; "):
         Take(1, 2)
@@ -182,7 +182,7 @@ def test_accepting_plain_values_for_some_kinds_leaves_every_other_kind_as_it_was
 
 Word = declare_kind("WordOfLiteralTests")
 declare_literal(str, kind=Word)
-Concat = declare_function("ConcatOfLiteralTests", Many(Word), returns=Word, domain=true)
+Concat = declare_function("ConcatOfLiteralTests", Many(Word), returns=Word)
 set_operator(Concat, "+")
 
 

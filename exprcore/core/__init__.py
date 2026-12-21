@@ -1,7 +1,6 @@
 """symbol and symbols make the symbols of a kind.
 
-    >>> from exprcore.assumptions import declare_function, true
-    >>> from exprcore.core import accept_plain_values, declare_function_macro, declare_kind, set_operator, symbol, symbols
+    >>> from exprcore.core import accept_plain_values, declare_function, declare_kind, set_operator, symbol, symbols
     >>> from exprcore_numbers import Add, Mul, NumberKind, Rational
     >>> accept_plain_values(NumberKind)
     >>> x = symbol("x", NumberKind)
@@ -12,8 +11,16 @@
         ...
     TypeError: NumberKind takes a literal of type int or Fraction, got str: 'x'
 
+Symbols give names to the arguments of a declared function.
+
+    >>> f = declare_function("f", x, returns=NumberKind)
+    >>> g = declare_function("g", NumberKind, returns=NumberKind)
+    >>> f.kind is g.kind, f.names, g.names, f(3).x
+    (True, ('x',), (), 3)
+
 Calling a function macro builds its body with the arguments in place of its parameters.
 
+    >>> from exprcore.core import declare_function_macro
     >>> a, b = symbols("a b", NumberKind)
     >>> Mean = declare_function_macro("Mean", a, b, body=Mul(Add(a, b), Rational(1, 2)))
     >>> Mean, Mean(x, 3), Mean(x, 3).head is Mul
@@ -28,7 +35,7 @@ A kind called with a value makes a literal, and literal_constant makes the leaf 
     >>> from exprcore.core import Many, accepts_plain_values, declare_literal, literal_constant
     >>> Count = declare_kind("Count")
     >>> declare_literal(int, kind=Count)
-    >>> Total = declare_function("Total", Many(Count), returns=Count, domain=true)
+    >>> Total = declare_function("Total", Many(Count), returns=Count)
     >>> three, node, n = Count(3), literal_constant(3, Count), symbol("n", Count)
     >>> three, three.value, three.kind, node, node.head, node.literal, node.args
     (Count(3), 3, Count, 3, Count(3), Count(3), ())
@@ -76,7 +83,7 @@ The expected kind selects the conversion, and the stored type selects the printe
     >>> declare_literal(int, kind=Hour, convert=lambda n: n % 24,
     ...                 print_literal=lambda h: f"{h}h", literal_sort_key=lambda h: (h - 6) % 24)
     >>> accept_plain_values(Hour)
-    >>> At = declare_function("At", Count, Hour, returns=Count, domain=true)
+    >>> At = declare_function("At", Count, Hour, returns=Count)
     >>> At(25, 25), At(25, 25).args[1].literal
     (At(25, 1h), Hour(1))
     >>> literal_constant(25)
@@ -102,7 +109,7 @@ Copying a representation to another kind supplies no evaluator or algebraic law.
     >>> for d in literal_declarations(Count):
     ...     declare_literal(d.value_type, kind=Other, convert=d.convert, input_only=d.input_only,
     ...                     print_literal=d.print_literal, literal_sort_key=d.literal_sort_key)
-    >>> Sum = declare_function("Sum", Many(Other), returns=Other, domain=true)
+    >>> Sum = declare_function("Sum", Many(Other), returns=Other)
     >>> Other("3"), evaluate_literals(Sum, [Other("3"), Other(4)]) is None
     (Other(3), True)
 
@@ -110,7 +117,7 @@ set_operator reads the kinds of the two operands from the function or the functi
 
     >>> Vector = declare_kind("Vector")
     >>> v, c = symbol("v", Vector), symbol("c", NumberKind)
-    >>> Scale = declare_function("Scale", NumberKind, Vector, returns=Vector, domain=true)
+    >>> Scale = declare_function("Scale", NumberKind, Vector, returns=Vector)
     >>> set_operator(Scale, "*")
     >>> x * v
     Scale(x, v)

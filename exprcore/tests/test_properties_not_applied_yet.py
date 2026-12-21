@@ -2,8 +2,7 @@ import inspect
 
 import pytest
 
-from exprcore.assumptions import declare_function, true
-from exprcore.core import Many, symbols
+from exprcore.core import Many, declare_function, symbols
 from exprcore.normalising import declare_properties
 from exprcore_numbers import Mul, Ne, NumberKind, Pow
 from exprcore.core import literal_constant
@@ -26,7 +25,7 @@ PLANNED_FORMS = {
 }
 
 def power(name):
-    return declare_function(name, NumberKind, NumberKind, returns=NumberKind, domain=true)
+    return declare_function(name, NumberKind, NumberKind, returns=NumberKind)
 
 
 def test_the_parameters_of_declare_properties():
@@ -44,14 +43,14 @@ def test_the_parameters_of_declare_properties():
 
 @pytest.mark.parametrize("name", ["identity_at", "absorbing_at", "inverse_function"])
 def test_a_removed_parameter_is_not_accepted(name):
-    Removed = declare_function(f"Removed_{name}", Many(NumberKind), returns=NumberKind, domain=true)
+    Removed = declare_function(f"Removed_{name}", Many(NumberKind), returns=NumberKind)
     with pytest.raises(TypeError, match=f"unexpected keyword argument '{name}'"):
         declare_properties(Removed, **{name: None})
 
 
 @pytest.mark.parametrize("name", NOT_APPLIED_YET)
 def test_a_property_that_is_not_applied_yet_is_refused_and_nothing_is_recorded(name):
-    Refused = declare_function(f"Refused_{name}", Many(NumberKind), returns=NumberKind, domain=true)
+    Refused = declare_function(f"Refused_{name}", Many(NumberKind), returns=NumberKind)
     with pytest.raises(NotImplementedError, match=f"^{name} is not applied yet$"):
         declare_properties(Refused, is_commutative=True, **{name: PLANNED_FORMS[name]})
     assert dict(Refused.properties) == {}
@@ -85,6 +84,6 @@ def test_an_element_that_is_not_one_symbol_among_fixed_values_is_the_element_its
 
 
 def test_none_for_a_property_that_is_not_applied_yet_is_accepted():
-    Plain = declare_function("PlainWithNone", Many(NumberKind), returns=NumberKind, domain=true)
+    Plain = declare_function("PlainWithNone", Many(NumberKind), returns=NumberKind)
     declare_properties(Plain, **{name: None for name in NOT_APPLIED_YET})
     assert dict(Plain.properties) == {}

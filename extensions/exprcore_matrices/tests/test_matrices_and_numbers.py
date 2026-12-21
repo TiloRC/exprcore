@@ -1,6 +1,5 @@
 import pytest
 
-from exprcore.assumptions import true
 from exprcore.normalising import declare_properties
 from exprcore_matrices import MatAdd, MatMul, Matrix
 from exprcore_numbers import Add, Mul, NumberKind, declare_function, symbol
@@ -95,7 +94,7 @@ def test_an_int_plus_a_matrix_says_that_matadd_expects_a_matrix():
 
 
 def scale(name):
-    return declare_function(name, NumberKind, Matrix, returns=Matrix, domain=true)
+    return declare_function(name, NumberKind, Matrix, returns=Matrix)
 
 
 def test_a_function_of_a_number_and_a_matrix_cannot_be_declared_commutative():
