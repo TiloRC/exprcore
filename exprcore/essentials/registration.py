@@ -1,10 +1,14 @@
 from contextlib import ExitStack
 
-from exprcore.core import Expr, _is_function_declaration
+from exprcore.core import Expr, _is_function_declaration, _set_function_attribute
 
-__all__ = ["register", "registration_handler"]
+__all__ = ["declare_function_attribute", "register", "registration_handler"]
 
 _registration_handlers = {}
+
+
+def declare_function_attribute(name, getter, *, declared_only):
+    _set_function_attribute(name, getter, declared_only=declared_only)
 
 
 def registration_handler(name):

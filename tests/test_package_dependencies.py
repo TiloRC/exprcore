@@ -64,16 +64,15 @@ MAY_IMPORT = {
 PACKAGES_ABOVE_EXPRCORE = ["exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
 PACKAGES = ["exprcore", *PACKAGES_ABOVE_EXPRCORE]
 HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE = {
-    "exprcore.assumptions._domains": ["_set_function_attribute"],
     "exprcore.essentials.context": [
     ],
     "exprcore.essentials.functions": [
     ],
     "exprcore.essentials.registration": [
+        "_set_function_attribute",
     ],
     "exprcore.essentials.syntax": [
     ],
-    "exprcore.normalising._properties": ["_set_function_attribute"],
 }
 PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {
     "exprcore.assumptions._domains": ["_is_function_declaration"],

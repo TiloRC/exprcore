@@ -30,7 +30,7 @@
 
 from exprcore import core
 from exprcore.core import Expr, is_lambda, symbol
-from exprcore.essentials.registration import register, registration_handler
+from exprcore.essentials.registration import declare_function_attribute, register, registration_handler
 from exprcore.rewriting import _check_declared_function, _register_order, rule
 
 __all__ = ["Properties", "property_rules", "register_properties"]
@@ -439,7 +439,7 @@ def _properties_of(F):
     return _properties_of_function.get(F, _no_properties)
 
 
-core._set_function_attribute("properties", _properties_of, declared_only=False)
+declare_function_attribute("properties", _properties_of, declared_only=False)
 
 
 def property_rules(F):

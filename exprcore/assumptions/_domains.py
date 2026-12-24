@@ -37,7 +37,7 @@ evaluate_literals takes literals and gives a literal or None.
 from exprcore import core
 from exprcore.core import Expr, Literal, Many, symbol
 from exprcore.essentials.booleans import BoolKind
-from exprcore.essentials.registration import registration_handler
+from exprcore.essentials.registration import declare_function_attribute, registration_handler
 
 __all__ = [
     "domain_of", "evaluate_literals", "register_domain", "register_literal_evaluator",
@@ -124,7 +124,7 @@ def _domain(function):
     return _domains.get(function, (None,))[0]
 
 
-core._set_function_attribute("domain", _domain, declared_only=True)
+declare_function_attribute("domain", _domain, declared_only=True)
 
 
 def domain_of(e):
@@ -196,7 +196,7 @@ def register_literal_evaluator(head, evaluator):
     _literal_evaluators[head] = evaluator
 
 
-core._set_function_attribute("literal_evaluator", _literal_evaluators.get, declared_only=True)
+declare_function_attribute("literal_evaluator", _literal_evaluators.get, declared_only=True)
 
 
 def evaluate_literals(head, args):

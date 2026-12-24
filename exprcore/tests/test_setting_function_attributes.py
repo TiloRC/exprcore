@@ -1,8 +1,7 @@
 import pytest
 
-from exprcore.core import (
-    Expr, FunctionKind, Lambda, _set_function_attribute, declare_function, declare_kind, symbol,
-)
+from exprcore.core import Expr, FunctionKind, Lambda, declare_function, declare_kind, symbol
+from exprcore.essentials.registration import declare_function_attribute
 
 Item = declare_kind("AttributeItem")
 x, y = symbol("x", Item), symbol("y", Item)
@@ -14,7 +13,7 @@ def attribute():
     names = []
 
     def add(name, getter, declared_only):
-        _set_function_attribute(name, getter, declared_only=declared_only)
+        declare_function_attribute(name, getter, declared_only=declared_only)
         names.append(name)
 
     yield add
