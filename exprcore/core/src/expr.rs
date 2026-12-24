@@ -7,7 +7,7 @@ use pyo3::pyclass::CompareOp;
 use pyo3::types::{PyBool, PyString, PyTuple};
 
 use crate::kinds::{expect_kind, kind_object, same_kind, Kind, KindRef};
-use crate::support::{describe, is_same_value, mix};
+use crate::support::{describe, is_same_value, mix, ComparedPairs};
 
 #[pyclass(frozen, module = "exprcore")]
 pub(crate) struct Expr {
@@ -114,38 +114,38 @@ pub(crate) fn label(e: &Bound<'_, Expr>) -> PyResult<String> {
 
 fn structural_eq<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyResult<bool> {
     let py = a.py();
-    let mut pending = vec![(a.clone(), b.clone())];
-    while let Some((a, b)) = pending.pop() {
-        if a.is(&b) {
-            continue;
-        }
-        let (a, b) = (a.get(), b.get());
-        if !same_kind(a.kind, b.kind) || matches!((a.hash, b.hash), (Some(x), Some(y)) if x != y) {
-            return Ok(false);
-        }
-        let equal = match (&a.form, &b.form) {
-            (Form::Symbol { name: x }, Form::Symbol { name: y }) => {
-                x.bind(py).as_any().eq(y.bind(py))?
+    let mut pairs = ComparedPairs::default();
+    let mut pending = Vec::new();
+    let mut next = Some((a.as_borrowed(), b.as_borrowed()));
+    while let Some((a, b)) = next {
+        if !a.is(&*b) {
+            let (x, y) = (a.get(), b.get());
+            if !same_kind(x.kind, y.kind) || matches!((x.hash, y.hash), (Some(x), Some(y)) if x != y) {
+                return Ok(false);
             }
-            (Form::Literal { value: x }, Form::Literal { value: y }) => {
-                is_same_value(x.bind(py), y.bind(py))?
-            }
-            (Form::Apply { head: h1, args: a1 }, Form::Apply { head: h2, args: a2 }) => {
-                let (a1, a2) = (a1.bind(py), a2.bind(py));
-                if a1.len() != a2.len() {
-                    return Ok(false);
+            let may_be_equal = match (&x.form, &y.form) {
+                (Form::Symbol { name: x }, Form::Symbol { name: y }) => x.bind(py).as_any().eq(y.bind(py))?,
+                (Form::Literal { value: x }, Form::Literal { value: y }) => is_same_value(x.bind(py), y.bind(py))?,
+                (Form::Apply { head: h1, args: a1 }, Form::Apply { head: h2, args: a2 }) => {
+                    let (a1, a2) = (a1.bind(py), a2.bind(py));
+                    let same_length = a1.len() == a2.len();
+                    if same_length && !pairs.is_repeated(&a, &b) {
+                        for (x, y) in a1.iter_borrowed().zip(a2.iter_borrowed()).rev() {
+                            if !x.is(&*y) {
+                                pending.push((x.cast()?, y.cast()?));
+                            }
+                        }
+                        pending.push((h1.bind(py).as_borrowed(), h2.bind(py).as_borrowed()));
+                    }
+                    same_length
                 }
-                for (x, y) in a1.iter().zip(a2.iter()).rev() {
-                    pending.push((x.cast_into()?, y.cast_into()?));
-                }
-                pending.push((h1.bind(py).clone(), h2.bind(py).clone()));
-                true
+                _ => false,
+            };
+            if !may_be_equal {
+                return Ok(false);
             }
-            _ => false,
-        };
-        if !equal {
-            return Ok(false);
         }
+        next = pending.pop();
     }
     Ok(true)
 }

@@ -104,9 +104,7 @@ OPERATIONS = {
 
 REWRITE = "rewrite recurses in Python: RecursionError from depth ~1e3"
 TO_LEAN = "to_lean recurses in Python: RecursionError from depth ~1e3"
-ORDER = "_compare_expressions recurses in the core: RecursionError from depth ~1e4"
 FAILS_TODAY = {
-    "order": ORDER,
     "rewrite": REWRITE,
     "to_lean": TO_LEAN,
 }
@@ -187,6 +185,50 @@ def test_works(case, outcomes):
         expected = expected[shape]
     result = outcomes[case].result()
     assert result == expected, f"{operation} of a {shape} chain at depth {depth_of(operation)}: {result}"
+
+
+SMALL_STACK = 256 * 1024
+IN_A_SMALL_THREAD = f"""
+import threading
+threading.stack_size({SMALL_STACK})
+thread = threading.Thread(target=lambda: print(result()))
+thread.start()
+thread.join()
+"""
+
+
+@pytest.mark.parametrize("result, expected", [
+    ("chain[shape](n) == chain[shape](n)", "True"),
+    ("compare_expressions(chain[shape](n), chain[shape](n))", "0"),
+    ("compare_expressions(chain[shape](n), chain[shape](n, inner=y))", "-1"),
+])
+@pytest.mark.parametrize("shape", ["left", "right", "sin"])
+def test_deep_chains_are_compared_in_a_thread_with_a_small_stack(shape, result, expected):
+    snippet = f"shape = {shape!r}\nn = {DEPTH}\nresult = lambda: {result}\n"
+    assert run(snippet + IN_A_SMALL_THREAD) == expected
+
+
+DOUBLINGS = 200
+DOUBLED = f"""
+def doubled(inner=x):
+    e = inner
+    for _ in range({DOUBLINGS}):
+        e = Add(e, e)
+    return e
+
+
+"""
+
+
+@pytest.mark.parametrize("result, expected", [
+    ("doubled() == doubled()", "True"),
+    ("compare_expressions(doubled(), doubled())", "0"),
+    ("compare_expressions(doubled(), doubled(inner=y))", "-1"),
+    ("compare_expressions(Add(doubled(), y), Add(doubled(), x))", "1"),
+    ("compare_expressions(Add(doubled(), x), Add(doubled(), x, x))", "-1"),
+])
+def test_a_pair_of_shared_subtrees_is_compared_once(result, expected):
+    assert run(f"{DOUBLED}print({result})") == expected
 
 
 x, y, z = symbols("x y z", NumberKind)
