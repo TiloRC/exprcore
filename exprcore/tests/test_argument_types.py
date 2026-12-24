@@ -3,10 +3,9 @@ import operator
 import pytest
 
 from exprcore.core import (
-    Expr, Many, accept_plain_values, declare_function, declare_function_macro, declare_kind, declare_literal,
-    set_operator, symbol,
+    Expr, Many, _register_argument_type, accept_plain_values, declare_function, declare_function_macro, declare_kind,
+    declare_literal, literal_constant, set_operator, symbol,
 )
-from exprcore.core._compiled import _register_argument_type
 
 conversions = []
 
@@ -27,6 +26,7 @@ Total = declare_function("Total", Many(Item), returns=Item)
 Swap = declare_function_macro("Swap", x, y, body=Pair(y, x))
 set_operator(Pair, "+")
 set_operator(Pair, "<")
+set_operator(Pair, "**")
 
 
 class Boxed:
@@ -41,6 +41,9 @@ class Boxed:
 
     def __gt__(self, left):
         return "gt", left
+
+    def __rpow__(self, left, modulus=None):
+        return "rpow", left, modulus
 
 
 class SubclassOfBoxed(Boxed):
@@ -95,11 +98,40 @@ def test_an_argument_of_a_type_that_is_not_registered_is_refused_or_converted_as
         called(x, SubclassOfBoxed(x))
 
 
+@pytest.mark.parametrize("called", [Pair, Swap], ids=repr)
+def test_a_handler_registered_while_a_value_is_converted_does_not_hide_an_error(called):
+    class Late:
+        pass
+
+    def convert(value):
+        _register_argument_type(Late, lambda called, args: "handled")
+        raise RuntimeError("no conversion")
+
+    declare_literal(float if called is Pair else bytes, kind=Item, convert=convert, input_only=True)
+    with pytest.raises(RuntimeError, match="^no conversion$"):
+        called(1.5 if called is Pair else b"", Late())
+    assert called(x, Late()) == "handled"
+
+
+@pytest.mark.parametrize("called", [Pair, Swap], ids=repr)
+def test_a_handler_is_found_before_an_argument_of_another_kind_is_printed(called):
+    Loud = declare_kind("HookLoud")
+    printed = []
+    declare_literal(int, kind=Loud, print_literal=lambda value: printed.append(value) or "loud")
+    loud, boxed = literal_constant(1, Loud), Boxed(x)
+    assert called(loud, boxed) == (called, (loud, boxed))
+    assert printed == []
+
+
 def test_an_operator_leaves_an_operand_of_a_registered_type_to_its_own_methods():
     boxed = Boxed(x)
     assert x + boxed == ("radd", x)
     assert boxed + x == ("add", x)
     assert (x < boxed) == ("gt", x)
+    assert x ** boxed == ("rpow", x, None)
+    assert Expr.__pow__(x, boxed, 5) is NotImplemented and Expr.__rpow__(x, boxed, 5) is NotImplemented
+    with pytest.raises(TypeError, match=r"^pow\(\) with a modulus is not supported$"):
+        pow(x, y, 5)
     assert Expr.__radd__(x, boxed) is NotImplemented
     with pytest.raises(TypeError, match="unsupported operand"):
         x + Refusing()
@@ -119,3 +151,5 @@ def test_a_type_is_registered_once_with_a_callable():
         _register_argument_type(Unregistered, 1)
     with pytest.raises(TypeError):
         _register_argument_type(x, refuse)
+    with pytest.raises(ValueError, match="^an expression is an argument already, so its type takes no handler$"):
+        _register_argument_type(Expr, refuse)

@@ -176,8 +176,8 @@ fn reflected<'py>(
     }
 }
 
-fn check_no_modulus(modulo: &Bound<'_, PyAny>) -> PyResult<()> {
-    if modulo.is_none() {
+fn check_no_modulus(modulo: &Bound<'_, PyAny>, other: &Bound<'_, PyAny>) -> PyResult<()> {
+    if modulo.is_none() || has_a_handler(other) {
         Ok(())
     } else {
         Err(PyTypeError::new_err("pow() with a modulus is not supported"))
@@ -299,7 +299,7 @@ impl Expr {
         other: &Bound<'py, PyAny>,
         modulo: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        check_no_modulus(modulo)?;
+        check_no_modulus(modulo, other)?;
         binary(slf, other, Operator::Pow)
     }
 
@@ -308,7 +308,7 @@ impl Expr {
         other: &Bound<'py, PyAny>,
         modulo: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        check_no_modulus(modulo)?;
+        check_no_modulus(modulo, other)?;
         reflected(slf, other, Operator::Pow)
     }
 

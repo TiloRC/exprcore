@@ -35,6 +35,9 @@ static ARGUMENT_TYPES: OnceLock<Box<ArgumentType>> = OnceLock::new();
 
 #[pyfunction]
 fn _register_argument_type(argument_type: &Bound<'_, PyType>, handler: &Bound<'_, PyAny>) -> PyResult<()> {
+    if argument_type.is(argument_type.py().get_type::<Expr>()) {
+        return Err(PyValueError::new_err("an expression is an argument already, so its type takes no handler"));
+    }
     if !handler.is_callable() {
         return Err(PyTypeError::new_err(format!(
             "the handler for arguments of type {} must be callable, got {}",
@@ -99,12 +102,11 @@ pub(crate) fn built_or_handled<'py>(
     called: &Bound<'py, PyAny>,
     args: &Bound<'py, PyTuple>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let handler = match built {
-        Ok(e) => return Ok(e.into_any()),
-        Err(NotBuilt::HasHandler(handler)) => handler,
-        Err(NotBuilt::Error(error)) => handler_among(args, 0).ok_or(error)?,
-    };
-    handler.bind(args.py()).call1((called, args))
+    match built {
+        Ok(e) => Ok(e.into_any()),
+        Err(NotBuilt::HasHandler(handler)) => handler.bind(args.py()).call1((called, args)),
+        Err(NotBuilt::Error(error)) => Err(error),
+    }
 }
 
 fn wrong_kind(head: &Bound<'_, Expr>, expected: KindRef, arg: &Bound<'_, PyAny>) -> PyErr {
@@ -166,12 +168,13 @@ fn check_symbols(
 fn apply_after<'py, E: From<PyErr>>(
     head: &Bound<'py, Expr>,
     args: &Bound<'py, PyTuple>,
-    before_the_first_value: impl Fn(usize) -> Result<(), E>,
+    look_for_a_handler: impl Fn(usize) -> Result<(), E>,
 ) -> Result<Bound<'py, Expr>, E> {
     let py = args.py();
     let expr = head.get();
     let kind = expr.kind_data();
     let Some(sig) = kind.signature() else {
+        look_for_a_handler(0)?;
         return Err(PyTypeError::new_err(format!(
             "{} is of kind {}, which is not a function kind, so it cannot be called",
             label(head)?,
@@ -181,6 +184,7 @@ fn apply_after<'py, E: From<PyErr>>(
     let fixed = sig.fixed();
     let given = args.len();
     if given < fixed || (!sig.has_run() && given > fixed) {
+        look_for_a_handler(0)?;
         let expected = if sig.has_run() { format!("at least {fixed}") } else { fixed.to_string() };
         return Err(PyTypeError::new_err(format!(
             "{} takes {} arguments, got {}",
@@ -200,10 +204,15 @@ fn apply_after<'py, E: From<PyErr>>(
                     new_args.push(arg.to_owned());
                 }
             }
-            Ok(_) => return Err(wrong_kind(head, expected, &arg).into()),
+            Ok(_) => {
+                if new_args.is_none() {
+                    look_for_a_handler(position)?;
+                }
+                return Err(wrong_kind(head, expected, &arg).into());
+            }
             Err(_) => {
                 if new_args.is_none() {
-                    before_the_first_value(position)?;
+                    look_for_a_handler(position)?;
                 }
                 let Some(node) = converted(expected, &arg)? else {
                     return Err(wrong_kind(head, expected, &arg).into());

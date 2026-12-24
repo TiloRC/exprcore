@@ -140,6 +140,7 @@ from ._compiled import (
     Symbol,
     _compare_expressions,
     _is_function_declaration,
+    _register_argument_type,
     _set_function_attribute,
     accept_plain_values,
     accepts_plain_values,

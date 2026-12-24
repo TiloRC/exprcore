@@ -82,11 +82,12 @@ fn add_steps<'py>(e: &Bound<'py, Expr>, params: &Bound<'py, PyTuple>, steps: &mu
 fn expand_after<'py, E: From<PyErr>>(
     function: &Bound<'py, FunctionMacro>,
     args: impl ExactSizeIterator<Item = Bound<'py, PyAny>>,
-    before_the_first_value: impl Fn(usize) -> Result<(), E>,
+    look_for_a_handler: impl Fn(usize) -> Result<(), E>,
 ) -> Result<Bound<'py, Expr>, E> {
     let py = function.py();
     let this = function.get();
     if args.len() != this.kinds.len() {
+        look_for_a_handler(0)?;
         return Err(PyTypeError::new_err(format!(
             "{} takes {} arguments, got {}",
             this.name.bind(py),
@@ -100,10 +101,15 @@ fn expand_after<'py, E: From<PyErr>>(
         let refused = |arg: &Bound<'py, PyAny>| wrong_kind_for(&this.label(py), expected, arg);
         built.push(match arg.cast_into_exact::<Expr>() {
             Ok(expr) if same_kind(expr.get().kind_data(), expected) => expr,
-            Ok(expr) => return Err(refused(expr.as_any()).into()),
+            Ok(expr) => {
+                if !has_values {
+                    look_for_a_handler(position)?;
+                }
+                return Err(refused(expr.as_any()).into());
+            }
             Err(error) => {
                 if !has_values {
-                    before_the_first_value(position)?;
+                    look_for_a_handler(position)?;
                     has_values = true;
                 }
                 let arg = error.into_inner();

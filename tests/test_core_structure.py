@@ -36,6 +36,18 @@ ARROWS_ISSUE_182_DOES_NOT_DRAW = {
     ("repr", "literals"): {"printer_for"},
 }
 
+METHODS_A_MODULE_ADDS_TO_A_CLASS_OF_ANOTHER = {
+    ("literals", "Kind"): {"__call__", "literals"},
+    ("literal_constants", "Expr"): {"head", "literal"},
+    ("declared", "Expr"): {"names", "params", "__getattr__", "__dir__"},
+    ("application", "Expr"): {"__call__"},
+    ("repr", "Expr"): {"__repr__"},
+    ("operators", "Expr"): {
+        "__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", "__truediv__", "__rtruediv__",
+        "__pow__", "__rpow__", "__neg__",
+    },
+}
+
 
 def imported_names(source):
     """
@@ -66,11 +78,22 @@ def paths_outside_the_imports(source):
     """
     >>> paths_outside_the_imports("use crate::expr::Expr;\\npub(crate) fn f() { crate::kinds::g(); super::h() }\\n")
     ['crate::', 'super::']
-    >>> paths_outside_the_imports("pub(crate) use crate::expr::Expr;\\nuse super::kinds;\\nuse crate as core;\\n")
-    ['crate::', 'super::', 'crate as']
+    >>> paths_outside_the_imports("pub(crate) use crate::expr::Expr;\\nuse super::kinds;\\nuse crate as core;\\nuse super as core;\\n")
+    ['crate::', 'super::', 'crate as', 'super as']
     """
     rest = re.sub(r"^use crate::[^;]*;$", "", source, flags=re.MULTILINE)
-    return re.findall(r"\b(?:crate|super)\s*::|\bcrate\s+as\b", rest)
+    return re.findall(r"\b(?:crate|super)\s*::|\b(?:crate|super|self)\s+as\b", rest)
+
+
+def python_methods(source):
+    """
+    >>> python_methods("#[pymethods]\\nimpl Expr {\\n    #[getter]\\n    pub(crate) fn head(&self) {\\n    }\\n}\\n")
+    {'Expr': {'head'}}
+    """
+    found = {}
+    for name, body in re.findall(r"^#\[pymethods\]\nimpl (\w+) \{\n(.*?)^\}$", source, re.MULTILINE | re.DOTALL):
+        found.setdefault(name, set()).update(re.findall(r"^    (?:pub\(crate\) )?fn (\w+)", body, re.MULTILINE))
+    return found
 
 
 def reachable(arrows, start):
@@ -121,6 +144,16 @@ def test_each_module_imports_only_along_the_arrows():
             if target != HELPERS_ANY_MODULE_MAY_USE and target not in reachable(ARROWS_OF_ISSUE_182, module):
                 beyond[module, target] = names
     assert beyond == ARROWS_ISSUE_182_DOES_NOT_DRAW
+
+
+def test_only_the_listed_methods_are_added_to_a_class_of_another_module():
+    added = {}
+    for module, source in modules().items():
+        assert source.count("pymethods") == len(re.findall(r"^#\[pymethods\]\nimpl \w+ \{$", source, re.MULTILINE))
+        for name, methods in python_methods(source).items():
+            if not re.search(rf"\bstruct {name}\b", source):
+                added[module, name] = methods
+    assert added == METHODS_A_MODULE_ADDS_TO_A_CLASS_OF_ANOTHER
 
 
 def test_the_helpers_import_no_module():

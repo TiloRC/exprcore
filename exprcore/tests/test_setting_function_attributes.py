@@ -1,7 +1,8 @@
 import pytest
 
-from exprcore.core import Expr, FunctionKind, Lambda, declare_function, declare_kind, symbol
-from exprcore.core._compiled import _set_function_attribute
+from exprcore.core import (
+    Expr, FunctionKind, Lambda, _set_function_attribute, declare_function, declare_kind, symbol,
+)
 
 Item = declare_kind("AttributeItem")
 x, y = symbol("x", Item), symbol("y", Item)
