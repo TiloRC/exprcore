@@ -120,8 +120,10 @@ class Context(_Unchangeable):
 class CExpr(_Unchangeable):
     """A constrained expression: an expression paired with a context.
 
-    >>> from exprcore.core import declare_kind, symbol, symbols
-    >>> x = symbol("x", declare_kind("Item"))
+    >>> from exprcore.core import declare_function, declare_kind, symbol, symbols
+    >>> from exprcore.essentials.syntax import set_operator
+    >>> Item = declare_kind("Item")
+    >>> x = symbol("x", Item)
     >>> p, q = symbols("p q", BoolKind)
     >>> ctx = Context(p)
     >>> e = CExpr(x, ctx)
@@ -136,6 +138,25 @@ class CExpr(_Unchangeable):
     Traceback (most recent call last):
         ...
     TypeError: CExpr expects an expression, got CExpr: CExpr(x, Context(p))
+
+    Functions, macros and operators keep the context when every operand is a CExpr and their contexts are ==.
+
+    >>> Pair = declare_function("Pair", Item, Item, returns=Item)
+    >>> set_operator(Pair, "+")
+    >>> Pair(e, ctx(x)), e + e, (e + e).context is ctx
+    (CExpr(Pair(x, x), Context(p)), CExpr(Pair(x, x), Context(p)), True)
+    >>> x + e
+    Traceback (most recent call last):
+        ...
+    TypeError: + expects a CExpr on both sides, got Item: x; wrap an expression with ctx(expr)
+    >>> other = Context(q)(x)
+    >>> e + other
+    Traceback (most recent call last):
+        ...
+    TypeError: + expects operands with equal contexts, got Context(p) and Context(q); wrap each .expr again with one context, as in (ctx1 & ctx2)(a.expr)
+    >>> both = e.context & other.context
+    >>> both(e.expr) + both(other.expr)
+    CExpr(Pair(x, x), Context(p, q))
     """
 
     __slots__ = ("context", "expr")
