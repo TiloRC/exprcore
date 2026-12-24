@@ -326,5 +326,5 @@ impl Expr {
 }
 
 pub(crate) fn add_to_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_function(wrap_pyfunction!(set_operator, m)?)
+    m.add("_set_operator", wrap_pyfunction!(set_operator, m)?)
 }

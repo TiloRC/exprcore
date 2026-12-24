@@ -306,7 +306,8 @@ def register_properties(
         the symbols of applied_to_each, such as IsInteger(n).
 
     >>> from exprcore.assumptions import true
-    >>> from exprcore.core import Many, accept_plain_values, declare_constant, declare_function, declare_kind, symbol
+    >>> from exprcore.core import Many, declare_constant, declare_function, declare_kind, symbol
+    >>> from exprcore.essentials.syntax import accept_plain_values
     >>> from exprcore_numbers import Add, Mul, NumberKind, Pow
     >>> accept_plain_values(NumberKind)
     >>> Word = declare_kind("Word")

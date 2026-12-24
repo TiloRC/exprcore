@@ -3,9 +3,10 @@ import operator
 import pytest
 
 from exprcore.core import (
-    Expr, Many, _register_argument_type, accept_plain_values, declare_function, declare_function_macro, declare_kind,
-    declare_literal, literal_constant, set_operator, symbol,
+    Expr, Many, _register_argument_type, declare_function, declare_function_macro, declare_kind, declare_literal,
+    literal_constant, symbol,
 )
+from exprcore.essentials.syntax import accept_plain_values, set_operator
 
 conversions = []
 

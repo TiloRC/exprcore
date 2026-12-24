@@ -26,8 +26,6 @@ def test_the_core_defines_no_kind_and_no_named_function():
         "LiteralDeclaration",
         "Many",
         "Symbol",
-        "accept_plain_values",
-        "accepts_plain_values",
         "declare_constant",
         "declare_function",
         "declare_function_macro",
@@ -37,7 +35,6 @@ def test_the_core_defines_no_kind_and_no_named_function():
         "is_lambda",
         "literal_constant",
         "literal_declarations",
-        "set_operator",
         "symbol",
         "symbols",
     }

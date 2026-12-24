@@ -72,6 +72,8 @@ HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE = {
         "_set_function_attribute",
     ],
     "exprcore.essentials.syntax": [
+        "_accept_plain_values",
+        "_set_operator",
     ],
 }
 PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {
@@ -84,6 +86,7 @@ PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {
         "_is_function_declaration",
     ],
     "exprcore.essentials.syntax": [
+        "_accepts_plain_values",
     ],
 }
 PRIVATE_NAMES_A_LAYER_GIVES_THE_LAYERS_ABOVE = {

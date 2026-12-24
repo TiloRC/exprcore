@@ -5,9 +5,10 @@ from fractions import Fraction
 import pytest
 from exprcore.assumptions import evaluate_literals, false
 from exprcore.core import (
-    Expr, Kind, Literal, Many, accept_plain_values, accepts_plain_values, declare_function, declare_function_macro, declare_kind,
-    declare_literal, literal_constant, set_operator, symbol,
+    Expr, Kind, Literal, Many, declare_function, declare_function_macro, declare_kind, declare_literal,
+    literal_constant, symbol,
 )
+from exprcore.essentials.syntax import accept_plain_values, accepts_plain_values, set_operator
 from exprcore.rewriting import rewrite, rule
 from exprcore_logic import Or
 from exprcore_numbers import Add, BoolKind, Lt, NumberKind, Pow, Rational
