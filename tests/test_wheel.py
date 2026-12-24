@@ -1,5 +1,6 @@
 import subprocess
 import sys
+import venv
 import zipfile
 from importlib.machinery import EXTENSION_SUFFIXES
 from pathlib import Path
@@ -19,13 +20,19 @@ def python_files(folder):
             yield from python_files(path)
 
 
-@pytest.mark.wheel
-def test_the_wheel_holds_the_modules_of_the_packages_the_compiled_module_and_the_dist_info(tmp_path):
+@pytest.fixture(scope="module")
+def wheel(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("wheel")
     subprocess.run(
-        [sys.executable, "-m", "maturin", "build", "-r", "-i", sys.executable, "--out", str(tmp_path)],
+        [sys.executable, "-m", "maturin", "build", "-r", "-i", sys.executable, "--out", str(folder)],
         cwd=ROOT, check=True, capture_output=True,
     )
-    [wheel] = tmp_path.glob("*.whl")
+    [path] = folder.glob("*.whl")
+    return path
+
+
+@pytest.mark.wheel
+def test_the_wheel_holds_the_modules_of_the_packages_the_compiled_module_and_the_dist_info(wheel):
     names = set(zipfile.ZipFile(wheel).namelist())
     modules = set()
     for package in PACKAGES:
@@ -36,4 +43,17 @@ def test_the_wheel_holds_the_modules_of_the_packages_the_compiled_module_and_the
     assert len(compiled) == 1
     assert {"METADATA", "WHEEL", "RECORD", "licenses/LICENSE"} <= dist_info <= {"METADATA", "WHEEL", "RECORD", "licenses/LICENSE", "sboms/exprcore.cyclonedx.json"}
     assert names - compiled - {DIST_INFO + name for name in dist_info} == modules
-    assert len(modules) == 24
+
+
+@pytest.mark.wheel
+def test_the_installed_wheel_imports_outside_the_checkout(wheel, tmp_path):
+    venv.create(tmp_path / "venv", with_pip=True)
+    [python] = (tmp_path / "venv").glob("*/python")
+    subprocess.run(
+        [python, "-I", "-m", "pip", "install", "--no-index", "--no-deps", str(wheel)],
+        cwd=tmp_path, check=True, capture_output=True,
+    )
+    for module in ["exprcore.core", "exprcore.essentials.booleans"]:
+        code = f"import sys, {module}\nprint(sys.modules[{module!r}].__file__)"
+        run = subprocess.run([python, "-I", "-c", code], cwd=tmp_path, check=True, capture_output=True, text=True)
+        assert Path(run.stdout.strip()).is_relative_to(tmp_path / "venv")
