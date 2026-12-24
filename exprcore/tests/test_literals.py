@@ -282,3 +282,47 @@ def test_a_value_that_holds_an_expression_with_its_own_leaf_is_collected(express
     del holder
     gc.collect()
     assert collected() is None
+
+
+class FailsToHash:
+    def __init__(self, error):
+        self.error = error
+
+    def __hash__(self):
+        if self.error is not None:
+            raise self.error
+        return 7
+
+
+FailsToHashKind = declare_kind("FailsToHashOfLiteralTests")
+declare_literal(FailsToHash, kind=FailsToHashKind)
+declare_literal(list, kind=FailsToHashKind)
+accept_plain_values(FailsToHashKind)
+take = declare_function("take", FailsToHashKind, returns=NumberKind)
+
+
+@pytest.mark.parametrize("error", [KeyboardInterrupt, RecursionError, MemoryError, ValueError])
+def test_an_error_of_hash_is_raised_where_the_leaf_is_made(error):
+    value = FailsToHash(error("from hash"))
+    for make in (lambda: literal_constant(value, FailsToHashKind), lambda: take(value)):
+        with pytest.raises(error, match="^from hash$"):
+            make()
+    value.error = None
+    assert hash(take(value)) == hash(take(value))
+
+
+def test_an_error_of_the_hash_of_a_name_is_raised_where_the_symbol_is_made():
+    class Name(str):
+        def __hash__(self):
+            raise ValueError("from hash")
+
+    with pytest.raises(ValueError, match="^from hash$"):
+        symbol(Name("n"), NumberKind)
+
+
+@pytest.mark.parametrize("value", [[1], FailsToHash(TypeError("from hash"))])
+def test_an_expression_with_an_unhashable_value_can_be_built_and_compared_but_not_hashed(value):
+    e = take(literal_constant(value, FailsToHashKind))
+    assert e == e and repr(e) == f"take({value!r})"
+    with pytest.raises(TypeError, match="^unhashable literal in expression$"):
+        hash(e)

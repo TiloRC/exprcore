@@ -155,8 +155,16 @@ fn leaf_hash(tag: usize, kind: KindRef, part: usize) -> isize {
     [tag, kind.id(), part].into_iter().fold(0, mix) as isize
 }
 
+fn hash_unless_unhashable(value: &Bound<'_, PyAny>) -> PyResult<Option<isize>> {
+    match value.hash() {
+        Ok(hash) => Ok(Some(hash)),
+        Err(error) if error.is_instance_of::<PyTypeError>(value.py()) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 fn new_symbol<'py>(kind: KindRef, name: &Bound<'py, PyString>) -> PyResult<Bound<'py, Expr>> {
-    let hash = name.hash().ok().map(|part| leaf_hash(0, kind, part as usize));
+    let hash = hash_unless_unhashable(name)?.map(|part| leaf_hash(0, kind, part as usize));
     let form = Form::Symbol { name: name.clone().unbind() };
     Bound::new(name.py(), Expr { kind, hash, is_ground: false, form })
 }
@@ -175,7 +183,7 @@ pub(crate) fn new_declared(
 }
 
 pub(crate) fn new_literal_constant<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResult<Bound<'py, Expr>> {
-    let hash = value.hash().ok().map(|part| leaf_hash(3, kind, part as usize));
+    let hash = hash_unless_unhashable(value)?.map(|part| leaf_hash(3, kind, part as usize));
     let form = Form::Literal { value: value.clone().unbind() };
     Bound::new(value.py(), Expr { kind, hash, is_ground: true, form })
 }

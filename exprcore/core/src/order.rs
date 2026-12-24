@@ -1,6 +1,6 @@
 use std::cmp;
 
-use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::exceptions::{PyException, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyString;
 
@@ -51,11 +51,13 @@ fn compare_literals(
         error.set_cause(py, cause);
         error
     };
-    match (x_key.lt(&y_key), y_key.lt(&x_key)) {
-        (Ok(true), Ok(false)) => Ok(cmp::Ordering::Less),
-        (Ok(false), Ok(true)) => Ok(cmp::Ordering::Greater),
-        (Ok(_), Ok(_)) => Err(not_ordered(None)),
-        (Err(error), _) | (_, Err(error)) => Err(not_ordered(Some(error))),
+    let less = |x: &Bound<'_, PyAny>, y: &Bound<'_, PyAny>| {
+        x.lt(y).map_err(|error| if error.is_instance_of::<PyException>(py) { not_ordered(Some(error)) } else { error })
+    };
+    match (less(&x_key, &y_key)?, less(&y_key, &x_key)?) {
+        (true, false) => Ok(cmp::Ordering::Less),
+        (false, true) => Ok(cmp::Ordering::Greater),
+        _ => Err(not_ordered(None)),
     }
 }
 

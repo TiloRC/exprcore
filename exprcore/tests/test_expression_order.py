@@ -223,6 +223,20 @@ def test_the_error_of_less_than_is_the_cause_of_the_error_that_asks_for_a_litera
     assert "'<' not supported" in str(raised.value.__cause__)
 
 
+class Interrupted:
+    errors = iter([KeyboardInterrupt, TypeError])
+
+    def __lt__(self, other):
+        raise next(self.errors)
+
+
+def test_an_interrupt_during_less_than_is_not_replaced():
+    InterruptedKind = declare_kind("InterruptedKind")
+    declare_literal(Interrupted, kind=InterruptedKind)
+    with pytest.raises(KeyboardInterrupt):
+        compare_expressions(literal_constant(Interrupted(), InterruptedKind), literal_constant(Interrupted(), InterruptedKind))
+
+
 def test_an_int_and_bytes_in_one_kind_ask_for_a_literal_sort_key():
     Mixed = declare_kind("IntAndBytes")
     declare_literal(int, kind=Mixed)
