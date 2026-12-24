@@ -3,10 +3,18 @@ import subprocess
 import sys
 
 import exprcore_numbers
-from exprcore import assumptions, core, normalising, rewriting
+import pytest
+from exprcore import assumptions, core, essentials, normalising, rewriting
+from exprcore.essentials import booleans, context, functions, registration, syntax
 from exprcore_numbers import relational
 
-LAYERS = [core, assumptions, rewriting, normalising]
+LAYERS = [core, essentials, assumptions, rewriting, normalising]
+ESSENTIALS = [booleans, context, functions, registration, syntax]
+REEXPORTS = {
+    "exprcore.assumptions.BoolKind": "exprcore.essentials.booleans.BoolKind",
+    "exprcore.assumptions.false": "exprcore.essentials.booleans.false",
+    "exprcore.assumptions.true": "exprcore.essentials.booleans.true",
+}
 MACHINERY_NAMES = {
     "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "LiteralDeclaration", "Symbol",
     "declare_constant", "declare_function", "declare_function_macro", "declare_kind",
@@ -45,9 +53,28 @@ def test_each_layer_exposes_only_the_names_it_exports():
         assert public == set(layer.__all__), layer.__name__
 
 
-def test_no_two_layers_export_the_same_object():
-    exported = [getattr(layer, name) for layer in LAYERS for name in layer.__all__]
-    assert len({id(value) for value in exported}) == len(exported)
+def test_only_the_listed_names_are_exported_by_two_layers():
+    first, again = {}, {}
+    for layer in [core, *ESSENTIALS, assumptions, rewriting, normalising]:
+        for name in layer.__all__:
+            path = f"{layer.__name__}.{name}"
+            home = first.setdefault(id(getattr(layer, name)), path)
+            if home != path:
+                again[path] = home
+    assert again == REEXPORTS
+
+
+def test_essentials_exports_the_names_of_its_submodules_as_the_same_objects():
+    exported = {name: module for module in ESSENTIALS for name in module.__all__}
+    assert len(essentials.__all__) == sum(len(module.__all__) for module in ESSENTIALS)
+    assert set(essentials.__all__) == set(exported)
+    for name, module in exported.items():
+        assert getattr(essentials, name) is getattr(module, name), name
+
+
+def test_essentials_has_no_other_attribute():
+    with pytest.raises(AttributeError, match=r"^module 'exprcore\.essentials' has no attribute 'Missing'$"):
+        essentials.Missing
 
 
 def test_import_exprcore_numbers_exposes_the_machinery_and_the_numbers():
@@ -55,8 +82,9 @@ def test_import_exprcore_numbers_exposes_the_machinery_and_the_numbers():
     for name in exprcore_numbers.__all__:
         assert hasattr(exprcore_numbers, name), name
     for name in MACHINERY_NAMES:
-        layer = next(layer for layer in (assumptions, core) if hasattr(layer, name))
+        layer = next(layer for layer in LAYERS if hasattr(layer, name))
         assert getattr(exprcore_numbers, name) is getattr(layer, name), name
+    assert exprcore_numbers.BoolKind is assumptions.BoolKind is booleans.BoolKind
     assert exprcore_numbers.declare_function is core.declare_function
     assert exprcore_numbers.Lt is relational.Lt
 

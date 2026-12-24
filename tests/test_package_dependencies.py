@@ -3,18 +3,88 @@ import subprocess
 import sys
 from pathlib import Path
 
-from exprcore import core
+import pytest
+from exprcore import core, essentials
 
 ROOT = Path(__file__).resolve().parent.parent
-MODULE_COUNTS = {"exprcore": 12, "exprcore_logic": 1, "exprcore_numbers": 10, "exprcore_matrices": 1}
-LAYERS = ["exprcore.core", "exprcore.assumptions", "exprcore.rewriting", "exprcore.normalising"]
+MODULES = [
+    "exprcore",
+    "exprcore.assumptions",
+    "exprcore.assumptions._conditions",
+    "exprcore.assumptions._domains",
+    "exprcore.core",
+    "exprcore.core._lambdas",
+    "exprcore.essentials",
+    "exprcore.essentials.booleans",
+    "exprcore.essentials.context",
+    "exprcore.essentials.functions",
+    "exprcore.essentials.registration",
+    "exprcore.essentials.syntax",
+    "exprcore.normalising",
+    "exprcore.normalising._properties",
+    "exprcore.rewriting",
+    "exprcore.rewriting._matching",
+    "exprcore.rewriting._rules",
+    "exprcore_logic",
+    "exprcore_matrices",
+    "exprcore_numbers",
+    "exprcore_numbers._numbers",
+    "exprcore_numbers.arithmetic",
+    "exprcore_numbers.arithmetic_rules",
+    "exprcore_numbers.calculus",
+    "exprcore_numbers.constants",
+    "exprcore_numbers.elementary",
+    "exprcore_numbers.kinds",
+    "exprcore_numbers.lean",
+    "exprcore_numbers.relational",
+]
+ESSENTIALS = [
+    "exprcore.essentials.booleans",
+    "exprcore.essentials.context",
+    "exprcore.essentials.functions",
+    "exprcore.essentials.registration",
+    "exprcore.essentials.syntax",
+]
+LAYERS = ["exprcore.core", *ESSENTIALS, "exprcore.assumptions", "exprcore.rewriting", "exprcore.normalising"]
+MAY_IMPORT = {
+    "exprcore.core": [],
+    "exprcore.essentials": [],
+    "exprcore.essentials.booleans": ["exprcore.core"],
+    "exprcore.essentials.context": ["exprcore.core", "exprcore.essentials.booleans"],
+    "exprcore.essentials.functions": ["exprcore.core"],
+    "exprcore.essentials.registration": ["exprcore.core"],
+    "exprcore.essentials.syntax": ["exprcore.core"],
+    "exprcore.assumptions": ["exprcore.core", *ESSENTIALS],
+    "exprcore.rewriting": ["exprcore.core", *ESSENTIALS, "exprcore.assumptions"],
+    "exprcore.normalising": ["exprcore.core", *ESSENTIALS, "exprcore.assumptions", "exprcore.rewriting"],
+    "exprcore_logic": LAYERS,
+    "exprcore_numbers": [*LAYERS, "exprcore_logic"],
+    "exprcore_matrices": [*LAYERS, "exprcore_logic", "exprcore_numbers"],
+}
 PACKAGES_ABOVE_EXPRCORE = ["exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
+PACKAGES = ["exprcore", *PACKAGES_ABOVE_EXPRCORE]
 HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE = {
-    "exprcore.assumptions._domains": {"_set_function_attribute"},
-    "exprcore.normalising._properties": {"_set_function_attribute"},
+    "exprcore.assumptions._domains": ["_set_function_attribute"],
+    "exprcore.essentials.context": [
+    ],
+    "exprcore.essentials.functions": [
+    ],
+    "exprcore.essentials.registration": [
+    ],
+    "exprcore.essentials.syntax": [
+    ],
+    "exprcore.normalising._properties": ["_set_function_attribute"],
 }
 PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {
-    "exprcore.assumptions._domains": {"_is_function_declaration"},
+    "exprcore.assumptions._domains": ["_is_function_declaration"],
+    "exprcore.essentials.context": [
+    ],
+    "exprcore.essentials.functions": [
+    ],
+    "exprcore.essentials.registration": [
+    ],
+    "exprcore.essentials.syntax": [
+    ],
 }
 PRIVATE_NAMES_A_LAYER_GIVES_THE_LAYERS_ABOVE = {
     "exprcore.assumptions": {"_has_a_value", "_holds"},
@@ -50,22 +120,23 @@ def modules_of(package):
     return {module_name(path): path for path in python_files(source / package)}
 
 
-def imported_modules(path):
+def import_statements(path):
     package = package_of(path).split(".")
     tree = ast.parse(path.read_text(encoding="utf-8"))
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            yield from (alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module == "exprcore":
-            yield from (f"exprcore.{alias.name}" for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.level == 0:
-            yield node.module
+            yield from ((alias.name, []) for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
-            base = ".".join(package[: len(package) - node.level + 1])
-            if node.module:
-                yield f"{base}.{node.module}"
-            else:
-                yield from (f"{base}.{alias.name}" for alias in node.names)
+            base = package[: len(package) - node.level + 1] if node.level else []
+            yield ".".join([*base, node.module] if node.module else base), [alias.name for alias in node.names]
+
+
+def imported_modules(path):
+    for module, names in import_statements(path):
+        submodules = {name for name in names if f"{module}.{name}" in MODULES}
+        yield from (f"{module}.{name}" for name in submodules)
+        if not names or set(names) - submodules:
+            yield module
 
 
 def is_inside(module, parent):
@@ -81,7 +152,12 @@ def imports_inside(parent, package):
 
 
 def layer_of(module):
-    return next((layer for layer in LAYERS if is_inside(module, layer)), None)
+    return max((layer for layer in MAY_IMPORT if is_inside(module, layer)), key=len, default=None)
+
+
+def modules_above_the_empty_package():
+    for package in PACKAGES:
+        yield from ((module, path) for module, path in modules_of(package).items() if module != "exprcore")
 
 
 def private_names_of_the_core_used(path):
@@ -98,33 +174,67 @@ def private_names_of_the_core_used(path):
     return used & private
 
 
-def loaded_after(code):
-    code += "\nprint(*sorted({name.split('.')[0] for name in sys.modules if name.startswith('exprcore')}))"
+def modules_loaded_after(code):
+    code += "\nimport sys\nprint(*sorted(name for name in sys.modules if name.startswith('exprcore')))"
     run = subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True)
     return run.stdout.split()
 
 
-def test_every_module_is_looked_at():
-    for package, count in MODULE_COUNTS.items():
-        assert len(modules_of(package)) == count, package
+def packages_loaded_after(code):
+    return sorted({module.split(".")[0] for module in modules_loaded_after(code)})
 
 
-def test_every_module_of_exprcore_is_in_a_layer_except_the_empty_package():
-    modules = set(modules_of("exprcore"))
-    assert {module for module in modules if layer_of(module) is None} == {"exprcore"}
-    assert set(LAYERS) <= modules
+def test_the_modules_are_the_listed_ones():
+    assert sorted(module for package in PACKAGES for module in modules_of(package)) == sorted(MODULES)
+
+
+def test_every_module_is_in_a_layer_except_the_empty_package():
+    assert {module for module in MODULES if layer_of(module) is None} == {"exprcore"}
+    assert {module for module in MODULES if layer_of(module) == "exprcore.essentials"} == {"exprcore.essentials"}
+    assert set(MAY_IMPORT) <= set(MODULES)
     assert (ROOT / "exprcore" / "__init__.py").read_text(encoding="utf-8") == ""
     assert core._compiled.__name__ == "exprcore.core._compiled" and not core._compiled.__file__.endswith(".py")
 
 
-def test_each_layer_imports_only_from_the_layers_before_it():
-    for module, path in modules_of("exprcore").items():
+def test_each_layer_may_import_only_layers_listed_before_it():
+    before = set()
+    for layer, allowed in MAY_IMPORT.items():
+        assert set(allowed) <= before, layer
+        before.add(layer)
+
+
+def test_each_layer_imports_only_from_the_layers_it_may_import():
+    for module, path in modules_above_the_empty_package():
         layer = layer_of(module)
-        if layer is None:
-            continue
-        allowed = LAYERS[: LAYERS.index(layer) + 1]
-        imported = {imported for imported in imported_modules(path) if is_inside(imported, "exprcore")}
-        assert {layer_of(imported) for imported in imported} <= set(allowed), module
+        imported = {name for name in imported_modules(path) if name.split(".")[0] in PACKAGES}
+        assert {layer_of(name) for name in imported} <= {layer, *MAY_IMPORT[layer]}, module
+
+
+@pytest.mark.parametrize("layer", MAY_IMPORT)
+def test_importing_a_layer_alone_loads_only_the_layers_it_may_import(layer):
+    loaded = {layer_of(module) for module in modules_loaded_after(f"import {layer}")} - {None}
+    packages_around_them = {module.rpartition(".")[0] for module in loaded}
+    assert layer in loaded
+    assert loaded <= {layer, *MAY_IMPORT[layer], *packages_around_them}
+
+
+def test_only_essentials_imports_a_module_by_its_name():
+    found = {name for package in PACKAGES for name in imports_inside("importlib", package)}
+    assert found == {"exprcore.essentials"}
+    assert [f"exprcore.essentials.{submodule}" for submodule in essentials._NAMES_IN] == ESSENTIALS
+
+
+@pytest.mark.parametrize("submodule", [submodule for submodule, names in essentials._NAMES_IN.items() if names])
+def test_importing_names_from_essentials_loads_what_importing_their_submodule_loads(submodule):
+    loaded = modules_loaded_after(f"from exprcore.essentials import {', '.join(essentials._NAMES_IN[submodule])}")
+    assert loaded == modules_loaded_after(f"import exprcore.essentials.{submodule}")
+
+
+def test_importing_bool_kind_from_essentials_loads_only_the_booleans_and_the_core():
+    loaded = modules_loaded_after("from exprcore.essentials import BoolKind")
+    assert {layer_of(module) for module in loaded} == {
+        None, "exprcore.core", "exprcore.essentials", "exprcore.essentials.booleans",
+    }
 
 
 def test_exprcore_imports_no_package_above_it():
@@ -135,11 +245,11 @@ def test_exprcore_imports_no_package_above_it():
         "for info in pkgutil.walk_packages(exprcore.__path__, 'exprcore.'):\n"
         "    importlib.import_module(info.name)"
     )
-    assert loaded_after(code) == ["exprcore"]
+    assert packages_loaded_after(code) == ["exprcore"]
 
 
 def test_importing_the_normalising_layer_alone_loads_no_other_package():
-    assert loaded_after("import sys, exprcore.normalising") == ["exprcore"]
+    assert packages_loaded_after("import sys, exprcore.normalising") == ["exprcore"]
 
 
 def test_exprcore_registers_properties_with_the_packages_above_it_made_unimportable():
@@ -173,54 +283,51 @@ def test_function_attributes_appear_when_their_layers_load():
 
 
 def test_importing_the_core_loads_no_other_module_of_exprcore_and_no_other_package():
-    code = (
-        "import sys, exprcore.core\n"
-        "print(*sorted(name for name in sys.modules if name.startswith('exprcore')))"
-    )
-    run = subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True)
-    assert run.stdout.split() == ["exprcore", "exprcore.core", "exprcore.core._compiled", "exprcore.core._lambdas"]
+    assert modules_loaded_after("import exprcore.core") == [
+        "exprcore",
+        "exprcore.core",
+        "exprcore.core._compiled",
+        "exprcore.core._lambdas",
+    ]
 
 
 def test_a_module_inside_a_layer_is_imported_only_from_inside_that_layer():
     found = set()
-    for package in ["exprcore", *PACKAGES_ABOVE_EXPRCORE]:
-        for module, path in modules_of(package).items():
-            for imported in imported_modules(path):
-                layer = layer_of(imported)
-                if layer is not None and imported != layer and not is_inside(module, layer):
-                    found.add(imported)
+    for module, path in modules_above_the_empty_package():
+        for imported in imported_modules(path):
+            layer = layer_of(imported)
+            if layer in LAYERS and imported != layer and layer_of(module) != layer:
+                found.add(imported)
     assert found == set()
 
 
 def test_only_the_listed_hooks_fill_in_the_core_from_above():
     used = {}
-    for package in ["exprcore", *PACKAGES_ABOVE_EXPRCORE]:
-        for module, path in modules_of(package).items():
-            names = private_names_of_the_core_used(path)
-            if names and not is_inside(module, "exprcore.core"):
-                used[module] = names
-    allowed = HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE.copy()
-    for module, names in PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE.items():
-        allowed[module] = allowed.get(module, set()) | names
-    assert used == allowed
+    for module, path in modules_above_the_empty_package():
+        names = private_names_of_the_core_used(path)
+        if names and layer_of(module) != "exprcore.core":
+            used[module] = names
+    allowed = {}
+    for table in (HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE, PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE):
+        for module, names in table.items():
+            allowed[module] = allowed.get(module, set()) | set(names)
+    assert used == {module: names for module, names in allowed.items() if names}
 
 
 def test_only_the_listed_private_names_pass_from_one_layer_to_the_layers_above():
     given = {}
-    for package in ["exprcore", *PACKAGES_ABOVE_EXPRCORE]:
-        for module, path in modules_of(package).items():
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-            for node in ast.walk(tree):
-                if isinstance(node, ast.ImportFrom) and node.module in LAYERS[1:] and not is_inside(module, node.module):
-                    private = {alias.name for alias in node.names if alias.name.startswith("_")}
-                    given.setdefault(node.module, set()).update(private)
+    for module, path in modules_above_the_empty_package():
+        for imported, names in import_statements(path):
+            layer = layer_of(imported)
+            if layer in LAYERS[1:] and layer_of(module) != layer:
+                given.setdefault(layer, set()).update(name for name in names if name.startswith("_"))
     assert {layer: names for layer, names in given.items() if names} == PRIVATE_NAMES_A_LAYER_GIVES_THE_LAYERS_ABOVE
 
 
 def test_exprcore_logic_imports_only_exprcore():
     assert imports_inside("exprcore_numbers", "exprcore_logic") == {}
     assert imports_inside("exprcore_matrices", "exprcore_logic") == {}
-    assert loaded_after("import sys, exprcore_logic") == ["exprcore", "exprcore_logic"]
+    assert packages_loaded_after("import sys, exprcore_logic") == ["exprcore", "exprcore_logic"]
 
 
 def test_no_module_of_exprcore_numbers_imports_the_matrices():
@@ -230,11 +337,11 @@ def test_no_module_of_exprcore_numbers_imports_the_matrices():
         "for info in pkgutil.iter_modules(exprcore_numbers.__path__):\n"
         "    importlib.import_module(f'exprcore_numbers.{info.name}')"
     )
-    assert loaded_after(code) == ["exprcore", "exprcore_logic", "exprcore_numbers"]
+    assert packages_loaded_after(code) == ["exprcore", "exprcore_logic", "exprcore_numbers"]
 
 
 def test_only_the_listed_modules_of_exprcore_numbers_import_calculus():
     assert set(imports_inside("exprcore_numbers.calculus", "exprcore_numbers")) == MAY_IMPORT_CALCULUS
-    assert loaded_after("import sys, exprcore_numbers\nprint('exprcore_numbers.calculus' in sys.modules)") == [
+    assert packages_loaded_after("import sys, exprcore_numbers\nprint('exprcore_numbers.calculus' in sys.modules)") == [
         "False", "exprcore", "exprcore_logic", "exprcore_numbers",
     ]
