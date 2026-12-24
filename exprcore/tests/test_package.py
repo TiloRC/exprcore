@@ -15,6 +15,10 @@ REEXPORTS = {
     "exprcore.assumptions.false": "exprcore.essentials.booleans.false",
     "exprcore.assumptions.true": "exprcore.essentials.booleans.true",
 }
+NAMES_ESSENTIALS_LEAVES_IN_THEIR_SUBMODULE = {
+    "exprcore.essentials.context.extend",
+    "exprcore.essentials.context.map",
+}
 MACHINERY_NAMES = {
     "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "LiteralDeclaration", "Symbol",
     "declare_constant", "declare_function", "declare_function_macro", "declare_kind",
@@ -66,10 +70,15 @@ def test_only_the_listed_names_are_exported_by_two_layers():
 
 
 def test_essentials_exports_the_names_of_its_submodules_as_the_same_objects():
-    exported = {name: module for module in ESSENTIALS for name in module.__all__}
-    assert len(essentials.__all__) == sum(len(module.__all__) for module in ESSENTIALS)
-    assert set(essentials.__all__) == set(exported)
-    for name, module in exported.items():
+    exported = [(module, name) for module in ESSENTIALS for name in module.__all__]
+    paths = {f"{module.__name__}.{name}" for module, name in exported}
+    assert NAMES_ESSENTIALS_LEAVES_IN_THEIR_SUBMODULE <= paths
+    given = [
+        (module, name) for module, name in exported
+        if f"{module.__name__}.{name}" not in NAMES_ESSENTIALS_LEAVES_IN_THEIR_SUBMODULE
+    ]
+    assert sorted(essentials.__all__) == sorted(name for module, name in given)
+    for module, name in given:
         assert getattr(essentials, name) is getattr(module, name), name
 
 
