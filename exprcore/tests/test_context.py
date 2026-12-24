@@ -91,6 +91,15 @@ def test_contexts_are_equal_when_they_have_the_same_set_of_assumptions():
     assert len({Context(p, q), Context(q, p), Context(p)}) == 2
 
 
+def test_different_assumptions_with_the_same_hash_stay_apart():
+    a, b = Holds(literal_constant(-1, Item)), Holds(literal_constant(-2, Item))
+    assert hash(a) == hash(b) and a != b
+    assert Context(a, b).assumptions == (a, b)
+    assert Context(a) != Context(b)
+    with pytest.raises(TypeError, match="^map expects operands with equal contexts"):
+        map(never, Context(a)(x), Context(b)(x))
+
+
 def test_contexts_are_compared_without_inference():
     assert Context(p) != Context(q) and Context(p) != Context(p, q) and Context(p) != Context()
     assert Context(p) != Context(Both(p, p)) and Context(p, q) != Context(Both(p, q))
@@ -162,6 +171,22 @@ def test_constrained_expressions_are_equal_when_both_parts_are():
     assert ctx(x) == Context(p)(x) and hash(ctx(x)) == hash(Context(p)(x))
     assert Context(p, q)(x) == Context(q, p)(x) and hash(Context(p, q)(x)) == hash(Context(q, p)(x))
     assert ctx(x) != ctx(y)
+
+
+def test_expressions_in_different_contexts_are_not_compared():
+    class NeverCompared:
+        def __eq__(self, other):
+            raise ArithmeticError("compared")
+
+        def __hash__(self):
+            return 0
+
+    Odd = declare_kind("Odd")
+    declare_literal(NeverCompared, kind=Odd)
+    a, b = literal_constant(NeverCompared(), Odd), literal_constant(NeverCompared(), Odd)
+    with pytest.raises(ArithmeticError, match="^compared$"):
+        a == b
+    assert ctx(a) != other(b)
 
 
 def test_a_constrained_expression_never_equals_an_expression():

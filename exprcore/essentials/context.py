@@ -129,7 +129,7 @@ class CExpr(_Unchangeable):
     def __eq__(self, other):
         if not isinstance(other, CExpr):
             return NotImplemented
-        return self.expr == other.expr and self.context == other.context
+        return self.context == other.context and self.expr == other.expr
 
     def __hash__(self):
         return hash((self.expr, self.context))
