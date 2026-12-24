@@ -4,13 +4,19 @@ use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PySet, PyString, PyTuple};
 
-use crate::expr::{new_expr, Expr, Form};
+use crate::expr::{new_declared, Expr, View};
 use crate::kinds::{expect_kind, function_kind, kind_object, run_element, Kind, KindRef};
 use crate::support::describe;
 
 #[pyclass(frozen, module = "exprcore", name = "Symbol")]
 pub(crate) struct SymbolMarker {
-    pub(crate) kind: KindRef,
+    kind: KindRef,
+}
+
+impl SymbolMarker {
+    pub(crate) fn new_for(kind: KindRef) -> Self {
+        SymbolMarker { kind }
+    }
 }
 
 #[pymethods]
@@ -26,15 +32,15 @@ impl SymbolMarker {
     }
 
     fn __repr__(&self) -> String {
-        format!("Symbol({})", self.kind.name)
+        format!("Symbol({})", self.kind.name())
     }
 }
 
-pub(crate) static DECLARED_COUNT: AtomicUsize = AtomicUsize::new(0);
+static DECLARED_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 #[pyfunction]
 #[pyo3(signature = (name, *parameters, returns, names=None))]
-pub(crate) fn declare_function<'py>(
+fn declare_function<'py>(
     py: Python<'py>,
     name: Py<PyString>,
     parameters: &Bound<'py, PyTuple>,
@@ -42,7 +48,7 @@ pub(crate) fn declare_function<'py>(
     names: Option<Py<PyTuple>>,
 ) -> PyResult<Bound<'py, Expr>> {
     let returns = match returns.cast_exact::<Kind>() {
-        Ok(kind) => kind.get().data,
+        Ok(kind) => kind.get().data(),
         Err(_) => {
             return Err(PyValueError::new_err(format!(
                 "returns must be a kind, got {}",
@@ -55,9 +61,9 @@ pub(crate) fn declare_function<'py>(
     let mut parameter_names = Vec::new();
     for param in parameters.iter() {
         if let Ok(expr) = param.cast_exact::<Expr>() {
-            if let Form::Symbol { name } = &expr.get().form {
-                parameter_names.push(name.clone_ref(py));
-                kinds.push(expr.get().kind);
+            if let View::Symbol { name } = expr.get().view(py) {
+                parameter_names.push(name.clone());
+                kinds.push(expr.get().kind_data());
                 symbols.push(false);
                 continue;
             }
@@ -123,21 +129,28 @@ pub(crate) fn declare_function<'py>(
     };
     let kind = function_kind(py, &kinds, returns)?;
     let declared_before = DECLARED_COUNT.fetch_add(1, Ordering::Relaxed);
-    new_expr(py, kind, Form::Declared { name, declared_before, names, symbols })
+    new_declared(py, kind, name, declared_before, names, symbols)
 }
 
 #[pyfunction]
-pub(crate) fn declare_constant<'py>(
+fn declare_constant<'py>(
     py: Python<'py>,
     name: Py<PyString>,
     kind: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, Expr>> {
     let kind = expect_kind(kind)?;
     let declared_before = DECLARED_COUNT.fetch_add(1, Ordering::Relaxed);
-    new_expr(py, kind, Form::Declared { name, declared_before, names: None, symbols: None })
+    new_declared(py, kind, name, declared_before, None, None)
 }
 
 #[pyfunction]
-pub(crate) fn _is_function_declaration(e: &Expr) -> bool {
-    e.is_declared_constant() && e.kind.signature.is_some()
+fn _is_function_declaration(e: &Expr) -> bool {
+    e.is_declared_constant() && e.kind_data().signature().is_some()
+}
+
+pub(crate) fn add_to_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<SymbolMarker>()?;
+    m.add_function(wrap_pyfunction!(declare_function, m)?)?;
+    m.add_function(wrap_pyfunction!(declare_constant, m)?)?;
+    m.add_function(wrap_pyfunction!(_is_function_declaration, m)?)
 }

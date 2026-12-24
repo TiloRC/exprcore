@@ -5,16 +5,16 @@ use pyo3::prelude::*;
 
 use crate::expr::Expr;
 use crate::kinds::{expect_kind, KindRef};
-use crate::literal_constants::literal_constant_of;
-use crate::literals::{value_if_read, Literal};
+use crate::literal_constants::literal_constant_if_read;
+use crate::literals::Literal;
 
-pub(crate) const KIND_ID_BLOCKS: usize = usize::BITS as usize;
+const KIND_ID_BLOCKS: usize = usize::BITS as usize;
 
-pub(crate) static PLAIN_VALUES_ACCEPTED: [OnceLock<Box<[AtomicBool]>>; KIND_ID_BLOCKS] =
+static PLAIN_VALUES_ACCEPTED: [OnceLock<Box<[AtomicBool]>>; KIND_ID_BLOCKS] =
     [const { OnceLock::new() }; KIND_ID_BLOCKS];
 
-pub(crate) fn block_and_offset(kind: KindRef) -> (usize, usize) {
-    let place = kind.id + 1;
+fn block_and_offset(kind: KindRef) -> (usize, usize) {
+    let place = kind.id() + 1;
     let block = place.ilog2() as usize;
     (block, place - (1 << block))
 }
@@ -25,7 +25,7 @@ pub(crate) fn plain_values_accepted(kind: KindRef) -> bool {
 }
 
 #[pyfunction]
-pub(crate) fn accept_plain_values(kind: &Bound<'_, PyAny>) -> PyResult<()> {
+fn accept_plain_values(kind: &Bound<'_, PyAny>) -> PyResult<()> {
     let (block, offset) = block_and_offset(expect_kind(kind)?);
     let accepted = PLAIN_VALUES_ACCEPTED[block]
         .get_or_init(|| (0..1usize << block).map(|_| AtomicBool::new(false)).collect());
@@ -34,7 +34,7 @@ pub(crate) fn accept_plain_values(kind: &Bound<'_, PyAny>) -> PyResult<()> {
 }
 
 #[pyfunction]
-pub(crate) fn accepts_plain_values(kind: &Bound<'_, PyAny>) -> PyResult<bool> {
+fn accepts_plain_values(kind: &Bound<'_, PyAny>) -> PyResult<bool> {
     Ok(plain_values_accepted(expect_kind(kind)?))
 }
 
@@ -45,8 +45,10 @@ pub(crate) fn literal_constant_for_plain_value<'py>(
     if !plain_values_accepted(kind) || value.cast_exact::<Literal>().is_ok() {
         return Ok(None);
     }
-    match value_if_read(kind, value)? {
-        Some(value) => literal_constant_of(kind, &value).map(Some),
-        None => Ok(None),
-    }
+    literal_constant_if_read(kind, value)
+}
+
+pub(crate) fn add_to_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(accept_plain_values, m)?)?;
+    m.add_function(wrap_pyfunction!(accepts_plain_values, m)?)
 }

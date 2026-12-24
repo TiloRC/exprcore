@@ -11,24 +11,24 @@ use crate::kinds::{expect_kind, kind_object, same_kind, Kind, KindRef};
 use crate::support::{describe, is_same_value, mix};
 
 #[pyclass(frozen, get_all, module = "exprcore")]
-pub(crate) struct LiteralDeclaration {
-    pub(crate) kind: Py<Kind>,
-    pub(crate) value_type: Py<PyType>,
-    pub(crate) convert: Option<Py<PyAny>>,
-    pub(crate) print_literal: Option<Py<PyAny>>,
-    pub(crate) literal_sort_key: Option<Py<PyAny>>,
-    pub(crate) input_only: bool,
+struct LiteralDeclaration {
+    kind: Py<Kind>,
+    value_type: Py<PyType>,
+    convert: Option<Py<PyAny>>,
+    print_literal: Option<Py<PyAny>>,
+    literal_sort_key: Option<Py<PyAny>>,
+    input_only: bool,
 }
 
-pub(crate) type LiteralDeclarations = HashMap<usize, Vec<Py<LiteralDeclaration>>>;
+type LiteralDeclarations = HashMap<usize, Vec<Py<LiteralDeclaration>>>;
 
-pub(crate) static LITERALS: LazyLock<Mutex<LiteralDeclarations>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static LITERALS: LazyLock<Mutex<LiteralDeclarations>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-pub(crate) fn declaration_for(kind: KindRef, value: &Bound<'_, PyAny>) -> Option<Py<LiteralDeclaration>> {
+fn declaration_for(kind: KindRef, value: &Bound<'_, PyAny>) -> Option<Py<LiteralDeclaration>> {
     let py = value.py();
     let value_type = value.get_type();
     let table = LITERALS.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
-    table.get(&kind.id)?.iter()
+    table.get(&kind.id())?.iter()
         .find(|d| d.get().value_type.is(&value_type))
         .map(|d| d.clone_ref(py))
 }
@@ -39,20 +39,20 @@ pub(crate) fn ambiguous_literal_type(value: &Bound<'_, PyAny>) -> bool {
     table.values().flatten().filter(|d| d.get().value_type.is(&value_type)).nth(1).is_some()
 }
 
-pub(crate) fn declarations_for(py: Python<'_>, kind: KindRef) -> Vec<Py<LiteralDeclaration>> {
+fn declarations_for(py: Python<'_>, kind: KindRef) -> Vec<Py<LiteralDeclaration>> {
     let table = LITERALS.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
-    table.get(&kind.id).into_iter().flatten().map(|d| d.clone_ref(py)).collect()
+    table.get(&kind.id()).into_iter().flatten().map(|d| d.clone_ref(py)).collect()
 }
 
 #[pyfunction]
-pub(crate) fn literal_declarations<'py>(kind: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
+fn literal_declarations<'py>(kind: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let py = kind.py();
     PyTuple::new(py, declarations_for(py, expect_kind(kind)?))
 }
 
 #[pyfunction]
 #[pyo3(signature = (value_type, *, kind, convert=None, print_literal=None, literal_sort_key=None, input_only=false))]
-pub(crate) fn declare_literal(
+fn declare_literal(
     value_type: &Bound<'_, PyAny>,
     kind: &Bound<'_, PyAny>,
     convert: Option<Py<PyAny>>,
@@ -62,7 +62,7 @@ pub(crate) fn declare_literal(
 ) -> PyResult<()> {
     let py = kind.py();
     let kind = expect_kind(kind)?;
-    let name = &kind.name;
+    let name = kind.name();
     let Ok(value_type) = value_type.cast::<PyType>() else {
         return Err(PyTypeError::new_err(format!(
             "{name}: expected a literal type, got {}", describe(value_type)
@@ -95,7 +95,7 @@ pub(crate) fn declare_literal(
         input_only,
     })?;
     let mut table = LITERALS.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
-    let declarations = table.entry(kind.id).or_default();
+    let declarations = table.entry(kind.id()).or_default();
     if declarations.iter().any(|d| d.get().value_type.is(value_type)) {
         drop(table);
         return Err(PyValueError::new_err(format!(
@@ -106,7 +106,28 @@ pub(crate) fn declare_literal(
     Ok(())
 }
 
-pub(crate) fn literal_type_names(py: Python<'_>, kind: KindRef, input_only: bool) -> PyResult<Vec<String>> {
+pub(crate) fn is_literal_type_of(kind: KindRef, value: &Bound<'_, PyAny>) -> bool {
+    declaration_for(kind, value).is_some()
+}
+
+pub(crate) fn printer_for(kind: KindRef, value: &Bound<'_, PyAny>) -> Option<Py<PyAny>> {
+    let py = value.py();
+    declaration_for(kind, value)?.get().print_literal.as_ref().map(|function| function.clone_ref(py))
+}
+
+pub(crate) fn sort_key_for(kind: KindRef, value: &Bound<'_, PyAny>) -> Option<Py<PyAny>> {
+    let py = value.py();
+    declaration_for(kind, value)?.get().literal_sort_key.as_ref().map(|function| function.clone_ref(py))
+}
+
+pub(crate) fn literal_types(py: Python<'_>, kind: KindRef) -> Vec<Py<PyType>> {
+    declarations_for(py, kind).iter()
+        .filter(|d| !d.get().input_only)
+        .map(|d| d.get().value_type.clone_ref(py))
+        .collect()
+}
+
+fn literal_type_names(py: Python<'_>, kind: KindRef, input_only: bool) -> PyResult<Vec<String>> {
     declarations_for(py, kind).iter()
         .filter(|d| d.get().input_only == input_only)
         .map(|d| Ok(d.get().value_type.bind(py).name()?.to_string()))
@@ -127,7 +148,7 @@ pub(crate) fn value_if_read<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> Py
     }
     Err(PyTypeError::new_err(format!(
         "{}: convert turned {} into {}, which is not a declared literal of {}",
-        kind.name, describe(value), describe(&converted), kind.name
+        kind.name(), describe(value), describe(&converted), kind.name()
     )))
 }
 
@@ -148,7 +169,7 @@ pub(crate) fn value_read<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyRes
     let takes = if accepted.is_empty() { "no literals".to_string() } else { accepted.join(" or ") };
     Err(PyTypeError::new_err(format!(
         "{} takes {}, got {}: {}",
-        kind.name,
+        kind.name(),
         takes,
         value.get_type().name()?,
         describe(value)
@@ -157,8 +178,25 @@ pub(crate) fn value_read<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyRes
 
 #[pyclass(frozen, module = "exprcore")]
 pub(crate) struct Literal {
-    pub(crate) kind: KindRef,
-    pub(crate) value: Py<PyAny>,
+    kind: KindRef,
+    value: Py<PyAny>,
+}
+
+impl Literal {
+    #[inline]
+    pub(crate) fn new(kind: KindRef, value: Py<PyAny>) -> Self {
+        Literal { kind, value }
+    }
+
+    #[inline]
+    pub(crate) fn kind_data(&self) -> KindRef {
+        self.kind
+    }
+
+    #[inline]
+    pub(crate) fn bound_value<'a, 'py>(&'a self, py: Python<'py>) -> &'a Bound<'py, PyAny> {
+        self.value.bind(py)
+    }
 }
 
 #[pymethods]
@@ -174,7 +212,7 @@ impl Literal {
     }
 
     fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!("{}({})", self.kind.name, self.value.bind(py).repr()?))
+        Ok(format!("{}({})", self.kind.name(), self.value.bind(py).repr()?))
     }
 
     fn __richcmp__(&self, other: &Bound<'_, PyAny>, op: CompareOp) -> PyResult<Py<PyAny>> {
@@ -190,6 +228,13 @@ impl Literal {
     }
 
     fn __hash__(&self, py: Python<'_>) -> PyResult<isize> {
-        Ok([4, self.kind.id, self.value.bind(py).hash()? as usize].into_iter().fold(0, mix) as isize)
+        Ok([4, self.kind.id(), self.value.bind(py).hash()? as usize].into_iter().fold(0, mix) as isize)
     }
+}
+
+pub(crate) fn add_to_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<Literal>()?;
+    m.add_class::<LiteralDeclaration>()?;
+    m.add_function(wrap_pyfunction!(declare_literal, m)?)?;
+    m.add_function(wrap_pyfunction!(literal_declarations, m)?)
 }

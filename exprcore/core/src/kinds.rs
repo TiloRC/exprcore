@@ -7,31 +7,72 @@ use pyo3::prelude::*;
 use pyo3::sync::{MutexExt, PyOnceLock};
 use pyo3::types::PyTuple;
 
-use crate::literals::{declarations_for, value_read, Literal};
+use crate::literals::{literal_types, value_read, Literal};
 use crate::support::{count, describe};
 
 pub(crate) struct KindData {
-    pub(crate) id: usize,
-    pub(crate) name: String,
-    pub(crate) object: PyOnceLock<Py<Kind>>,
-    pub(crate) family: Option<Py<KindFamily>>,
-    pub(crate) params: Box<[KindRef]>,
-    pub(crate) signature: Option<Signature>,
+    id: usize,
+    name: String,
+    object: PyOnceLock<Py<Kind>>,
+    family: Option<Py<KindFamily>>,
+    params: Box<[KindRef]>,
+    signature: Option<Signature>,
 }
 
 pub(crate) struct Signature {
-    pub(crate) inputs: Box<[KindRef]>,
-    pub(crate) run_element: Option<KindRef>,
-    pub(crate) output: KindRef,
+    inputs: Box<[KindRef]>,
+    run_element: Option<KindRef>,
+    output: KindRef,
 }
 
-impl Signature {
-    pub(crate) fn fixed(&self) -> usize {
-        self.inputs.len() - usize::from(self.run_element.is_some())
+impl KindData {
+    #[inline]
+    pub(crate) fn id(&self) -> usize {
+        self.id
+    }
+
+    #[inline]
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    #[inline]
+    pub(crate) fn signature(&self) -> Option<&Signature> {
+        self.signature.as_ref()
     }
 }
 
-pub(crate) static MANY: PyOnceLock<Py<KindFamily>> = PyOnceLock::new();
+impl Signature {
+    #[inline]
+    pub(crate) fn inputs(&self) -> &[KindRef] {
+        &self.inputs
+    }
+
+    #[inline]
+    pub(crate) fn output(&self) -> KindRef {
+        self.output
+    }
+
+    #[inline]
+    pub(crate) fn has_run(&self) -> bool {
+        self.run_element.is_some()
+    }
+
+    #[inline]
+    pub(crate) fn fixed(&self) -> usize {
+        self.inputs.len() - usize::from(self.run_element.is_some())
+    }
+
+    #[inline]
+    pub(crate) fn input_at(&self, position: usize) -> KindRef {
+        match self.run_element {
+            Some(element) if position >= self.fixed() => element,
+            _ => self.inputs[position],
+        }
+    }
+}
+
+static MANY: PyOnceLock<Py<KindFamily>> = PyOnceLock::new();
 
 pub(crate) fn run_element(py: Python<'_>, kind: KindRef) -> Option<KindRef> {
     let many = MANY.get(py)?;
@@ -43,13 +84,14 @@ pub(crate) fn run_element(py: Python<'_>, kind: KindRef) -> Option<KindRef> {
 
 pub(crate) type KindRef = &'static KindData;
 
+#[inline]
 pub(crate) fn same_kind(a: KindRef, b: KindRef) -> bool {
     std::ptr::eq(a, b)
 }
 
-pub(crate) static KIND_COUNT: AtomicUsize = AtomicUsize::new(0);
+static KIND_COUNT: AtomicUsize = AtomicUsize::new(0);
 
-pub(crate) fn new_kind_data(
+fn new_kind_data(
     name: String,
     family: Option<Py<KindFamily>>,
     params: Box<[KindRef]>,
@@ -70,7 +112,7 @@ pub(crate) fn kind_object(py: Python<'_>, data: KindRef) -> PyResult<Py<Kind>> {
     Ok(object.clone_ref(py))
 }
 
-pub(crate) fn kind_tuple<'py>(py: Python<'py>, kinds: &[KindRef]) -> PyResult<Bound<'py, PyTuple>> {
+fn kind_tuple<'py>(py: Python<'py>, kinds: &[KindRef]) -> PyResult<Bound<'py, PyTuple>> {
     let mut objects = Vec::with_capacity(kinds.len());
     for &kind in kinds {
         objects.push(kind_object(py, kind)?);
@@ -80,7 +122,14 @@ pub(crate) fn kind_tuple<'py>(py: Python<'py>, kinds: &[KindRef]) -> PyResult<Bo
 
 #[pyclass(frozen, module = "exprcore")]
 pub(crate) struct Kind {
-    pub(crate) data: KindRef,
+    data: KindRef,
+}
+
+impl Kind {
+    #[inline]
+    pub(crate) fn data(&self) -> KindRef {
+        self.data
+    }
 }
 
 #[pymethods]
@@ -98,7 +147,7 @@ impl Kind {
                 extra.len() + 1
             )));
         }
-        Ok(Literal { kind: self.data, value: value_read(self.data, value)?.unbind() })
+        Ok(Literal::new(self.data, value_read(self.data, value)?.unbind()))
     }
 
     #[getter]
@@ -132,11 +181,7 @@ impl Kind {
 
     #[getter]
     fn literals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
-        let types: Vec<_> = declarations_for(py, self.data).iter()
-            .filter(|d| !d.get().input_only)
-            .map(|d| d.get().value_type.clone_ref(py))
-            .collect();
-        PyTuple::new(py, types)
+        PyTuple::new(py, literal_types(py, self.data))
     }
 }
 
@@ -151,14 +196,14 @@ pub(crate) fn expect_kind(obj: &Bound<'_, PyAny>) -> PyResult<KindRef> {
 }
 
 #[pyfunction]
-pub(crate) fn declare_kind(py: Python<'_>, name: String) -> PyResult<Py<Kind>> {
+fn declare_kind(py: Python<'_>, name: String) -> PyResult<Py<Kind>> {
     kind_object(py, new_kind_data(name, None, Box::new([]), None))
 }
 
-pub(crate) static FUNCTION_KINDS: LazyLock<Mutex<HashMap<Box<[usize]>, KindRef>>> =
+static FUNCTION_KINDS: LazyLock<Mutex<HashMap<Box<[usize]>, KindRef>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-pub(crate) fn function_kind_name(inputs: &[KindRef], output: KindRef) -> String {
+fn function_kind_name(inputs: &[KindRef], output: KindRef) -> String {
     let names: Vec<&str> = inputs.iter().map(|kind| kind.name.as_str()).collect();
     let inputs = match names.len() {
         1 => format!("({},)", names[0]),
@@ -217,7 +262,7 @@ pub(crate) fn function_kind(py: Python<'_>, inputs: &[KindRef], output: KindRef)
 }
 
 #[pyfunction(name = "FunctionKind")]
-pub(crate) fn function_kind_py(
+fn function_kind_py(
     py: Python<'_>,
     inputs: &Bound<'_, PyAny>,
     output: &Bound<'_, PyAny>,
@@ -237,10 +282,10 @@ pub(crate) fn function_kind_py(
 }
 
 #[pyclass(frozen, module = "exprcore")]
-pub(crate) struct KindFamily {
-    pub(crate) name: String,
-    pub(crate) params: Option<usize>,
-    pub(crate) instances: Mutex<HashMap<Box<[usize]>, KindRef>>,
+struct KindFamily {
+    name: String,
+    params: Option<usize>,
+    instances: Mutex<HashMap<Box<[usize]>, KindRef>>,
 }
 
 #[pymethods]
@@ -301,7 +346,7 @@ impl KindFamily {
 
 #[pyfunction]
 #[pyo3(signature = (name, params=None))]
-pub(crate) fn declare_kind_family(name: String, params: Option<isize>) -> PyResult<KindFamily> {
+fn declare_kind_family(name: String, params: Option<isize>) -> PyResult<KindFamily> {
     let params = match params {
         None => None,
         Some(n) if n >= 1 => Some(n as usize),
@@ -312,4 +357,17 @@ pub(crate) fn declare_kind_family(name: String, params: Option<isize>) -> PyResu
         }
     };
     Ok(KindFamily { name, params, instances: Mutex::new(HashMap::new()) })
+}
+
+pub(crate) fn add_to_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    let py = m.py();
+    let many = MANY.get_or_try_init(py, || {
+        Py::new(py, KindFamily { name: "Many".into(), params: Some(1), instances: Mutex::new(HashMap::new()) })
+    })?;
+    m.add_class::<Kind>()?;
+    m.add_class::<KindFamily>()?;
+    m.add("Many", many.clone_ref(py))?;
+    m.add_function(wrap_pyfunction!(declare_kind, m)?)?;
+    m.add_function(wrap_pyfunction!(declare_kind_family, m)?)?;
+    m.add_function(wrap_pyfunction!(function_kind_py, m)?)
 }

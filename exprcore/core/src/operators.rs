@@ -10,7 +10,7 @@ use pyo3::types::PyTuple;
 use crate::application::apply;
 use crate::expr::Expr;
 use crate::kinds::{same_kind, KindRef};
-use crate::literals::{declaration_for, Literal};
+use crate::literals::{is_literal_type_of, Literal};
 use crate::macros::{expand, FunctionMacro};
 use crate::plain_values::plain_values_accepted;
 use crate::support::{count, describe, mix};
@@ -63,7 +63,7 @@ impl Operator {
 pub(crate) const NO_RIGHT_OPERAND: usize = usize::MAX;
 
 #[derive(Default)]
-pub(crate) struct KindIdsHasher(u64);
+struct KindIdsHasher(u64);
 
 impl Hasher for KindIdsHasher {
     fn finish(&self) -> u64 {
@@ -81,13 +81,13 @@ impl Hasher for KindIdsHasher {
     }
 }
 
-pub(crate) type Operators = HashMap<(usize, usize, usize), Py<PyAny>, BuildHasherDefault<KindIdsHasher>>;
+type Operators = HashMap<(usize, usize, usize), Py<PyAny>, BuildHasherDefault<KindIdsHasher>>;
 
-pub(crate) static OPERATORS: LazyLock<Mutex<Operators>> = LazyLock::new(|| Mutex::new(Operators::default()));
+static OPERATORS: LazyLock<Mutex<Operators>> = LazyLock::new(|| Mutex::new(Operators::default()));
 
 pub(crate) fn operator_for(py: Python<'_>, operator: Operator, left: KindRef, right: usize) -> Option<Py<PyAny>> {
     let table = OPERATORS.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
-    table.get(&(operator as usize, left.id, right)).map(|function| function.clone_ref(py))
+    table.get(&(operator as usize, left.id(), right)).map(|function| function.clone_ref(py))
 }
 
 pub(crate) fn operate<'py, const N: usize>(
@@ -103,7 +103,7 @@ pub(crate) fn operate<'py, const N: usize>(
     Ok(built.into_any())
 }
 
-pub(crate) fn operator_beside_a_value(
+fn operator_beside_a_value(
     py: Python<'_>,
     operator: Operator,
     kind: KindRef,
@@ -118,7 +118,7 @@ pub(crate) fn operator_beside_a_value(
         table
             .iter()
             .filter(|((symbol, left, right), _)| {
-                *symbol == operator as usize && [*right, *left][position] == kind.id
+                *symbol == operator as usize && [*right, *left][position] == kind.id()
             })
             .map(|(_, function)| function.clone_ref(py))
             .collect()
@@ -127,8 +127,8 @@ pub(crate) fn operator_beside_a_value(
     let mut names = Vec::new();
     for function in candidates {
         let expected = operand_kinds(py, function.bind(py), 2, operator.symbol())?[position];
-        if plain_values_accepted(expected) && declaration_for(expected, value).is_some() {
-            names.push(expected.name.as_str());
+        if plain_values_accepted(expected) && is_literal_type_of(expected, value) {
+            names.push(expected.name());
             found = Some(function);
         }
     }
@@ -148,12 +148,12 @@ pub(crate) fn binary<'py>(
     operator: Operator,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = left.py();
-    let kind = left.get().kind;
+    let kind = left.get().kind_data();
     let function = match right.cast_exact::<Expr>() {
-        Ok(right) => operator_for(py, operator, kind, right.get().kind.id),
+        Ok(right) => operator_for(py, operator, kind, right.get().kind_data().id()),
         Err(_) => operator_beside_a_value(py, operator, kind, right, 1)?,
     };
-    match function.or_else(|| operator_for(py, operator, kind, kind.id)) {
+    match function.or_else(|| operator_for(py, operator, kind, kind.id())) {
         Some(function) => operate(py, &function, [left.clone().into_any(), right.clone()]),
         None => Ok(py.NotImplemented().into_bound(py)),
     }
@@ -165,7 +165,7 @@ pub(crate) fn reflected<'py>(
     operator: Operator,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = right.py();
-    match operator_beside_a_value(py, operator, right.get().kind, left, 0)? {
+    match operator_beside_a_value(py, operator, right.get().kind_data(), left, 0)? {
         Some(function) => operate(py, &function, [left.clone(), right.clone().into_any()]),
         None => Ok(py.NotImplemented().into_bound(py)),
     }
@@ -179,7 +179,7 @@ pub(crate) fn check_no_modulus(modulo: &Bound<'_, PyAny>) -> PyResult<()> {
     }
 }
 
-pub(crate) fn takes_arguments(fixed: usize, more: bool) -> String {
+fn takes_arguments(fixed: usize, more: bool) -> String {
     if more {
         format!("at least {fixed} arguments")
     } else {
@@ -187,7 +187,7 @@ pub(crate) fn takes_arguments(fixed: usize, more: bool) -> String {
     }
 }
 
-pub(crate) fn operand_kinds(py: Python<'_>, function: &Bound<'_, PyAny>, operands: usize, symbol: &str) -> PyResult<Vec<KindRef>> {
+fn operand_kinds(py: Python<'_>, function: &Bound<'_, PyAny>, operands: usize, symbol: &str) -> PyResult<Vec<KindRef>> {
     let refused = |label: String, takes: String| {
         PyTypeError::new_err(format!(
             "{label} cannot be the {symbol} operator, which takes {}: it takes {takes}",
@@ -195,14 +195,14 @@ pub(crate) fn operand_kinds(py: Python<'_>, function: &Bound<'_, PyAny>, operand
         ))
     };
     if let Ok(function) = function.cast_exact::<FunctionMacro>() {
-        let kinds = &function.get().kinds;
+        let kinds = function.get().kinds();
         if kinds.len() != operands {
-            return Err(refused(function.get().name.bind(py).to_string(), takes_arguments(kinds.len(), false)));
+            return Err(refused(function.get().label(py), takes_arguments(kinds.len(), false)));
         }
         return Ok(kinds.to_vec());
     }
     let signature = function.cast_exact::<Expr>().ok().and_then(|expr| {
-        expr.get().kind.signature.as_ref().map(|signature| (expr, signature))
+        expr.get().kind_data().signature().map(|signature| (expr, signature))
     });
     let Some((expr, signature)) = signature else {
         return Err(PyTypeError::new_err(format!(
@@ -211,36 +211,35 @@ pub(crate) fn operand_kinds(py: Python<'_>, function: &Bound<'_, PyAny>, operand
         )));
     };
     let fixed = signature.fixed();
-    if fixed > operands || (fixed < operands && signature.run_element.is_none()) {
-        let takes = takes_arguments(fixed, signature.run_element.is_some());
+    if fixed > operands || (fixed < operands && !signature.has_run()) {
+        let takes = takes_arguments(fixed, signature.has_run());
         return Err(refused(expr.get().label(py)?, takes));
     }
-    Ok((0..operands)
-        .map(|position| match signature.run_element {
-            Some(element) if position >= fixed => element,
-            _ => signature.inputs[position],
-        })
-        .collect())
+    Ok((0..operands).map(|position| signature.input_at(position)).collect())
 }
 
 #[pyfunction]
-pub(crate) fn set_operator(py: Python<'_>, function: &Bound<'_, PyAny>, symbol: &str) -> PyResult<()> {
+fn set_operator(py: Python<'_>, function: &Bound<'_, PyAny>, symbol: &str) -> PyResult<()> {
     let name = symbol;
     let Some(operator) = Operator::ALL.into_iter().find(|op| op.symbol() == symbol) else {
         return Err(PyValueError::new_err(format!("unknown operator {symbol:?}")));
     };
     let operands = if matches!(operator, Operator::Neg) { 1 } else { 2 };
     let kinds = operand_kinds(py, function, operands, name)?;
-    let right = kinds.get(1).map_or(NO_RIGHT_OPERAND, |kind| kind.id);
+    let right = kinds.get(1).map_or(NO_RIGHT_OPERAND, |kind| kind.id());
     let mut table = OPERATORS.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
-    if table.contains_key(&(operator as usize, kinds[0].id, right)) {
-        let mut names = vec![kinds[0].name.as_str()];
-        names.extend(kinds.get(1).filter(|kind| !same_kind(kind, kinds[0])).map(|kind| kind.name.as_str()));
+    if table.contains_key(&(operator as usize, kinds[0].id(), right)) {
+        let mut names = vec![kinds[0].name()];
+        names.extend(kinds.get(1).filter(|kind| !same_kind(kind, kinds[0])).map(|kind| kind.name()));
         return Err(PyValueError::new_err(format!(
             "the {name} operator is already set for {}",
             names.join(" and ")
         )));
     }
-    table.insert((operator as usize, kinds[0].id, right), function.clone().unbind());
+    table.insert((operator as usize, kinds[0].id(), right), function.clone().unbind());
     Ok(())
+}
+
+pub(crate) fn add_to_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(set_operator, m)?)
 }

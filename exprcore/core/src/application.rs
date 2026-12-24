@@ -2,13 +2,13 @@ use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
-use crate::expr::{Expr, Form};
+use crate::expr::{new_application, ApplicationDigest, Expr, View};
 use crate::kinds::{same_kind, KindRef};
-use crate::literals::{declaration_for, Literal};
+use crate::literals::{is_literal_type_of, Literal};
 use crate::plain_values::literal_constant_for_plain_value;
-use crate::support::{describe, mix};
+use crate::support::describe;
 
-pub(crate) fn wrong_kind(py: Python<'_>, head: &Expr, expected: KindRef, arg: &Bound<'_, PyAny>) -> PyErr {
+fn wrong_kind(py: Python<'_>, head: &Expr, expected: KindRef, arg: &Bound<'_, PyAny>) -> PyErr {
     match head.label(py) {
         Ok(label) => wrong_kind_for(&label, expected, arg),
         Err(error) => error,
@@ -18,13 +18,13 @@ pub(crate) fn wrong_kind(py: Python<'_>, head: &Expr, expected: KindRef, arg: &B
 pub(crate) fn wrong_kind_for(label: &str, expected: KindRef, arg: &Bound<'_, PyAny>) -> PyErr {
     let text = (|| -> PyResult<String> {
         let got = match arg.cast_exact::<Expr>() {
-            Ok(expr) => expr.get().kind.name.clone(),
+            Ok(expr) => expr.get().kind_data().name().to_string(),
             Err(_) => arg.get_type().name()?.to_string(),
         };
         let written = match arg.cast_exact::<Literal>() {
-            Ok(literal) if same_kind(literal.get().kind, expected) => Some(describe(arg)),
-            Err(_) if arg.cast_exact::<Expr>().is_err() && declaration_for(expected, arg).is_some() => {
-                Some(format!("{}, {}", describe(arg), expected.name))
+            Ok(literal) if same_kind(literal.get().kind_data(), expected) => Some(describe(arg)),
+            Err(_) if arg.cast_exact::<Expr>().is_err() && is_literal_type_of(expected, arg) => {
+                Some(format!("{}, {}", describe(arg), expected.name()))
             }
             _ => None,
         };
@@ -34,7 +34,7 @@ pub(crate) fn wrong_kind_for(label: &str, expected: KindRef, arg: &Bound<'_, PyA
         Ok(format!(
             "{} expects {}, got {}: {}{}",
             label,
-            expected.name,
+            expected.name(),
             got,
             arg.repr()?,
             hint
@@ -46,7 +46,7 @@ pub(crate) fn wrong_kind_for(label: &str, expected: KindRef, arg: &Bound<'_, PyA
     }
 }
 
-pub(crate) fn check_symbols(
+fn check_symbols(
     py: Python<'_>,
     head: &Expr,
     inputs: &[KindRef],
@@ -59,7 +59,7 @@ pub(crate) fn check_symbols(
         }
         let arg = args.get_borrowed_item(position)?;
         if !arg.cast_exact::<Expr>().is_ok_and(|arg| arg.get().is_symbol()) {
-            let kind = &inputs[position].name;
+            let kind = inputs[position].name();
             return Err(PyTypeError::new_err(format!(
                 "{} expects a {} symbol, got {}: {}",
                 head.label(py)?,
@@ -75,21 +75,18 @@ pub(crate) fn check_symbols(
 pub(crate) fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<Bound<'py, Expr>> {
     let py = args.py();
     let expr = head.get();
-    let Some(sig) = &expr.kind.signature else {
+    let kind = expr.kind_data();
+    let Some(sig) = kind.signature() else {
         return Err(PyTypeError::new_err(format!(
             "{} is of kind {}, which is not a function kind, so it cannot be called",
             expr.label(py)?,
-            expr.kind.name
+            kind.name()
         )));
     };
     let fixed = sig.fixed();
     let given = args.len();
-    if given < fixed || (sig.run_element.is_none() && given > fixed) {
-        let expected = if sig.run_element.is_some() {
-            format!("at least {}", fixed)
-        } else {
-            fixed.to_string()
-        };
+    if given < fixed || (!sig.has_run() && given > fixed) {
+        let expected = if sig.has_run() { format!("at least {fixed}") } else { fixed.to_string() };
         return Err(PyTypeError::new_err(format!(
             "{} takes {} arguments, got {}",
             expr.label(py)?,
@@ -98,17 +95,12 @@ pub(crate) fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) ->
         )));
     }
     let mut converted: Option<Vec<Bound<'py, PyAny>>> = None;
-    let mut hash = expr.hash.map(|head_hash| mix(mix(0, 2), head_hash as usize));
-    let mut is_ground = expr.is_ground;
+    let mut digest = ApplicationDigest::of_head(expr);
     for (position, arg) in args.iter_borrowed().enumerate() {
-        let expected = match sig.run_element {
-            Some(element) if position >= fixed => element,
-            _ => sig.inputs[position],
-        };
+        let expected = sig.input_at(position);
         match arg.cast_exact::<Expr>() {
-            Ok(expr_arg) if same_kind(expr_arg.get().kind, expected) => {
-                hash = hash.zip(expr_arg.get().hash).map(|(h, a)| mix(h, a as usize));
-                is_ground &= expr_arg.get().is_ground;
+            Ok(expr_arg) if same_kind(expr_arg.get().kind_data(), expected) => {
+                digest.add_argument(expr_arg.get());
                 if let Some(converted) = converted.as_mut() {
                     converted.push(arg.to_owned());
                 }
@@ -118,7 +110,7 @@ pub(crate) fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) ->
                 let Some(node) = literal_constant_for_plain_value(expected, &arg)? else {
                     return Err(wrong_kind(py, expr, expected, &arg));
                 };
-                hash = hash.zip(node.get().hash).map(|(h, a)| mix(h, a as usize));
+                digest.add_argument(node.get());
                 converted
                     .get_or_insert_with(|| args.iter().take(position).collect())
                     .push(node.into_any());
@@ -129,16 +121,8 @@ pub(crate) fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) ->
         Some(converted) => PyTuple::new(py, converted)?,
         None => args.clone(),
     };
-    if let Form::Declared { symbols: Some(symbols), .. } = &expr.form {
-        check_symbols(py, expr, &sig.inputs, symbols, &args)?;
+    if let View::Declared { symbols: Some(symbols), .. } = expr.view(py) {
+        check_symbols(py, expr, sig.inputs(), symbols, &args)?;
     }
-    Bound::new(
-        py,
-        Expr {
-            kind: sig.output,
-            hash: hash.map(|h| h as isize),
-            is_ground,
-            form: Form::Apply { head: head.clone().unbind(), args: args.unbind() },
-        },
-    )
+    new_application(sig.output(), head, args, digest)
 }
