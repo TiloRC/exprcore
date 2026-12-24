@@ -238,7 +238,7 @@ def test_map_takes_only_constrained_expressions(value, written):
 def test_map_refuses_operands_with_different_contexts():
     with raises(
         "map expects operands with equal contexts, got Context(p) and Context(q); "
-        "wrap each expression with one context, such as ctx1 & ctx2"
+        "wrap each .expr again with one context, as in (ctx1 & ctx2)(a.expr)"
     ):
         map(never, ctx(x), ctx(y), other(x))
     both = ctx & other

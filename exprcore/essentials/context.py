@@ -110,7 +110,7 @@ def map(f, *operands):
         if operand.context != context:
             raise TypeError(
                 f"map expects operands with equal contexts, got {context!r} and {operand.context!r}; "
-                f"wrap each expression with one context, such as ctx1 & ctx2"
+                f"wrap each .expr again with one context, as in (ctx1 & ctx2)(a.expr)"
             )
     result = f(*(operand.expr for operand in operands))
     _check_expression("the function given to map must return", result)
