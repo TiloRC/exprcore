@@ -1,3 +1,5 @@
+import threading
+
 import pytest
 
 from exprcore.core import (
@@ -102,6 +104,33 @@ def test_the_same_pair_cannot_be_redeclared_even_with_the_same_hooks():
     assert K(-3).value == 3 and K.literals == (int,)
 
 
+def test_threads_that_declare_the_same_types_declare_each_once_and_lose_none():
+    types = [type(f"T{position}", (int,), {}) for position in range(20)]
+    K = declare_kind("K")
+    accept_plain_values(K)
+    F = declare_function("F", K, returns=K)
+    declared, read, start = [], [], threading.Barrier(6)
+
+    def declare(order):
+        start.wait(10)
+        for value_type in order:
+            try:
+                declare_literal(value_type, kind=K)
+            except ValueError:
+                pass
+            else:
+                declared.append(value_type)
+            read.append(type(F(value_type(3)).args[0].literal.value))
+
+    threads = [threading.Thread(target=declare, args=(types[::step],)) for step in (1, -1) * 3]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+    assert set(K.literals) == set(types) and len(K.literals) == len(declared) == 20
+    assert all(read.count(value_type) == len(threads) for value_type in types)
+
+
 def test_invalid_declarations_leave_the_kind_unchanged():
     K = declare_kind("K")
     with pytest.raises(TypeError, match="expected a kind"):
@@ -126,6 +155,35 @@ def test_a_converter_must_return_a_storable_value_of_this_kind():
     declare_literal(bytes, kind=K, convert=bool)
     with pytest.raises(TypeError, match="convert turned b'1' into True"):
         K(b"1")
+
+
+def test_a_value_converted_on_input_is_stored_as_if_the_result_had_been_given():
+    Hour = declare_kind("Hour")
+    declare_literal(int, kind=Hour, convert=lambda n: n % 24)
+    declare_literal(str, kind=Hour, convert=int, input_only=True)
+    accept_plain_values(Hour)
+    Later = declare_function("Later", Hour, Hour, returns=Hour)
+    set_operator(Later, "+")
+    h = symbol("h", Hour)
+    assert Hour("25") == Hour(25) == Hour(1)
+    assert literal_constant("25", Hour) == literal_constant(25, Hour)
+    assert h + "25" == h + 25 == h + 1 and "25" + h == 1 + h and Later(h, "25") == Later(h, 1)
+
+
+def test_the_result_of_a_conversion_on_input_is_refused_if_its_own_conversion_is():
+    K = declare_kind("K")
+    declare_literal(int, kind=K, convert=float)
+    declare_literal(str, kind=K, convert=int, input_only=True)
+    with pytest.raises(TypeError, match="^K: convert turned 3 into 3.0, which is not a declared literal of K$"):
+        K("3")
+
+
+def test_a_conversion_to_the_same_type_runs_once():
+    calls = []
+    K = declare_kind("K")
+    declare_literal(int, kind=K, convert=lambda n: calls.append(n) or n + 1)
+    declare_literal(str, kind=K, convert=int, input_only=True)
+    assert (K(1).value, K("5").value, calls) == (2, 6, [1, 5])
 
 
 def test_ambiguous_operators_report_the_matching_kinds_without_running_conversions():

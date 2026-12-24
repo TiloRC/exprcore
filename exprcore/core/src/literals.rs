@@ -1,10 +1,9 @@
-use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::iter::successors;
+use std::sync::OnceLock;
 
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
-use pyo3::sync::MutexExt;
 use pyo3::types::{PyTuple, PyType};
 
 use crate::kinds::{expect_kind, kind_object, same_kind, Kind, KindRef};
@@ -20,34 +19,66 @@ struct LiteralDeclaration {
     input_only: bool,
 }
 
-type LiteralDeclarations = HashMap<usize, Vec<Py<LiteralDeclaration>>>;
+type Link = OnceLock<Box<Declared>>;
 
-static LITERALS: LazyLock<Mutex<LiteralDeclarations>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+struct Declared {
+    declaration: Py<LiteralDeclaration>,
+    next: Link,
+}
 
-fn declaration_for(kind: KindRef, value: &Bound<'_, PyAny>) -> Option<Py<LiteralDeclaration>> {
-    let py = value.py();
-    let value_type = value.get_type();
-    let table = LITERALS.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
-    table.get(&kind.id())?.iter()
-        .find(|d| d.get().value_type.is(&value_type))
-        .map(|d| d.clone_ref(py))
+const BLOCKS: usize = usize::BITS as usize;
+
+static FIRST_DECLARATIONS: [OnceLock<Box<[Link]>>; BLOCKS] = [const { OnceLock::new() }; BLOCKS];
+
+fn block_and_offset(kind: KindRef) -> (usize, usize) {
+    let place = kind.id() + 1;
+    let block = place.ilog2() as usize;
+    (block, place - (1 << block))
+}
+
+fn declarations_from(link: &'static Link) -> impl Iterator<Item = &'static Py<LiteralDeclaration>> {
+    successors(link.get(), |declared| declared.next.get()).map(|declared| &declared.declaration)
+}
+
+fn declarations_for(kind: KindRef) -> impl Iterator<Item = &'static Py<LiteralDeclaration>> {
+    let (block, offset) = block_and_offset(kind);
+    FIRST_DECLARATIONS[block].get().into_iter().flat_map(move |links| declarations_from(&links[offset]))
+}
+
+fn declaration_for(kind: KindRef, value: &Bound<'_, PyAny>) -> Option<&'static LiteralDeclaration> {
+    let value_type = value.get_type_ptr().cast();
+    declarations_for(kind).map(Py::get).find(|d| d.value_type.as_ptr() == value_type)
+}
+
+fn add_declaration(kind: KindRef, declaration: Py<LiteralDeclaration>) -> bool {
+    let (block, offset) = block_and_offset(kind);
+    let links = FIRST_DECLARATIONS[block].get_or_init(|| (0..1usize << block).map(|_| Link::new()).collect());
+    let mut link = &links[offset];
+    let mut added = Box::new(Declared { declaration, next: Link::new() });
+    while let Err(refused) = link.set(added) {
+        let earlier = link.get().expect("a link that refuses a declaration holds an earlier one");
+        if earlier.declaration.get().value_type.is(&refused.declaration.get().value_type) {
+            return false;
+        }
+        added = refused;
+        link = &earlier.next;
+    }
+    true
 }
 
 pub(crate) fn ambiguous_literal_type(value: &Bound<'_, PyAny>) -> bool {
     let value_type = value.get_type();
-    let table = LITERALS.lock_py_attached(value.py()).unwrap_or_else(PoisonError::into_inner);
-    table.values().flatten().filter(|d| d.get().value_type.is(&value_type)).nth(1).is_some()
-}
-
-fn declarations_for(py: Python<'_>, kind: KindRef) -> Vec<Py<LiteralDeclaration>> {
-    let table = LITERALS.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
-    table.get(&kind.id()).into_iter().flatten().map(|d| d.clone_ref(py)).collect()
+    FIRST_DECLARATIONS.iter().filter_map(OnceLock::get).flatten()
+        .flat_map(declarations_from)
+        .filter(|d| d.get().value_type.is(&value_type))
+        .nth(1)
+        .is_some()
 }
 
 #[pyfunction]
 fn literal_declarations<'py>(kind: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let py = kind.py();
-    PyTuple::new(py, declarations_for(py, expect_kind(kind)?))
+    PyTuple::new(py, declarations_for(expect_kind(kind)?).collect::<Vec<_>>())
 }
 
 #[pyfunction]
@@ -94,15 +125,11 @@ fn declare_literal(
         literal_sort_key,
         input_only,
     })?;
-    let mut table = LITERALS.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
-    let declarations = table.entry(kind.id()).or_default();
-    if declarations.iter().any(|d| d.get().value_type.is(value_type)) {
-        drop(table);
+    if !add_declaration(kind, declaration) {
         return Err(PyValueError::new_err(format!(
             "{name}: a literal declaration for {} already exists", value_type.name()?
         )));
     }
-    declarations.push(declaration);
     Ok(())
 }
 
@@ -119,18 +146,18 @@ pub(crate) fn literal_constant_arguments(kind: KindRef, value: &Bound<'_, PyAny>
 
 pub(crate) fn printer_for(kind: KindRef, value: &Bound<'_, PyAny>) -> Option<Py<PyAny>> {
     let py = value.py();
-    declaration_for(kind, value)?.get().print_literal.as_ref().map(|function| function.clone_ref(py))
+    declaration_for(kind, value)?.print_literal.as_ref().map(|function| function.clone_ref(py))
 }
 
 pub(crate) fn sort_key_for(kind: KindRef, value: &Bound<'_, PyAny>) -> Option<Py<PyAny>> {
     let py = value.py();
-    declaration_for(kind, value)?.get().literal_sort_key.as_ref().map(|function| function.clone_ref(py))
+    declaration_for(kind, value)?.literal_sort_key.as_ref().map(|function| function.clone_ref(py))
 }
 
 fn literal_type_names(py: Python<'_>, kind: KindRef, input_only: bool) -> PyResult<Vec<String>> {
-    declarations_for(py, kind).iter()
-        .filter(|d| d.get().input_only == input_only)
-        .map(|d| Ok(d.get().value_type.bind(py).name()?.to_string()))
+    declarations_for(kind).map(Py::get)
+        .filter(|d| d.input_only == input_only)
+        .map(|d| Ok(d.value_type.bind(py).name()?.to_string()))
         .collect()
 }
 
@@ -139,12 +166,12 @@ pub(crate) fn value_if_read<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> Py
     let Some(declaration) = declaration_for(kind, value) else {
         return Ok(None);
     };
-    let Some(convert) = &declaration.get().convert else {
+    let Some(convert) = &declaration.convert else {
         return Ok(Some(value.clone()));
     };
     let converted = convert.bind(py).call1((value,))?;
-    if declaration_for(kind, &converted).is_some_and(|d| !d.get().input_only) {
-        return Ok(Some(converted));
+    if declaration_for(kind, &converted).is_some_and(|d| !d.input_only) {
+        return if declaration.input_only { value_if_read(kind, &converted) } else { Ok(Some(converted)) };
     }
     Err(PyTypeError::new_err(format!(
         "{}: convert turned {} into {}, which is not a declared literal of {}",
@@ -252,9 +279,9 @@ impl Kind {
 
     #[getter]
     fn literals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
-        let types: Vec<_> = declarations_for(py, self.data()).iter()
-            .filter(|d| !d.get().input_only)
-            .map(|d| d.get().value_type.clone_ref(py))
+        let types: Vec<_> = declarations_for(self.data()).map(Py::get)
+            .filter(|d| !d.input_only)
+            .map(|d| &d.value_type)
             .collect();
         PyTuple::new(py, types)
     }

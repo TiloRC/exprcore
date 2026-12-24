@@ -17,7 +17,7 @@ fn literal_repr(kind: KindRef, value: &Bound<'_, PyAny>) -> PyResult<String> {
         return Ok(value.repr()?.to_cow()?.into_owned());
     };
     let text = function.bind(value.py()).call1((value,))?;
-    match text.cast_exact::<PyString>() {
+    match text.cast::<PyString>() {
         Ok(text) => Ok(text.to_cow()?.into_owned()),
         Err(_) => Err(PyTypeError::new_err(format!(
             "{}: print_literal turned {} into {}, which is not a str",

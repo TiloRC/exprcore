@@ -1,3 +1,4 @@
+from enum import StrEnum
 from fractions import Fraction
 from pathlib import Path
 
@@ -46,6 +47,16 @@ def test_print_literal_must_return_a_str():
     declare_literal(int, kind=Unprintable, print_literal=lambda value: value)
     with pytest.raises(TypeError, match=r"^Unprintable: print_literal turned 3 into 3, which is not a str$"):
         repr(literal_constant(3, Unprintable))
+
+
+def test_print_literal_may_return_a_subclass_of_str():
+    class Color(StrEnum):
+        RED = "red"
+
+    Shade = declare_kind("Shade")
+    declare_literal(int, kind=Shade, print_literal=lambda value: Color.RED)
+    text = repr(literal_constant(0, Shade))
+    assert text == "red" and type(text) is str
 
 
 def test_print_literal_must_be_a_function():
