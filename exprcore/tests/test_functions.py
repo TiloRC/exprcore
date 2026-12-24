@@ -241,6 +241,26 @@ def test_the_same_function_kind_from_many_threads():
     assert len(made) == 8 and all(kind is made[0][0] for batch in made for kind in batch)
 
 
+def test_the_first_lambdas_of_a_kind_from_many_threads_have_one_head():
+    for _ in range(100):
+        fresh = symbol("fresh", nr.declare_kind("Fresh"))
+        barrier = threading.Barrier(4)
+        made = []
+
+        def make():
+            barrier.wait()
+            e = Lambda(fresh, fresh)
+            made.append((e, is_lambda(e)))
+
+        threads = [threading.Thread(target=make) for _ in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        assert len(made) == 4 and all(found for _, found in made)
+        assert all(e.head is made[0][0].head and e == made[0][0] for e, _ in made)
+
+
 def test_a_declared_constant_of_a_function_kind_is_a_function_without_names():
     c = nr.declare_constant("c", FunctionKind((NumberKind,), NumberKind))
     x = symbol("x", NumberKind)

@@ -55,14 +55,16 @@ _lambda_functions = {}
 
 def _lambda_function(variable_kinds, body_kind):
     key = (*variable_kinds, body_kind)
-    if key not in _lambda_functions:
-        _lambda_functions[key] = declare_function(
+    function = _lambda_functions.get(key)
+    if function is None:
+        declared = declare_function(
             "Lambda",
             *(Symbol(kind) for kind in variable_kinds),
             body_kind,
             returns=FunctionKind(variable_kinds, body_kind),
         )
-    return _lambda_functions[key]
+        function = _lambda_functions.setdefault(key, declared)
+    return function
 
 
 def Lambda(variables, body):
