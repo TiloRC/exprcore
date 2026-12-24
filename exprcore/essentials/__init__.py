@@ -18,6 +18,9 @@ _NAMES_IN = {
         "registration_handler",
     ],
     "syntax": [
+        "accept_plain_values",
+        "accepts_plain_values",
+        "set_operator",
     ],
 }
 _SUBMODULE_OF = {name: submodule for submodule, names in _NAMES_IN.items() for name in names}

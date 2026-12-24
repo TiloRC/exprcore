@@ -49,6 +49,6 @@ pub(crate) fn literal_constant_for_plain_value<'py>(
 }
 
 pub(crate) fn add_to_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_function(wrap_pyfunction!(accept_plain_values, m)?)?;
-    m.add_function(wrap_pyfunction!(accepts_plain_values, m)?)
+    m.add("_accept_plain_values", wrap_pyfunction!(accept_plain_values, m)?)?;
+    m.add("_accepts_plain_values", wrap_pyfunction!(accepts_plain_values, m)?)
 }

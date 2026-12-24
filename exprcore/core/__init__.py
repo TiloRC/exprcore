@@ -1,26 +1,28 @@
 """symbol and symbols make the symbols of a kind.
 
-    >>> from exprcore.core import accept_plain_values, declare_function, declare_kind, set_operator, symbol, symbols
-    >>> from exprcore_numbers import Add, Mul, NumberKind, Rational
-    >>> accept_plain_values(NumberKind)
-    >>> x = symbol("x", NumberKind)
-    >>> x, x.kind, x.is_symbol, symbols("x y z", NumberKind), symbols("x", NumberKind)
-    (x, NumberKind, True, (x, y, z), (x,))
-    >>> NumberKind("x")
+    >>> from exprcore.core import declare_function, declare_kind, symbol, symbols
+    >>> Item = declare_kind("Item")
+    >>> item = symbol("item", Item)
+    >>> item, item.kind, item.is_symbol, symbols("a b c", Item), symbols("a", Item)
+    (item, Item, True, (a, b, c), (a,))
+    >>> Item("a")
     Traceback (most recent call last):
         ...
-    TypeError: NumberKind takes a literal of type int or Fraction, got str: 'x'
+    TypeError: Item takes no literals, got str: 'a'
 
 Symbols give names to the arguments of a declared function.
 
-    >>> f = declare_function("f", x, returns=NumberKind)
-    >>> g = declare_function("g", NumberKind, returns=NumberKind)
-    >>> f.kind is g.kind, f.names, g.names, f(3).x
-    (True, ('x',), (), 3)
+    >>> f = declare_function("f", item, returns=Item)
+    >>> g = declare_function("g", Item, returns=Item)
+    >>> f.kind is g.kind, f.names, g.names, f(symbol("a", Item)).item
+    (True, ('item',), (), a)
 
 Calling a function macro builds its body with the arguments in place of its parameters.
 
     >>> from exprcore.core import declare_function_macro
+    >>> from exprcore_numbers import Add, Mul, NumberKind, Rational, accept_plain_values
+    >>> accept_plain_values(NumberKind)
+    >>> x = symbol("x", NumberKind)
     >>> a, b = symbols("a b", NumberKind)
     >>> Mean = declare_function_macro("Mean", a, b, body=Mul(Add(a, b), Rational(1, 2)))
     >>> Mean, Mean(x, 3), Mean(x, 3).head is Mul
@@ -32,7 +34,7 @@ Calling a function macro builds its body with the arguments in place of its para
 
 A kind called with a value makes a literal, and literal_constant makes the leaf of an expression that holds one.
 
-    >>> from exprcore.core import Many, accepts_plain_values, declare_literal, literal_constant
+    >>> from exprcore.core import Many, declare_literal, literal_constant
     >>> Count = declare_kind("Count")
     >>> declare_literal(int, kind=Count)
     >>> Total = declare_function("Total", Many(Count), returns=Count)
@@ -57,21 +59,18 @@ An atom is a symbol or a constant, and a constant is a declared constant or a li
     >>> Total().is_atom, Total(node).is_constant
     (False, False)
 
-A plain value is refused where an expression is expected until accept_plain_values is called with the kind.
+A plain value is refused where an expression is expected.
 
     >>> Total(n, 3)
     Traceback (most recent call last):
         ...
     TypeError: Total expects Count, got int: 3; literal_constant(3, Count) is the expression that holds it
-    >>> accept_plain_values(Count)
-    >>> Total(n, 3), Total(n, 3) == Total(n, node), accepts_plain_values(Count)
-    (Total(n, 3), True, True)
 
 declare_literal adds an exact Python type to an existing kind, once per pair.
 
     >>> declare_literal(str, kind=Count, input_only=True, convert=int)
-    >>> Total(n, "3"), Count("3"), Count.literals
-    (Total(n, 3), Count(3), (<class 'int'>,))
+    >>> Count("3"), Count.literals
+    (Count(3), (<class 'int'>,))
     >>> declare_literal(int, kind=Count)
     Traceback (most recent call last):
         ...
@@ -82,10 +81,6 @@ The expected kind selects the conversion, and the stored type selects the printe
     >>> Hour = declare_kind("Hour")
     >>> declare_literal(int, kind=Hour, convert=lambda n: n % 24,
     ...                 print_literal=lambda h: f"{h}h", literal_sort_key=lambda h: (h - 6) % 24)
-    >>> accept_plain_values(Hour)
-    >>> At = declare_function("At", Count, Hour, returns=Count)
-    >>> At(25, 25), At(25, 25).args[1].literal
-    (At(25, 1h), Hour(1))
     >>> literal_constant(25)
     Traceback (most recent call last):
         ...
@@ -102,28 +97,14 @@ literal_declarations returns a tuple of read-only declarations, including the in
     >>> hour.convert(25), hour.print_literal(1), hour.literal_sort_key(6) < hour.literal_sort_key(1)
     (1, '1h', True)
 
-Copying a representation to another kind supplies no evaluator or algebraic law.
+The declarations of one kind can be repeated for another.
 
-    >>> from exprcore.assumptions import evaluate_literals
     >>> Other = declare_kind("Other")
     >>> for d in literal_declarations(Count):
     ...     declare_literal(d.value_type, kind=Other, convert=d.convert, input_only=d.input_only,
     ...                     print_literal=d.print_literal, literal_sort_key=d.literal_sort_key)
-    >>> Sum = declare_function("Sum", Many(Other), returns=Other)
-    >>> Other("3"), evaluate_literals(Sum, [Other("3"), Other(4)]) is None
-    (Other(3), True)
-
-set_operator reads the kinds of the two operands from the function or the function macro.
-
-    >>> Vector = declare_kind("Vector")
-    >>> v, c = symbol("v", Vector), symbol("c", NumberKind)
-    >>> Scale = declare_function("Scale", NumberKind, Vector, returns=Vector)
-    >>> set_operator(Scale, "*")
-    >>> x * v
-    Scale(x, v)
-    >>> set_operator(declare_function_macro("ScaleOnTheRight", v, c, body=Scale(c, v)), "*")
-    >>> v * x, x * x
-    (Scale(x, v), Mul(x, x))
+    >>> Other("3"), Other("3") == Count("3")
+    (Other(3), False)
 """
 
 from ._compiled import (
@@ -136,12 +117,13 @@ from ._compiled import (
     LiteralDeclaration,
     Many,
     Symbol,
+    _accept_plain_values,
+    _accepts_plain_values,
     _compare_expressions,
     _is_function_declaration,
     _register_argument_type,
     _set_function_attribute,
-    accept_plain_values,
-    accepts_plain_values,
+    _set_operator,
     declare_constant,
     declare_function,
     declare_function_macro,
@@ -150,7 +132,6 @@ from ._compiled import (
     declare_literal,
     literal_constant,
     literal_declarations,
-    set_operator,
     symbol,
     symbols,
 )
@@ -167,8 +148,6 @@ __all__ = [
     "LiteralDeclaration",
     "Many",
     "Symbol",
-    "accept_plain_values",
-    "accepts_plain_values",
     "declare_constant",
     "declare_function",
     "declare_function_macro",
@@ -178,7 +157,6 @@ __all__ = [
     "is_lambda",
     "literal_constant",
     "literal_declarations",
-    "set_operator",
     "symbol",
     "symbols",
 ]

@@ -1,3 +1,4 @@
+import pickle
 import subprocess
 import sys
 from fractions import Fraction
@@ -5,9 +6,11 @@ from fractions import Fraction
 import pytest
 from exprcore.assumptions import evaluate_literals, false
 from exprcore.core import (
-    Expr, Kind, Literal, Many, accept_plain_values, accepts_plain_values, declare_function, declare_function_macro, declare_kind,
-    declare_literal, literal_constant, set_operator, symbol,
+    Expr, Kind, Literal, Many, declare_function, declare_function_macro, declare_kind, declare_literal,
+    literal_constant, symbol,
 )
+from exprcore.essentials import syntax
+from exprcore.essentials.syntax import accept_plain_values, accepts_plain_values, set_operator
 from exprcore.rewriting import rewrite, rule
 from exprcore_logic import Or
 from exprcore_numbers import Add, BoolKind, Lt, NumberKind, Pow, Rational
@@ -153,6 +156,13 @@ def test_plain_values_are_refused_until_the_kind_accepts_them_and_then_its_const
         Load(a, 2)
     with pytest.raises(TypeError, match=r"^JoinOfLiteralTests expects LengthOfLiteralTests, got Literal: LengthOfLiteralTests\(1\); "):
         a + Length(1)
+
+
+def test_the_functions_of_the_syntax_are_pickled_by_the_names_they_are_exported_with():
+    for name in syntax.__all__:
+        function = getattr(syntax, name)
+        assert (function.__module__, function.__name__) == ("exprcore.essentials.syntax", name)
+        assert pickle.loads(pickle.dumps(function)) is function
 
 
 def test_accept_plain_values_and_accepts_plain_values_take_a_kind():

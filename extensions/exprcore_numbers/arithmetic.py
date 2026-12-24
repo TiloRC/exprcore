@@ -18,8 +18,9 @@ Sub, Div and Neg are function macros, so no node is built for them.
 """
 
 from exprcore.assumptions import true
-from exprcore.core import Many, declare_function, declare_function_macro, literal_constant, set_operator, symbols
+from exprcore.core import Many, declare_function, declare_function_macro, literal_constant, symbols
 from exprcore.essentials.registration import register
+from exprcore.essentials.syntax import set_operator
 from exprcore.normalising import Properties
 from exprcore_logic import Or
 

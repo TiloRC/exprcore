@@ -1,10 +1,10 @@
 import pytest
 
 from exprcore.core import (
-    LiteralDeclaration, _compare_expressions, accept_plain_values, declare_function, declare_function_macro,
-    declare_kind, declare_kind_family, declare_literal, literal_constant, literal_declarations,
-    set_operator, symbol,
+    LiteralDeclaration, _compare_expressions, declare_function, declare_function_macro, declare_kind,
+    declare_kind_family, declare_literal, literal_constant, literal_declarations, symbol,
 )
+from exprcore.essentials.syntax import accept_plain_values, set_operator
 from exprcore.rewriting import rule
 
 

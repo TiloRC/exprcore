@@ -10,8 +10,6 @@ from exprcore.core import (
     LiteralDeclaration,
     Many,
     Symbol,
-    accept_plain_values,
-    accepts_plain_values,
     declare_constant,
     declare_function,
     declare_function_macro,
@@ -21,10 +19,10 @@ from exprcore.core import (
     is_lambda,
     literal_constant,
     literal_declarations,
-    set_operator,
     symbol,
     symbols,
 )
+from exprcore.essentials.syntax import accept_plain_values, accepts_plain_values, set_operator
 
 from . import arithmetic, constants, elementary, kinds, relational
 from .arithmetic import *  # noqa: F403

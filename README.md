@@ -8,9 +8,9 @@ The example below illustrates the direction the project is taking. It doesn't ru
 from typing import NamedTuple
 
 from exprcore.assumptions import declare_function, true
-from exprcore.core import declare_kind, declare_literal, literal_constant, set_operator, symbols
+from exprcore.core import declare_kind, declare_literal, literal_constant, symbols
 from exprcore.normalising import declare_properties, normalise
-from exprcore_numbers import NumberKind
+from exprcore_numbers import NumberKind, set_operator
 
 
 class Element(NamedTuple):

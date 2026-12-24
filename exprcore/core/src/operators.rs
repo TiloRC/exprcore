@@ -82,13 +82,32 @@ impl Hasher for KindIdsHasher {
     }
 }
 
-type Operators = HashMap<(usize, usize, usize), Py<PyAny>, BuildHasherDefault<KindIdsHasher>>;
+type ByKindIds<T> = HashMap<(usize, usize, usize), T, BuildHasherDefault<KindIdsHasher>>;
+
+#[derive(Default)]
+struct Operators {
+    by_operands: ByKindIds<Py<PyAny>>,
+    by_one_operand: ByKindIds<Vec<(KindRef, Py<PyAny>)>>,
+}
+
+impl Operators {
+    fn insert(&mut self, py: Python<'_>, operator: Operator, kinds: &[KindRef], function: &Py<PyAny>) {
+        let right = kinds.get(1).map_or(NO_RIGHT_OPERAND, |kind| kind.id());
+        self.by_operands.insert((operator as usize, kinds[0].id(), right), function.clone_ref(py));
+        if let [left, right] = *kinds {
+            for (missing, known, position) in [(left, right, 0), (right, left, 1)] {
+                let functions = self.by_one_operand.entry((operator as usize, known.id(), position)).or_default();
+                functions.push((missing, function.clone_ref(py)));
+            }
+        }
+    }
+}
 
 static OPERATORS: LazyLock<Mutex<Operators>> = LazyLock::new(|| Mutex::new(Operators::default()));
 
 fn operator_for(py: Python<'_>, operator: Operator, left: KindRef, right: usize) -> Option<Py<PyAny>> {
     let table = OPERATORS.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
-    table.get(&(operator as usize, left.id(), right)).map(|function| function.clone_ref(py))
+    table.by_operands.get(&(operator as usize, left.id(), right)).map(|function| function.clone_ref(py))
 }
 
 fn operate<'py, const N: usize>(
@@ -114,33 +133,28 @@ fn operator_beside_a_value(
     if value.cast_exact::<Literal>().is_ok() || value.cast_exact::<Expr>().is_ok() {
         return Ok(None);
     }
-    let candidates: Vec<Py<PyAny>> = {
+    let (function, name, others) = {
         let table = OPERATORS.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
-        table
-            .iter()
-            .filter(|((symbol, left, right), _)| {
-                *symbol == operator as usize && [*right, *left][position] == kind.id()
-            })
-            .map(|(_, function)| function.clone_ref(py))
-            .collect()
+        let functions = table.by_one_operand.get(&(operator as usize, kind.id(), position));
+        let mut matching = functions.into_iter().flatten().filter(|(expected, _)| {
+            plain_values_accepted(expected) && is_literal_type_of(expected, value)
+        });
+        let Some((expected, function)) = matching.next() else {
+            return Ok(None);
+        };
+        let others: Vec<&str> = matching.map(|(expected, _)| expected.name()).collect();
+        (function.clone_ref(py), expected.name(), others)
     };
-    let mut found = None;
-    let mut names = Vec::new();
-    for function in candidates {
-        let expected = operand_kinds(py, function.bind(py), 2, operator.symbol())?[position];
-        if plain_values_accepted(expected) && is_literal_type_of(expected, value) {
-            names.push(expected.name());
-            found = Some(function);
-        }
+    if others.is_empty() {
+        return Ok(Some(function));
     }
-    if names.len() > 1 {
-        names.sort_unstable();
-        return Err(PyTypeError::new_err(format!(
-            "ambiguous {} operand {}: expected one of {}. Use literal_constant(value, kind)",
-            operator.symbol(), describe(value), names.join(", ")
-        )));
-    }
-    Ok(found)
+    let mut names = others;
+    names.push(name);
+    names.sort_unstable();
+    Err(PyTypeError::new_err(format!(
+        "ambiguous {} operand {}: expected one of {}. Use literal_constant(value, kind)",
+        operator.symbol(), describe(value), names.join(", ")
+    )))
 }
 
 fn binary<'py>(
@@ -248,7 +262,7 @@ fn set_operator(py: Python<'_>, function: &Bound<'_, PyAny>, symbol: &str) -> Py
     let kinds = operand_kinds(py, function, operands, name)?;
     let right = kinds.get(1).map_or(NO_RIGHT_OPERAND, |kind| kind.id());
     let mut table = OPERATORS.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
-    if table.contains_key(&(operator as usize, kinds[0].id(), right)) {
+    if table.by_operands.contains_key(&(operator as usize, kinds[0].id(), right)) {
         let mut names = vec![kinds[0].name()];
         names.extend(kinds.get(1).filter(|kind| !same_kind(kind, kinds[0])).map(|kind| kind.name()));
         return Err(PyValueError::new_err(format!(
@@ -256,7 +270,7 @@ fn set_operator(py: Python<'_>, function: &Bound<'_, PyAny>, symbol: &str) -> Py
             names.join(" and ")
         )));
     }
-    table.insert((operator as usize, kinds[0].id(), right), function.clone().unbind());
+    table.insert(py, operator, &kinds, function.as_unbound());
     Ok(())
 }
 
@@ -326,5 +340,5 @@ impl Expr {
 }
 
 pub(crate) fn add_to_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_function(wrap_pyfunction!(set_operator, m)?)
+    m.add("_set_operator", wrap_pyfunction!(set_operator, m)?)
 }
