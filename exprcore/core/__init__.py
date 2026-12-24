@@ -158,10 +158,32 @@ from ._compiled import (
 from ._lambdas import Lambda, is_lambda
 
 __all__ = [
-    "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Lambda", "Literal", "LiteralDeclaration",
-    "Many", "Symbol", "accept_plain_values", "accepts_plain_values", "declare_constant", "declare_function",
-    "declare_function_macro", "declare_kind", "declare_kind_family", "declare_literal", "is_lambda",
-    "literal_constant", "literal_declarations", "register", "registration_handler", "set_operator", "symbol", "symbols",
+    "Expr",
+    "FunctionKind",
+    "FunctionMacro",
+    "Kind",
+    "KindFamily",
+    "Lambda",
+    "Literal",
+    "LiteralDeclaration",
+    "Many",
+    "Symbol",
+    "accept_plain_values",
+    "accepts_plain_values",
+    "declare_constant",
+    "declare_function",
+    "declare_function_macro",
+    "declare_kind",
+    "declare_kind_family",
+    "declare_literal",
+    "is_lambda",
+    "literal_constant",
+    "literal_declarations",
+    "register",
+    "registration_handler",
+    "set_operator",
+    "symbol",
+    "symbols",
 ]
 
 
