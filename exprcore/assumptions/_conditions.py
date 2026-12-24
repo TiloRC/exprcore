@@ -1,6 +1,6 @@
 from exprcore.core import is_lambda
+from exprcore.essentials.booleans import true
 
-from ._booleans import true
 from ._domains import domain_of
 
 
