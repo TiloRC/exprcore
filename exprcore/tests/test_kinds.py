@@ -16,10 +16,32 @@ x, y = symbols("x y", NumberKind)
 def test_the_core_defines_no_kind_and_no_named_function():
     public = {name for name in dir(core) if not name.startswith("_")}
     assert public == set(core.__all__) == {
-        "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Lambda", "Literal", "LiteralDeclaration",
-        "Many", "Symbol", "accept_plain_values", "accepts_plain_values", "declare_constant", "declare_function",
-        "declare_function_macro", "declare_kind", "declare_kind_family", "declare_literal", "is_lambda",
-        "literal_constant", "literal_declarations", "register", "registration_handler", "set_operator", "symbol", "symbols",
+        "Expr",
+        "FunctionKind",
+        "FunctionMacro",
+        "Kind",
+        "KindFamily",
+        "Lambda",
+        "Literal",
+        "LiteralDeclaration",
+        "Many",
+        "Symbol",
+        "accept_plain_values",
+        "accepts_plain_values",
+        "declare_constant",
+        "declare_function",
+        "declare_function_macro",
+        "declare_kind",
+        "declare_kind_family",
+        "declare_literal",
+        "is_lambda",
+        "literal_constant",
+        "literal_declarations",
+        "register",
+        "registration_handler",
+        "set_operator",
+        "symbol",
+        "symbols",
     }
     assert not any(isinstance(getattr(core, name), (Kind, Expr)) for name in dir(core))
 
