@@ -13,6 +13,7 @@ from exprcore_numbers import (
     is_lambda,
 )
 from exprcore.core import declare_function, literal_constant, symbol, symbols
+from exprcore.essentials import functions
 
 x, y = symbols("x y", NumberKind)
 p = symbol("p", BoolKind)
@@ -239,6 +240,39 @@ def test_the_same_function_kind_from_many_threads():
     for thread in threads:
         thread.join()
     assert len(made) == 8 and all(kind is made[0][0] for batch in made for kind in batch)
+
+
+def test_is_lambda_of_what_is_not_a_lambda_is_false():
+    named_lambda = declare_function("Lambda", Symbol(NumberKind), NumberKind, returns=NumToNum)
+    Listed = nr.declare_kind("Listed")
+    nr.declare_literal(list, kind=Listed)
+    node = literal_constant([1], Listed)
+    from_list = declare_function("from_list", Listed, returns=NumToNum)
+    unhashable = [node, from_list(node), from_list(node)(x)]
+    others = [f(x), named_lambda(x, x), Lambda(x, x).head, Lambda(x, x)(y), nr.sin, nr.Add(), literal_constant(1, NumberKind)]
+    for e in [*unhashable, *others, None, [], Listed([1]), NumberKind, nr.Sub, Lambda]:
+        assert is_lambda(e) is False
+
+
+def test_the_first_lambdas_of_a_kind_from_many_threads_have_one_head():
+    for _ in range(100):
+        fresh = symbol("fresh", nr.declare_kind("Fresh"))
+        barrier = threading.Barrier(4)
+        made = []
+
+        def make():
+            barrier.wait()
+            e = Lambda(fresh, fresh)
+            made.append((e, is_lambda(e)))
+
+        threads = [threading.Thread(target=make) for _ in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        assert len(made) == 4 and all(found for _, found in made)
+        assert all(e.head is made[0][0].head and e == made[0][0] for e, _ in made)
+    assert functions._lambda_heads == set(functions._lambda_functions.values())
 
 
 def test_a_declared_constant_of_a_function_kind_is_a_function_without_names():

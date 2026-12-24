@@ -262,6 +262,6 @@ fn declare_function_macro<'py>(
 }
 
 pub(crate) fn add_to_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_class::<FunctionMacro>()?;
-    m.add_function(wrap_pyfunction!(declare_function_macro, m)?)
+    m.add("_FunctionMacro", m.py().get_type::<FunctionMacro>())?;
+    m.add("_declare_function_macro", wrap_pyfunction!(declare_function_macro, m)?)
 }

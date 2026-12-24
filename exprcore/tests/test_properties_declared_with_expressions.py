@@ -1,7 +1,8 @@
 import pytest
 
 from exprcore.assumptions import BoolKind, false, true
-from exprcore.core import Lambda, Many, declare_function, declare_kind, declare_literal, symbol, symbols
+from exprcore.core import Many, declare_function, declare_kind, declare_literal, symbol, symbols
+from exprcore.essentials.functions import Lambda
 from exprcore.normalising import property_rules, register_properties
 from exprcore_logic import And
 from exprcore_numbers import Add, Mul, NumberKind, Pow, log

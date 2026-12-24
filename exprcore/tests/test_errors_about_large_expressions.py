@@ -2,7 +2,8 @@ from enum import Enum
 
 import pytest
 
-from exprcore.core import FunctionKind, Lambda, declare_function, declare_function_macro, declare_kind, symbol
+from exprcore.core import FunctionKind, declare_function, declare_kind, symbol
+from exprcore.essentials.functions import Lambda, declare_function_macro
 
 Item, Other = declare_kind("LargeItem"), declare_kind("LargeOther")
 x, other = symbol("x", Item), symbol("other", Other)

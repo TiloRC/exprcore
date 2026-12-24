@@ -2,26 +2,23 @@ from exprcore.assumptions import BoolKind
 from exprcore.core import (
     Expr,
     FunctionKind,
-    FunctionMacro,
     Kind,
     KindFamily,
-    Lambda,
     Literal,
     LiteralDeclaration,
     Many,
     Symbol,
     declare_constant,
     declare_function,
-    declare_function_macro,
     declare_kind,
     declare_kind_family,
     declare_literal,
-    is_lambda,
     literal_constant,
     literal_declarations,
     symbol,
     symbols,
 )
+from exprcore.essentials.functions import FunctionMacro, Lambda, declare_function_macro, is_lambda
 from exprcore.essentials.syntax import accept_plain_values, accepts_plain_values, set_operator
 
 from . import arithmetic, constants, elementary, kinds, relational

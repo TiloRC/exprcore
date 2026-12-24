@@ -11,6 +11,10 @@ _NAMES_IN = {
         "Context",
     ],
     "functions": [
+        "FunctionMacro",
+        "Lambda",
+        "declare_function_macro",
+        "is_lambda",
     ],
     "registration": [
         "declare_function_attribute",

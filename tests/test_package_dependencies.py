@@ -13,7 +13,6 @@ MODULES = [
     "exprcore.assumptions._conditions",
     "exprcore.assumptions._domains",
     "exprcore.core",
-    "exprcore.core._lambdas",
     "exprcore.essentials",
     "exprcore.essentials.booleans",
     "exprcore.essentials.context",
@@ -67,6 +66,8 @@ HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE = {
     "exprcore.essentials.context": [
     ],
     "exprcore.essentials.functions": [
+        "_FunctionMacro",
+        "_declare_function_macro",
     ],
     "exprcore.essentials.registration": [
         "_set_function_attribute",
@@ -295,7 +296,6 @@ def test_importing_the_core_loads_no_other_module_of_exprcore_and_no_other_packa
         "exprcore",
         "exprcore.core",
         "exprcore.core._compiled",
-        "exprcore.core._lambdas",
     ]
 
 
