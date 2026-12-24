@@ -49,3 +49,25 @@ def test_an_attribute_whose_getter_raises_attribute_error_is_missing(attribute):
     attribute("broken", lambda e: e.nothing, True)
     with pytest.raises(AttributeError, match="^'Expr' object has no attribute 'broken'$"):
         Pair.broken
+
+
+def test_a_second_attribute_of_the_same_name_is_refused(attribute):
+    attribute("only_once", lambda e: "first", True)
+    for declared_only in (True, False):
+        with pytest.raises(ValueError, match="^expressions already have an attribute 'only_once'$"):
+            declare_function_attribute("only_once", lambda e: "second", declared_only=declared_only)
+    assert Pair.only_once == "first" and not hasattr(symbol("f", Pair.kind), "only_once")
+
+
+@pytest.mark.parametrize("name", ["args", "kind", "is_atom", "__add__"])
+def test_an_attribute_of_every_expression_is_not_replaced(name):
+    before = vars(Expr)[name]
+    with pytest.raises(ValueError, match=f"^expressions already have an attribute '{name}'$"):
+        declare_function_attribute(name, lambda e: None, declared_only=True)
+    assert vars(Expr)[name] is before
+
+
+def test_a_getter_that_cannot_be_called_is_refused():
+    with pytest.raises(TypeError, match="^the getter of 'uncallable' must be callable, got {}$"):
+        declare_function_attribute("uncallable", {}, declared_only=True)
+    assert not hasattr(Expr, "uncallable")

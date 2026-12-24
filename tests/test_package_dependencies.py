@@ -276,6 +276,7 @@ def test_function_attributes_appear_when_their_layers_load():
         "from exprcore.core import declare_function, declare_kind\n"
         "K = declare_kind('K')\n"
         "F = declare_function('F', K, returns=K)\n"
+        "import exprcore.essentials.registration\n"
         "assert {'domain', 'literal_evaluator', 'properties'}.isdisjoint(dir(F))\n"
         "import exprcore.assumptions\n"
         "assert F.domain is F.literal_evaluator is None\n"
