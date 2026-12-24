@@ -208,6 +208,22 @@ def test_deep_chains_are_compared_in_a_thread_with_a_small_stack(shape, result, 
     assert run(snippet + IN_A_SMALL_THREAD) == expected
 
 
+@pytest.mark.parametrize("wrap", ["literal_constant(e, Quote)", "literal_constant(Quoted(Quote(e)), Quoted)"])
+def test_nested_literals_of_expressions_can_be_freed(wrap):
+    assert run(f"""
+from exprcore.core import Expr, Literal, declare_kind, declare_literal, literal_constant
+Quote, Quoted = declare_kind("Quote"), declare_kind("Quoted")
+declare_literal(Expr, kind=Quote)
+declare_literal(Literal, kind=Quoted)
+def build_and_drop():
+    e = x
+    for _ in range({DEPTH}):
+        e = {wrap}
+build_and_drop()
+print("freed")
+""") == "freed"
+
+
 DOUBLINGS = 200
 DOUBLED = f"""
 def doubled(inner=x):

@@ -45,7 +45,7 @@ thread_local! {
 
 impl Drop for Expr {
     fn drop(&mut self) {
-        if !matches!(self.form, Form::Apply { .. }) {
+        if matches!(self.form, Form::Symbol { .. } | Form::Declared { .. }) {
             return;
         }
         let form = Python::attach(|py| {
