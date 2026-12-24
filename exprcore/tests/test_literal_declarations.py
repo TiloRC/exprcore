@@ -108,7 +108,7 @@ def test_threads_that_declare_the_same_types_declare_each_once_and_lose_none():
     K = declare_kind("K")
     accept_plain_values(K)
     F = declare_function("F", K, returns=K)
-    declared, misread, start = [], [], threading.Barrier(6)
+    declared, read, start = [], [], threading.Barrier(6)
 
     def declare(order):
         start.wait(10)
@@ -119,15 +119,15 @@ def test_threads_that_declare_the_same_types_declare_each_once_and_lose_none():
                 pass
             else:
                 declared.append(value_type)
-            if type(F(value_type(3)).args[0].literal.value) is not value_type:
-                misread.append(value_type)
+            read.append(type(F(value_type(3)).args[0].literal.value))
 
     threads = [threading.Thread(target=declare, args=(types[::step],)) for step in (1, -1) * 3]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join(10)
-    assert set(K.literals) == set(types) and len(K.literals) == len(declared) == 20 and not misread
+    assert set(K.literals) == set(types) and len(K.literals) == len(declared) == 20
+    assert all(read.count(value_type) == len(threads) for value_type in types)
 
 
 def test_invalid_declarations_leave_the_kind_unchanged():
