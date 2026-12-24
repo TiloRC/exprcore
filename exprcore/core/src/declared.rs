@@ -142,6 +142,73 @@ fn _is_function_declaration(e: &Expr) -> bool {
     e.is_declared_constant() && e.kind_data().signature().is_some()
 }
 
+fn argument_named<'py>(e: &Bound<'py, Expr>, name: &Bound<'py, PyString>) -> PyResult<Option<Bound<'py, PyAny>>> {
+    let py = e.py();
+    let View::Apply { head, args } = e.get().view(py) else {
+        return Ok(None);
+    };
+    let head = head.get();
+    let (View::Declared { names: Some(names), .. }, Some(sig)) = (head.view(py), head.kind_data().signature()) else {
+        return Ok(None);
+    };
+    for (index, declared) in names.iter().enumerate() {
+        if declared.eq(name)? {
+            return Ok(Some(if sig.has_run() && index == sig.fixed() {
+                args.get_slice(index, args.len()).into_any()
+            } else {
+                args.get_item(index)?
+            }));
+        }
+    }
+    Ok(None)
+}
+
+#[pyclass(frozen, module = "exprcore")]
+struct FunctionAttribute {
+    name: Py<PyString>,
+    getter: Py<PyAny>,
+    declared_only: bool,
+}
+
+impl FunctionAttribute {
+    fn applies_to(&self, e: &Expr) -> bool {
+        if self.declared_only {
+            _is_function_declaration(e)
+        } else {
+            e.kind_data().signature().is_some()
+        }
+    }
+}
+
+#[pymethods]
+impl FunctionAttribute {
+    fn __get__<'py>(
+        slf: &Bound<'py, Self>,
+        e: Option<&Bound<'py, Expr>>,
+        _owner: Option<&Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let py = slf.py();
+        let Some(e) = e else {
+            return Ok(slf.clone().into_any());
+        };
+        let this = slf.get();
+        if let Some(argument) = argument_named(e, this.name.bind(py))? {
+            return Ok(argument);
+        }
+        if this.applies_to(e.get()) {
+            return this.getter.bind(py).call1((e,));
+        }
+        Err(PyAttributeError::new_err(this.name.clone_ref(py)))
+    }
+}
+
+#[pyfunction]
+#[pyo3(signature = (name, getter, *, declared_only))]
+fn _set_function_attribute(py: Python<'_>, name: Py<PyString>, getter: Py<PyAny>, declared_only: bool) -> PyResult<()> {
+    let attribute = FunctionAttribute { name: name.clone_ref(py), getter, declared_only };
+    py.get_type::<Expr>().setattr(name, Py::new(py, attribute)?)
+}
+
 #[pymethods]
 impl Expr {
     #[getter]
@@ -169,27 +236,29 @@ impl Expr {
         PyTuple::new(py, params).map(Some)
     }
 
-    fn __getattr__(slf: &Bound<'_, Self>, name: &Bound<'_, PyString>) -> PyResult<Py<PyAny>> {
+    fn __getattr__<'py>(slf: &Bound<'py, Self>, name: &Bound<'py, PyString>) -> PyResult<Bound<'py, PyAny>> {
+        argument_named(slf, name)?.ok_or_else(|| {
+            PyAttributeError::new_err(format!("'Expr' object has no attribute '{name}'"))
+        })
+    }
+
+    fn __dir__<'py>(slf: &Bound<'py, Self>) -> PyResult<Vec<Bound<'py, PyAny>>> {
         let py = slf.py();
-        if let View::Apply { head, args } = slf.get().view(py) {
-            let head = head.get();
-            if let (View::Declared { names: Some(names), .. }, Some(sig)) =
-                (head.view(py), head.kind_data().signature())
-            {
-                for (index, declared) in names.iter().enumerate() {
-                    if !declared.eq(name)? {
-                        continue;
-                    }
-                    if sig.has_run() && index == sig.fixed() {
-                        return Ok(args.get_slice(index, args.len()).into_any().unbind());
-                    }
-                    return Ok(args.get_item(index)?.unbind());
+        let mut shown = Vec::new();
+        for name in py.get_type::<PyAny>().getattr("__dir__")?.call1((slf,))?.try_iter()? {
+            let name = name?;
+            let attribute = slf.get_type().getattr(name.cast::<PyString>()?).ok();
+            let is_shown = match attribute.as_ref().and_then(|found| found.cast_exact::<FunctionAttribute>().ok()) {
+                Some(attribute) => {
+                    attribute.get().applies_to(slf.get()) || argument_named(slf, name.cast()?)?.is_some()
                 }
+                None => true,
+            };
+            if is_shown {
+                shown.push(name);
             }
         }
-        Err(PyAttributeError::new_err(format!(
-            "'Expr' object has no attribute '{name}'"
-        )))
+        Ok(shown)
     }
 }
 
@@ -197,5 +266,6 @@ pub(crate) fn add_to_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<SymbolMarker>()?;
     m.add_function(wrap_pyfunction!(declare_function, m)?)?;
     m.add_function(wrap_pyfunction!(declare_constant, m)?)?;
+    m.add_function(wrap_pyfunction!(_set_function_attribute, m)?)?;
     m.add_function(wrap_pyfunction!(_is_function_declaration, m)?)
 }
