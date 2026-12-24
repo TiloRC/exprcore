@@ -197,7 +197,7 @@ def test_errors_print_only_the_function_of_a_large_expression():
         ctx(ctx(large))
 
 
-def test_a_literal_beside_a_constrained_expression_is_not_converted():
+def test_a_plain_value_beside_a_constrained_expression_is_not_converted():
     converted = []
     declare_literal(str, kind=Item, convert=lambda value: converted.append(value) or value)
     with raises(f"Pair expects a CExpr for every argument or for none, got str: 'a'{WRAP}"):
