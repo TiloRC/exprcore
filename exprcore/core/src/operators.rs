@@ -8,7 +8,7 @@ use pyo3::pyclass::CompareOp;
 use pyo3::sync::MutexExt;
 use pyo3::types::PyTuple;
 
-use crate::application::apply;
+use crate::application::{apply, has_a_handler};
 use crate::expr::{label, Expr};
 use crate::kinds::{same_kind, KindRef};
 use crate::literals::{is_literal_type_of, Literal};
@@ -152,6 +152,7 @@ fn binary<'py>(
     let kind = left.get().kind_data();
     let function = match right.cast_exact::<Expr>() {
         Ok(right) => operator_for(py, operator, kind, right.get().kind_data().id()),
+        Err(_) if has_a_handler(right) => return Ok(py.NotImplemented().into_bound(py)),
         Err(_) => operator_beside_a_value(py, operator, kind, right, 1)?,
     };
     match function.or_else(|| operator_for(py, operator, kind, kind.id())) {
@@ -166,6 +167,9 @@ fn reflected<'py>(
     operator: Operator,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = right.py();
+    if has_a_handler(left) {
+        return Ok(py.NotImplemented().into_bound(py));
+    }
     match operator_beside_a_value(py, operator, right.get().kind_data(), left, 0)? {
         Some(function) => operate(py, &function, [left.clone(), right.clone().into_any()]),
         None => Ok(py.NotImplemented().into_bound(py)),

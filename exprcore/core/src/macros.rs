@@ -2,7 +2,7 @@ use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyString, PyTuple};
 
-use crate::application::{apply, converted, wrong_kind_for};
+use crate::application::{apply, built_or_handled, converted, stop_at_a_handler, wrong_kind_for};
 use crate::expr::{Expr, View};
 use crate::kinds::{run_element, same_kind, KindRef};
 use crate::support::describe;
@@ -79,10 +79,11 @@ fn add_steps<'py>(e: &Bound<'py, Expr>, params: &Bound<'py, PyTuple>, steps: &mu
     added
 }
 
-pub(crate) fn expand<'py>(
+fn expand_after<'py, E: From<PyErr>>(
     function: &Bound<'py, FunctionMacro>,
     args: impl ExactSizeIterator<Item = Bound<'py, PyAny>>,
-) -> PyResult<Bound<'py, Expr>> {
+    before_the_first_value: impl Fn(usize) -> Result<(), E>,
+) -> Result<Bound<'py, Expr>, E> {
     let py = function.py();
     let this = function.get();
     if args.len() != this.kinds.len() {
@@ -91,15 +92,20 @@ pub(crate) fn expand<'py>(
             this.name.bind(py),
             this.kinds.len(),
             args.len()
-        )));
+        )).into());
     }
     let mut built: Vec<Bound<'py, Expr>> = Vec::with_capacity(this.kinds.len() + this.steps.len());
-    for (arg, &expected) in args.zip(this.kinds.iter()) {
+    let mut has_values = false;
+    for (position, (arg, &expected)) in args.zip(this.kinds.iter()).enumerate() {
         let refused = |arg: &Bound<'py, PyAny>| wrong_kind_for(&this.label(py), expected, arg);
         built.push(match arg.cast_into_exact::<Expr>() {
             Ok(expr) if same_kind(expr.get().kind_data(), expected) => expr,
-            Ok(expr) => return Err(refused(expr.as_any())),
+            Ok(expr) => return Err(refused(expr.as_any()).into()),
             Err(error) => {
+                if !has_values {
+                    before_the_first_value(position)?;
+                    has_values = true;
+                }
                 let arg = error.into_inner();
                 converted(expected, &arg)?.ok_or_else(|| refused(&arg))?
             }
@@ -120,6 +126,13 @@ pub(crate) fn expand<'py>(
     Ok(built.pop().expect("the body is built last"))
 }
 
+pub(crate) fn expand<'py>(
+    function: &Bound<'py, FunctionMacro>,
+    args: impl ExactSizeIterator<Item = Bound<'py, PyAny>>,
+) -> PyResult<Bound<'py, Expr>> {
+    expand_after(function, args, |_| Ok(()))
+}
+
 impl FunctionMacro {
     pub(crate) fn kinds(&self) -> &[KindRef] {
         &self.kinds
@@ -133,8 +146,9 @@ impl FunctionMacro {
 #[pymethods]
 impl FunctionMacro {
     #[pyo3(signature = (*args))]
-    fn __call__<'py>(slf: &Bound<'py, Self>, args: &Bound<'py, PyTuple>) -> PyResult<Bound<'py, Expr>> {
-        expand(slf, args.iter())
+    fn __call__<'py>(slf: &Bound<'py, Self>, args: &Bound<'py, PyTuple>) -> PyResult<Bound<'py, PyAny>> {
+        let built = expand_after(slf, args.iter(), |position| stop_at_a_handler(args, position));
+        built_or_handled(built, slf, args)
     }
 
     #[getter]

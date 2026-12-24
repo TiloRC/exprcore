@@ -22,6 +22,7 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     expr::add_to_module(m)?;
     literal_constants::add_to_module(m)?;
     declared::add_to_module(m)?;
+    application::add_to_module(m)?;
     order::add_to_module(m)?;
     plain_values::add_to_module(m)?;
     operators::add_to_module(m)?;
