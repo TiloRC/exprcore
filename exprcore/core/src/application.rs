@@ -109,8 +109,40 @@ pub(crate) fn built_or_handled<'py>(
     }
 }
 
+const NODES_PRINTED_IN_AN_ERROR: usize = 1000;
+
+fn has_too_many_nodes(e: &Bound<'_, Expr>) -> PyResult<bool> {
+    let py = e.py();
+    let mut count = 1;
+    let mut pending = vec![e.clone()];
+    while let Some(e) = pending.pop() {
+        if let View::Apply { head, args } = e.get().view(py) {
+            count += 1 + args.len();
+            if count > NODES_PRINTED_IN_AN_ERROR {
+                return Ok(true);
+            }
+            pending.push(head.clone());
+            for arg in args.iter() {
+                pending.push(arg.cast_into()?);
+            }
+        }
+    }
+    Ok(false)
+}
+
+fn printed_in_an_error(e: &Bound<'_, Expr>) -> PyResult<String> {
+    if !has_too_many_nodes(e)? {
+        return label(e);
+    }
+    let mut innermost = e.clone();
+    while let View::Apply { head, .. } = innermost.clone().get().view(e.py()) {
+        innermost = head.clone();
+    }
+    Ok(format!("{}(...)", label(&innermost)?))
+}
+
 fn wrong_kind(head: &Bound<'_, Expr>, expected: KindRef, arg: &Bound<'_, PyAny>) -> PyErr {
-    match label(head) {
+    match printed_in_an_error(head) {
         Ok(label) => wrong_kind_for(&label, expected, arg),
         Err(error) => error,
     }
@@ -118,21 +150,15 @@ fn wrong_kind(head: &Bound<'_, Expr>, expected: KindRef, arg: &Bound<'_, PyAny>)
 
 pub(crate) fn wrong_kind_for(label: &str, expected: KindRef, arg: &Bound<'_, PyAny>) -> PyErr {
     let text = (|| -> PyResult<String> {
-        let (got, written) = match arg.cast_exact::<Expr>() {
-            Ok(expr) => (expr.get().kind_data().name().to_string(), None),
-            Err(_) => (arg.get_type().name()?.to_string(), literal_constant_arguments(expected, arg)),
-        };
-        let hint = written.map_or(String::new(), |written| {
+        if let Ok(e) = arg.cast_exact::<Expr>() {
+            let got = e.get().kind_data().name();
+            return Ok(format!("{label} expects {}, got {got}: {}", expected.name(), printed_in_an_error(e)?));
+        }
+        let got = arg.get_type().name()?;
+        let hint = literal_constant_arguments(expected, arg).map_or(String::new(), |written| {
             format!("; literal_constant({written}) is the expression that holds it")
         });
-        Ok(format!(
-            "{} expects {}, got {}: {}{}",
-            label,
-            expected.name(),
-            got,
-            arg.repr()?,
-            hint
-        ))
+        Ok(format!("{label} expects {}, got {got}: {}{hint}", expected.name(), arg.repr()?))
     })();
     match text {
         Ok(text) => PyTypeError::new_err(text),
@@ -151,14 +177,13 @@ fn check_symbols(
             continue;
         }
         let arg = args.get_borrowed_item(position)?;
-        if !arg.cast_exact::<Expr>().is_ok_and(|arg| arg.get().is_symbol()) {
+        let arg = arg.cast_exact::<Expr>()?.to_owned();
+        if !arg.get().is_symbol() {
             let kind = inputs[position].name();
             return Err(PyTypeError::new_err(format!(
-                "{} expects a {} symbol, got {}: {}",
-                label(head)?,
-                kind,
-                kind,
-                arg.repr()?
+                "{} expects a {kind} symbol, got {kind}: {}",
+                printed_in_an_error(head)?,
+                printed_in_an_error(&arg)?
             )));
         }
     }
@@ -177,7 +202,7 @@ fn apply_after<'py, E: From<PyErr>>(
         look_for_a_handler(0)?;
         return Err(PyTypeError::new_err(format!(
             "{} is of kind {}, which is not a function kind, so it cannot be called",
-            label(head)?,
+            printed_in_an_error(head)?,
             kind.name()
         )).into());
     };
@@ -188,7 +213,7 @@ fn apply_after<'py, E: From<PyErr>>(
         let expected = if sig.has_run() { format!("at least {fixed}") } else { fixed.to_string() };
         return Err(PyTypeError::new_err(format!(
             "{} takes {} arguments, got {}",
-            label(head)?,
+            printed_in_an_error(head)?,
             expected,
             given
         )).into());
