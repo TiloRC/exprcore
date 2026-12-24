@@ -8,6 +8,36 @@ _registration_handlers = {}
 
 
 def declare_function_attribute(name, getter, *, declared_only):
+    """Add a read-only attribute to functions.
+
+    Parameters
+    ==========
+
+    name : str
+        The name of the attribute. A name that was already declared raises
+        ValueError, and so does one that every expression has, such as kind.
+    getter : callable
+        Called as getter(f) each time the attribute of a function f is read,
+        whether f was declared before or after the attribute. Its result is
+        the value of the attribute.
+    declared_only : bool
+        True to add the attribute only to declared functions, such as f below.
+        False to add it to every expression whose kind is a function kind,
+        such as g below or a Lambda.
+
+    >>> from exprcore.core import declare_function, declare_kind, symbol
+    >>> Item = declare_kind("Item")
+    >>> f = declare_function("f", Item, Item, returns=Item)
+    >>> g = symbol("g", f.kind)
+    >>> notes = {}
+    >>> declare_function_attribute("note", notes.get, declared_only=True)
+    >>> declare_function_attribute("arity", lambda e: len(e.kind.inputs), declared_only=False)
+    >>> f.note, f.arity, g.arity, hasattr(g, "note")
+    (None, 2, 2, False)
+    >>> notes[f] = "swaps its arguments"
+    >>> f.note
+    'swaps its arguments'
+    """
     if name in dir(Expr):
         raise ValueError(f"expressions already have an attribute {name!r}")
     if not callable(getter):
