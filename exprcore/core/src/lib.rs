@@ -15,6 +15,8 @@ use pyo3::prelude::*;
 
 #[pymodule(name = "_compiled")]
 fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    expr::set_inequality(operators::inequality);
+    application::set_converter(plain_values::literal_constant_for_plain_value);
     kinds::add_to_module(m)?;
     literals::add_to_module(m)?;
     expr::add_to_module(m)?;

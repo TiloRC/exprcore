@@ -28,7 +28,7 @@ fn literal_repr(kind: KindRef, value: &Bound<'_, PyAny>) -> PyResult<String> {
     }
 }
 
-pub(crate) fn expr_repr(py: Python<'_>, root: &Expr) -> PyResult<String> {
+fn expr_repr(py: Python<'_>, root: &Expr) -> PyResult<String> {
     let mut text = String::new();
     let mut pending = Vec::new();
     let mut next = Some(root);
@@ -63,5 +63,12 @@ pub(crate) fn expr_repr(py: Python<'_>, root: &Expr) -> PyResult<String> {
             }
             None => return Ok(text),
         }
+    }
+}
+
+#[pymethods]
+impl Expr {
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        expr_repr(py, self)
     }
 }

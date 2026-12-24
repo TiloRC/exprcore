@@ -1,7 +1,7 @@
-use pyo3::exceptions::PyTypeError;
+use pyo3::exceptions::{PyAttributeError, PyTypeError};
 use pyo3::prelude::*;
 
-use crate::expr::{new_literal_constant, Expr};
+use crate::expr::{new_literal_constant, Expr, View};
 use crate::kinds::{expect_kind, same_kind, KindRef};
 use crate::literals::{ambiguous_literal_type, value_if_read, value_read, Literal};
 use crate::support::describe;
@@ -36,6 +36,28 @@ fn literal_constant<'py>(value: &Bound<'py, PyAny>, kind: Option<&Bound<'py, PyA
             "literal_constant expects a literal, or a value and a kind, got {}",
             describe(value)
         ))),
+    }
+}
+
+#[pymethods]
+impl Expr {
+    #[getter]
+    fn head(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
+        Ok(match self.view(py) {
+            View::Apply { head, .. } => Some(head.clone().into_any().unbind()),
+            View::Literal { value } => {
+                Some(Py::new(py, Literal::new(self.kind_data(), value.clone().unbind()))?.into_any())
+            }
+            _ => None,
+        })
+    }
+
+    #[getter]
+    fn literal(&self, py: Python<'_>) -> PyResult<Literal> {
+        match self.view(py) {
+            View::Literal { value } => Ok(Literal::new(self.kind_data(), value.clone().unbind())),
+            _ => Err(PyAttributeError::new_err("only a literal constant has a literal")),
+        }
     }
 }
 

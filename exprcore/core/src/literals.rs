@@ -110,6 +110,13 @@ pub(crate) fn is_literal_type_of(kind: KindRef, value: &Bound<'_, PyAny>) -> boo
     declaration_for(kind, value).is_some()
 }
 
+pub(crate) fn literal_constant_arguments(kind: KindRef, value: &Bound<'_, PyAny>) -> Option<String> {
+    match value.cast_exact::<Literal>() {
+        Ok(literal) => same_kind(literal.get().kind, kind).then(|| describe(value)),
+        Err(_) => is_literal_type_of(kind, value).then(|| format!("{}, {}", describe(value), kind.name())),
+    }
+}
+
 pub(crate) fn printer_for(kind: KindRef, value: &Bound<'_, PyAny>) -> Option<Py<PyAny>> {
     let py = value.py();
     declaration_for(kind, value)?.get().print_literal.as_ref().map(|function| function.clone_ref(py))
@@ -118,13 +125,6 @@ pub(crate) fn printer_for(kind: KindRef, value: &Bound<'_, PyAny>) -> Option<Py<
 pub(crate) fn sort_key_for(kind: KindRef, value: &Bound<'_, PyAny>) -> Option<Py<PyAny>> {
     let py = value.py();
     declaration_for(kind, value)?.get().literal_sort_key.as_ref().map(|function| function.clone_ref(py))
-}
-
-pub(crate) fn literal_types(py: Python<'_>, kind: KindRef) -> Vec<Py<PyType>> {
-    declarations_for(py, kind).iter()
-        .filter(|d| !d.get().input_only)
-        .map(|d| d.get().value_type.clone_ref(py))
-        .collect()
 }
 
 fn literal_type_names(py: Python<'_>, kind: KindRef, input_only: bool) -> PyResult<Vec<String>> {
@@ -229,6 +229,34 @@ impl Literal {
 
     fn __hash__(&self, py: Python<'_>) -> PyResult<isize> {
         Ok([4, self.kind.id(), self.value.bind(py).hash()? as usize].into_iter().fold(0, mix) as isize)
+    }
+}
+
+#[pymethods]
+impl Kind {
+    #[pyo3(signature = (value, *extra))]
+    fn __call__<'py>(
+        &self,
+        value: &Bound<'py, PyAny>,
+        extra: &Bound<'py, PyTuple>,
+    ) -> PyResult<Literal> {
+        if !extra.is_empty() {
+            return Err(PyTypeError::new_err(format!(
+                "{} takes 1 argument, the value of a literal, got {}",
+                self.data().name(),
+                extra.len() + 1
+            )));
+        }
+        Ok(Literal::new(self.data(), value_read(self.data(), value)?.unbind()))
+    }
+
+    #[getter]
+    fn literals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+        let types: Vec<_> = declarations_for(py, self.data()).iter()
+            .filter(|d| !d.get().input_only)
+            .map(|d| d.get().value_type.clone_ref(py))
+            .collect();
+        PyTuple::new(py, types)
     }
 }
 

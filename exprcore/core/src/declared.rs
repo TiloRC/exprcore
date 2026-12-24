@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PySet, PyString, PyTuple};
 
@@ -9,14 +9,8 @@ use crate::kinds::{expect_kind, function_kind, kind_object, run_element, Kind, K
 use crate::support::describe;
 
 #[pyclass(frozen, module = "exprcore", name = "Symbol")]
-pub(crate) struct SymbolMarker {
+struct SymbolMarker {
     kind: KindRef,
-}
-
-impl SymbolMarker {
-    pub(crate) fn new_for(kind: KindRef) -> Self {
-        SymbolMarker { kind }
-    }
 }
 
 #[pymethods]
@@ -146,6 +140,57 @@ fn declare_constant<'py>(
 #[pyfunction]
 fn _is_function_declaration(e: &Expr) -> bool {
     e.is_declared_constant() && e.kind_data().signature().is_some()
+}
+
+#[pymethods]
+impl Expr {
+    #[getter]
+    fn names<'py>(&self, py: Python<'py>) -> Bound<'py, PyTuple> {
+        match self.view(py) {
+            View::Declared { names: Some(names), .. } => names.clone(),
+            _ => PyTuple::empty(py),
+        }
+    }
+
+    #[getter]
+    fn params<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyTuple>>> {
+        let (View::Declared { symbols, .. }, Some(sig)) = (self.view(py), self.kind_data().signature()) else {
+            return Ok(None);
+        };
+        let mut params = Vec::with_capacity(sig.inputs().len());
+        for (position, &kind) in sig.inputs().iter().enumerate() {
+            let only_symbol = symbols.is_some_and(|symbols| symbols[position]);
+            params.push(if only_symbol {
+                Bound::new(py, SymbolMarker { kind })?.into_any()
+            } else {
+                kind_object(py, kind)?.into_bound(py).into_any()
+            });
+        }
+        PyTuple::new(py, params).map(Some)
+    }
+
+    fn __getattr__(slf: &Bound<'_, Self>, name: &Bound<'_, PyString>) -> PyResult<Py<PyAny>> {
+        let py = slf.py();
+        if let View::Apply { head, args } = slf.get().view(py) {
+            let head = head.get();
+            if let (View::Declared { names: Some(names), .. }, Some(sig)) =
+                (head.view(py), head.kind_data().signature())
+            {
+                for (index, declared) in names.iter().enumerate() {
+                    if !declared.eq(name)? {
+                        continue;
+                    }
+                    if sig.has_run() && index == sig.fixed() {
+                        return Ok(args.get_slice(index, args.len()).into_any().unbind());
+                    }
+                    return Ok(args.get_item(index)?.unbind());
+                }
+            }
+        }
+        Err(PyAttributeError::new_err(format!(
+            "'Expr' object has no attribute '{name}'"
+        )))
+    }
 }
 
 pub(crate) fn add_to_module(m: &Bound<'_, PyModule>) -> PyResult<()> {

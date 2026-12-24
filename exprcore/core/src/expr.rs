@@ -1,16 +1,12 @@
 use std::cell::{Cell, RefCell};
+use std::sync::OnceLock;
 
-use pyo3::exceptions::{PyAttributeError, PyTypeError};
+use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
-use pyo3::types::{PyString, PyTuple};
+use pyo3::types::{PyBool, PyString, PyTuple};
 
-use crate::application::apply;
-use crate::declared::SymbolMarker;
 use crate::kinds::{expect_kind, kind_object, same_kind, Kind, KindRef};
-use crate::literals::Literal;
-use crate::operators::{binary, check_no_modulus, operate, operator_for, reflected, Operator, NO_RIGHT_OPERAND};
-use crate::repr::expr_repr;
 use crate::support::{describe, is_same_value, mix};
 
 #[pyclass(frozen, module = "exprcore")]
@@ -31,6 +27,14 @@ enum Form {
         symbols: Option<Box<[bool]>>,
     },
     Apply { head: Py<Expr>, args: Py<PyTuple> },
+}
+
+type Inequality = for<'py> fn(&Bound<'py, Expr>, &Bound<'py, PyAny>, CompareOp) -> PyResult<Bound<'py, PyAny>>;
+
+static INEQUALITY: OnceLock<Inequality> = OnceLock::new();
+
+pub(crate) fn set_inequality(inequality: Inequality) {
+    INEQUALITY.get_or_init(|| inequality);
 }
 
 thread_local! {
@@ -99,12 +103,12 @@ impl Expr {
             _ => None,
         }
     }
+}
 
-    pub(crate) fn label(&self, py: Python<'_>) -> PyResult<String> {
-        match self.plain_name() {
-            Some(name) => Ok(name.bind(py).to_string()),
-            None => expr_repr(py, self),
-        }
+pub(crate) fn label(e: &Bound<'_, Expr>) -> PyResult<String> {
+    match e.get().plain_name() {
+        Some(name) => Ok(name.bind(e.py()).to_string()),
+        None => Ok(e.repr()?.to_string()),
     }
 }
 
@@ -144,19 +148,6 @@ fn structural_eq<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyResult<bo
         }
     }
     Ok(true)
-}
-
-fn compare(slf: &Bound<'_, Expr>, other: &Bound<'_, PyAny>, op: CompareOp) -> PyResult<Py<PyAny>> {
-    let py = other.py();
-    let equal = match other.cast_exact::<Expr>() {
-        Ok(other) => structural_eq(slf, other)?,
-        Err(_) => return Ok(py.NotImplemented()),
-    };
-    Ok(match op {
-        CompareOp::Eq => equal.into_pyobject(py)?.to_owned().into_any().unbind(),
-        CompareOp::Ne => (!equal).into_pyobject(py)?.to_owned().into_any().unbind(),
-        _ => py.NotImplemented(),
-    })
 }
 
 fn leaf_hash(tag: usize, kind: KindRef, part: usize) -> isize {
@@ -229,33 +220,9 @@ pub(crate) fn new_application<'py>(
 
 #[pymethods]
 impl Expr {
-    #[pyo3(signature = (*args))]
-    fn __call__<'py>(slf: &Bound<'py, Self>, args: &Bound<'py, PyTuple>) -> PyResult<Bound<'py, Expr>> {
-        apply(slf, args)
-    }
-
     #[getter]
     fn kind(&self, py: Python<'_>) -> PyResult<Py<Kind>> {
         kind_object(py, self.kind)
-    }
-
-    #[getter]
-    fn head(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
-        Ok(match self.view(py) {
-            View::Apply { head, .. } => Some(head.clone().into_any().unbind()),
-            View::Literal { value } => {
-                Some(Py::new(py, Literal::new(self.kind_data(), value.clone().unbind()))?.into_any())
-            }
-            _ => None,
-        })
-    }
-
-    #[getter]
-    fn literal(&self, py: Python<'_>) -> PyResult<Literal> {
-        match self.view(py) {
-            View::Literal { value } => Ok(Literal::new(self.kind_data(), value.clone().unbind())),
-            _ => Err(PyAttributeError::new_err("only a literal constant has a literal")),
-        }
     }
 
     #[getter]
@@ -269,31 +236,6 @@ impl Expr {
     #[getter]
     fn name(&self, py: Python<'_>) -> Option<Py<PyString>> {
         self.plain_name().map(|name| name.clone_ref(py))
-    }
-
-    #[getter]
-    fn names<'py>(&self, py: Python<'py>) -> Bound<'py, PyTuple> {
-        match self.view(py) {
-            View::Declared { names: Some(names), .. } => names.clone(),
-            _ => PyTuple::empty(py),
-        }
-    }
-
-    #[getter]
-    fn params<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyTuple>>> {
-        let (View::Declared { symbols, .. }, Some(sig)) = (self.view(py), self.kind_data().signature()) else {
-            return Ok(None);
-        };
-        let mut params = Vec::with_capacity(sig.inputs().len());
-        for (position, &kind) in sig.inputs().iter().enumerate() {
-            let only_symbol = symbols.is_some_and(|symbols| symbols[position]);
-            params.push(if only_symbol {
-                Bound::new(py, SymbolMarker::new_for(kind))?.into_any()
-            } else {
-                kind_object(py, kind)?.into_bound(py).into_any()
-            });
-        }
-        PyTuple::new(py, params).map(Some)
     }
 
     #[getter]
@@ -326,112 +268,26 @@ impl Expr {
         self.is_ground
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        expr_repr(py, self)
-    }
-
-    fn __add__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-        binary(slf, other, Operator::Add)
-    }
-
-    fn __radd__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-        reflected(slf, other, Operator::Add)
-    }
-
-    fn __sub__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-        binary(slf, other, Operator::Sub)
-    }
-
-    fn __rsub__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-        reflected(slf, other, Operator::Sub)
-    }
-
-    fn __mul__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-        binary(slf, other, Operator::Mul)
-    }
-
-    fn __rmul__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-        reflected(slf, other, Operator::Mul)
-    }
-
-    fn __truediv__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-        binary(slf, other, Operator::Div)
-    }
-
-    fn __rtruediv__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-        reflected(slf, other, Operator::Div)
-    }
-
-    fn __pow__<'py>(
-        slf: &Bound<'py, Self>,
-        other: &Bound<'py, PyAny>,
-        modulo: &Bound<'py, PyAny>,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        check_no_modulus(modulo)?;
-        binary(slf, other, Operator::Pow)
-    }
-
-    fn __rpow__<'py>(
-        slf: &Bound<'py, Self>,
-        other: &Bound<'py, PyAny>,
-        modulo: &Bound<'py, PyAny>,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        check_no_modulus(modulo)?;
-        reflected(slf, other, Operator::Pow)
-    }
-
-    fn __neg__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
-        let py = slf.py();
-        let kind = slf.get().kind_data();
-        match operator_for(py, Operator::Neg, kind, NO_RIGHT_OPERAND) {
-            Some(function) => operate(py, &function, [slf.clone().into_any()]),
-            None => Err(PyTypeError::new_err(format!(
-                "bad operand type for unary -: an expression of kind {}",
-                kind.name()
-            ))),
-        }
-    }
-
     fn __richcmp__<'py>(
         slf: &Bound<'py, Self>,
         other: &Bound<'py, PyAny>,
         op: CompareOp,
-    ) -> PyResult<Py<PyAny>> {
-        let operator = match op {
-            CompareOp::Lt => Operator::Lt,
-            CompareOp::Gt => Operator::Gt,
-            CompareOp::Le => Operator::Le,
-            CompareOp::Ge => Operator::Ge,
-            CompareOp::Eq | CompareOp::Ne => return compare(slf, other, op),
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let py = slf.py();
+        let equal = |wanted: bool| match other.cast_exact::<Expr>() {
+            Ok(other) => Ok(Some(PyBool::new(py, structural_eq(slf, other)? == wanted).to_owned().into_any())),
+            Err(_) => Ok(None),
         };
-        Ok(binary(slf, other, operator)?.unbind())
+        let compared = match op {
+            CompareOp::Eq => equal(true),
+            CompareOp::Ne => equal(false),
+            _ => INEQUALITY.get().map(|inequality| inequality(slf, other, op)).transpose(),
+        };
+        Ok(compared?.unwrap_or_else(|| py.NotImplemented().into_bound(py)))
     }
 
     fn __hash__(&self) -> PyResult<isize> {
         self.hash.ok_or_else(|| PyTypeError::new_err("unhashable literal in expression"))
-    }
-
-    fn __getattr__(slf: &Bound<'_, Self>, name: &Bound<'_, PyString>) -> PyResult<Py<PyAny>> {
-        let py = slf.py();
-        if let View::Apply { head, args } = slf.get().view(py) {
-            let head = head.get();
-            if let (View::Declared { names: Some(names), .. }, Some(sig)) =
-                (head.view(py), head.kind_data().signature())
-            {
-                for (index, declared) in names.iter().enumerate() {
-                    if !declared.eq(name)? {
-                        continue;
-                    }
-                    if sig.has_run() && index == sig.fixed() {
-                        return Ok(args.get_slice(index, args.len()).into_any().unbind());
-                    }
-                    return Ok(args.get_item(index)?.unbind());
-                }
-            }
-        }
-        Err(PyAttributeError::new_err(format!(
-            "'Expr' object has no attribute '{name}'"
-        )))
     }
 }
 

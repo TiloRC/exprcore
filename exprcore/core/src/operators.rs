@@ -4,11 +4,12 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
+use pyo3::pyclass::CompareOp;
 use pyo3::sync::MutexExt;
 use pyo3::types::PyTuple;
 
 use crate::application::apply;
-use crate::expr::Expr;
+use crate::expr::{label, Expr};
 use crate::kinds::{same_kind, KindRef};
 use crate::literals::{is_literal_type_of, Literal};
 use crate::macros::{expand, FunctionMacro};
@@ -16,7 +17,7 @@ use crate::plain_values::plain_values_accepted;
 use crate::support::{count, describe, mix};
 
 #[derive(Clone, Copy)]
-pub(crate) enum Operator {
+enum Operator {
     Add,
     Sub,
     Mul,
@@ -60,7 +61,7 @@ impl Operator {
     }
 }
 
-pub(crate) const NO_RIGHT_OPERAND: usize = usize::MAX;
+const NO_RIGHT_OPERAND: usize = usize::MAX;
 
 #[derive(Default)]
 struct KindIdsHasher(u64);
@@ -85,12 +86,12 @@ type Operators = HashMap<(usize, usize, usize), Py<PyAny>, BuildHasherDefault<Ki
 
 static OPERATORS: LazyLock<Mutex<Operators>> = LazyLock::new(|| Mutex::new(Operators::default()));
 
-pub(crate) fn operator_for(py: Python<'_>, operator: Operator, left: KindRef, right: usize) -> Option<Py<PyAny>> {
+fn operator_for(py: Python<'_>, operator: Operator, left: KindRef, right: usize) -> Option<Py<PyAny>> {
     let table = OPERATORS.lock_py_attached(py).unwrap_or_else(PoisonError::into_inner);
     table.get(&(operator as usize, left.id(), right)).map(|function| function.clone_ref(py))
 }
 
-pub(crate) fn operate<'py, const N: usize>(
+fn operate<'py, const N: usize>(
     py: Python<'py>,
     function: &Py<PyAny>,
     operands: [Bound<'py, PyAny>; N],
@@ -142,7 +143,7 @@ fn operator_beside_a_value(
     Ok(found)
 }
 
-pub(crate) fn binary<'py>(
+fn binary<'py>(
     left: &Bound<'py, Expr>,
     right: &Bound<'py, PyAny>,
     operator: Operator,
@@ -159,7 +160,7 @@ pub(crate) fn binary<'py>(
     }
 }
 
-pub(crate) fn reflected<'py>(
+fn reflected<'py>(
     right: &Bound<'py, Expr>,
     left: &Bound<'py, PyAny>,
     operator: Operator,
@@ -171,12 +172,27 @@ pub(crate) fn reflected<'py>(
     }
 }
 
-pub(crate) fn check_no_modulus(modulo: &Bound<'_, PyAny>) -> PyResult<()> {
+fn check_no_modulus(modulo: &Bound<'_, PyAny>) -> PyResult<()> {
     if modulo.is_none() {
         Ok(())
     } else {
         Err(PyTypeError::new_err("pow() with a modulus is not supported"))
     }
+}
+
+pub(crate) fn inequality<'py>(
+    left: &Bound<'py, Expr>,
+    right: &Bound<'py, PyAny>,
+    op: CompareOp,
+) -> PyResult<Bound<'py, PyAny>> {
+    let operator = match op {
+        CompareOp::Lt => Operator::Lt,
+        CompareOp::Gt => Operator::Gt,
+        CompareOp::Le => Operator::Le,
+        CompareOp::Ge => Operator::Ge,
+        CompareOp::Eq | CompareOp::Ne => return Ok(left.py().NotImplemented().into_bound(left.py())),
+    };
+    binary(left, right, operator)
 }
 
 fn takes_arguments(fixed: usize, more: bool) -> String {
@@ -213,7 +229,7 @@ fn operand_kinds(py: Python<'_>, function: &Bound<'_, PyAny>, operands: usize, s
     let fixed = signature.fixed();
     if fixed > operands || (fixed < operands && !signature.has_run()) {
         let takes = takes_arguments(fixed, signature.has_run());
-        return Err(refused(expr.get().label(py)?, takes));
+        return Err(refused(label(expr)?, takes));
     }
     Ok((0..operands).map(|position| signature.input_at(position)).collect())
 }
@@ -238,6 +254,71 @@ fn set_operator(py: Python<'_>, function: &Bound<'_, PyAny>, symbol: &str) -> Py
     }
     table.insert((operator as usize, kinds[0].id(), right), function.clone().unbind());
     Ok(())
+}
+
+#[pymethods]
+impl Expr {
+    fn __add__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        binary(slf, other, Operator::Add)
+    }
+
+    fn __radd__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        reflected(slf, other, Operator::Add)
+    }
+
+    fn __sub__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        binary(slf, other, Operator::Sub)
+    }
+
+    fn __rsub__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        reflected(slf, other, Operator::Sub)
+    }
+
+    fn __mul__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        binary(slf, other, Operator::Mul)
+    }
+
+    fn __rmul__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        reflected(slf, other, Operator::Mul)
+    }
+
+    fn __truediv__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        binary(slf, other, Operator::Div)
+    }
+
+    fn __rtruediv__<'py>(slf: &Bound<'py, Self>, other: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        reflected(slf, other, Operator::Div)
+    }
+
+    fn __pow__<'py>(
+        slf: &Bound<'py, Self>,
+        other: &Bound<'py, PyAny>,
+        modulo: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        check_no_modulus(modulo)?;
+        binary(slf, other, Operator::Pow)
+    }
+
+    fn __rpow__<'py>(
+        slf: &Bound<'py, Self>,
+        other: &Bound<'py, PyAny>,
+        modulo: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        check_no_modulus(modulo)?;
+        reflected(slf, other, Operator::Pow)
+    }
+
+    fn __neg__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
+        let py = slf.py();
+        let kind = slf.get().kind_data();
+        match operator_for(py, Operator::Neg, kind, NO_RIGHT_OPERAND) {
+            Some(function) => operate(py, &function, [slf.clone().into_any()]),
+            None => Err(PyTypeError::new_err(format!(
+                "bad operand type for unary -: an expression of kind {}",
+                kind.name()
+            ))),
+        }
+    }
 }
 
 pub(crate) fn add_to_module(m: &Bound<'_, PyModule>) -> PyResult<()> {

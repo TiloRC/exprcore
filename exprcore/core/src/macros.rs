@@ -2,10 +2,9 @@ use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyString, PyTuple};
 
-use crate::application::{apply, wrong_kind_for};
+use crate::application::{apply, converted, wrong_kind_for};
 use crate::expr::{Expr, View};
 use crate::kinds::{run_element, same_kind, KindRef};
-use crate::plain_values::literal_constant_for_plain_value;
 use crate::support::describe;
 
 enum Step {
@@ -102,7 +101,7 @@ pub(crate) fn expand<'py>(
             Ok(expr) => return Err(refused(expr.as_any())),
             Err(error) => {
                 let arg = error.into_inner();
-                literal_constant_for_plain_value(expected, &arg)?.ok_or_else(|| refused(&arg))?
+                converted(expected, &arg)?.ok_or_else(|| refused(&arg))?
             }
         });
     }

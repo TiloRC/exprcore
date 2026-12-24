@@ -7,7 +7,6 @@ use pyo3::prelude::*;
 use pyo3::sync::{MutexExt, PyOnceLock};
 use pyo3::types::PyTuple;
 
-use crate::literals::{literal_types, value_read, Literal};
 use crate::support::{count, describe};
 
 pub(crate) struct KindData {
@@ -134,22 +133,6 @@ impl Kind {
 
 #[pymethods]
 impl Kind {
-    #[pyo3(signature = (value, *extra))]
-    fn __call__<'py>(
-        &self,
-        value: &Bound<'py, PyAny>,
-        extra: &Bound<'py, PyTuple>,
-    ) -> PyResult<Literal> {
-        if !extra.is_empty() {
-            return Err(PyTypeError::new_err(format!(
-                "{} takes 1 argument, the value of a literal, got {}",
-                self.data.name,
-                extra.len() + 1
-            )));
-        }
-        Ok(Literal::new(self.data, value_read(self.data, value)?.unbind()))
-    }
-
     #[getter]
     fn name(&self) -> &str {
         &self.data.name
@@ -177,11 +160,6 @@ impl Kind {
     #[getter]
     fn output(&self, py: Python<'_>) -> PyResult<Option<Py<Kind>>> {
         self.data.signature.as_ref().map(|sig| kind_object(py, sig.output)).transpose()
-    }
-
-    #[getter]
-    fn literals<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
-        PyTuple::new(py, literal_types(py, self.data))
     }
 }
 
