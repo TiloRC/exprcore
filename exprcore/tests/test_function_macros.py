@@ -29,7 +29,8 @@ def test_no_node_is_built_for_the_macro():
 
 def test_the_macro_objects_have_their_public_names():
     assert (FunctionMacro.__name__, declare_function_macro.__name__) == ("FunctionMacro", "declare_function_macro")
-    assert pickle.loads(pickle.dumps(declare_function_macro)) is declare_function_macro
+    for native in (FunctionMacro, declare_function_macro):
+        assert native.__module__ == "exprcore.essentials.functions" and pickle.loads(pickle.dumps(native)) is native
 
 
 def test_a_macro_is_not_an_expression():

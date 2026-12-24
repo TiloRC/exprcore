@@ -50,7 +50,8 @@ from exprcore.core import _FunctionMacro as FunctionMacro
 
 __all__ = ["FunctionMacro", "Lambda", "declare_function_macro", "is_lambda"]
 
-declare_function_macro.__module__ = __name__
+for _native in (FunctionMacro, declare_function_macro):
+    _native.__module__ = __name__
 
 _lambda_functions = {}
 _lambda_heads = set()
