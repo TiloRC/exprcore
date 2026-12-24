@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
-use pyo3::types::{PyBool, PyString, PyTuple};
+use pyo3::types::{PyBool, PyInt, PyString, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
 
 use crate::kinds::{expect_kind, kind_object, same_kind, Kind, KindRef};
@@ -15,6 +15,7 @@ pub(crate) struct Expr {
     kind: KindRef,
     hash: Option<isize>,
     is_ground: bool,
+    can_hold_expressions: bool,
     form: Form,
 }
 
@@ -45,7 +46,7 @@ thread_local! {
 
 impl Drop for Expr {
     fn drop(&mut self) {
-        if matches!(self.form, Form::Symbol { .. } | Form::Declared { .. }) {
+        if !self.can_hold_expressions {
             return;
         }
         let form = Python::attach(|py| {
@@ -175,7 +176,7 @@ fn hash_unless_unhashable(value: &Bound<'_, PyAny>) -> PyResult<Option<isize>> {
 fn new_symbol<'py>(kind: KindRef, name: &Bound<'py, PyString>) -> PyResult<Bound<'py, Expr>> {
     let hash = hash_unless_unhashable(name)?.map(|part| leaf_hash(0, kind, part as usize));
     let form = Form::Symbol { name: name.clone().unbind() };
-    Bound::new(name.py(), Expr { kind, hash, is_ground: false, form })
+    Bound::new(name.py(), Expr { kind, hash, is_ground: false, can_hold_expressions: false, form })
 }
 
 pub(crate) fn new_declared(
@@ -188,13 +189,14 @@ pub(crate) fn new_declared(
 ) -> PyResult<Bound<'_, Expr>> {
     let hash = Some(leaf_hash(1, kind, declared_before));
     let form = Form::Declared { name, declared_before, names, symbols };
-    Bound::new(py, Expr { kind, hash, is_ground: true, form })
+    Bound::new(py, Expr { kind, hash, is_ground: true, can_hold_expressions: false, form })
 }
 
 pub(crate) fn new_literal_constant<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResult<Bound<'py, Expr>> {
     let hash = hash_unless_unhashable(value)?.map(|part| leaf_hash(3, kind, part as usize));
+    let can_hold_expressions = !value.is_exact_instance_of::<PyInt>();
     let form = Form::Literal { value: value.clone().unbind() };
-    Bound::new(value.py(), Expr { kind, hash, is_ground: true, form })
+    Bound::new(value.py(), Expr { kind, hash, is_ground: true, can_hold_expressions, form })
 }
 
 pub(crate) struct ApplicationDigest {
@@ -231,6 +233,7 @@ pub(crate) fn new_application<'py>(
             kind,
             hash: digest.hash.map(|hash| hash as isize),
             is_ground: digest.is_ground,
+            can_hold_expressions: true,
             form: Form::Apply { head: head.clone().unbind(), args: args.unbind() },
         },
     )
