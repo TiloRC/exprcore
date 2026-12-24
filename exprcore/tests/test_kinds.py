@@ -37,8 +37,6 @@ def test_the_core_defines_no_kind_and_no_named_function():
         "is_lambda",
         "literal_constant",
         "literal_declarations",
-        "register",
-        "registration_handler",
         "set_operator",
         "symbol",
         "symbols",

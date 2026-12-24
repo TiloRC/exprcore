@@ -13,6 +13,8 @@ _NAMES_IN = {
     "functions": [
     ],
     "registration": [
+        "register",
+        "registration_handler",
     ],
     "syntax": [
     ],

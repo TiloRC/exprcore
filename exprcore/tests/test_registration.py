@@ -1,7 +1,8 @@
 import pytest
 
 from exprcore.assumptions import BoolKind, evaluate_literals, register_domain, register_literal_evaluator, true
-from exprcore.core import Many, declare_function, register, registration_handler
+from exprcore.core import Many, declare_function
+from exprcore.essentials.registration import register, registration_handler
 from exprcore.normalising import Properties, register_properties
 from exprcore.rewriting import is_flat, is_unordered, unordered
 

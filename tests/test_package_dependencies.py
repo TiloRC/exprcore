@@ -82,6 +82,7 @@ PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {
     "exprcore.essentials.functions": [
     ],
     "exprcore.essentials.registration": [
+        "_is_function_declaration",
     ],
     "exprcore.essentials.syntax": [
     ],
