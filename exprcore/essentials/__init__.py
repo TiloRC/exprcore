@@ -7,6 +7,8 @@ _NAMES_IN = {
         "true",
     ],
     "context": [
+        "CExpr",
+        "Context",
     ],
     "functions": [
     ],
