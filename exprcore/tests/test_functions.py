@@ -241,6 +241,18 @@ def test_the_same_function_kind_from_many_threads():
     assert len(made) == 8 and all(kind is made[0][0] for batch in made for kind in batch)
 
 
+def test_is_lambda_of_what_is_not_a_lambda_is_false():
+    named_lambda = declare_function("Lambda", Symbol(NumberKind), NumberKind, returns=NumToNum)
+    Listed = nr.declare_kind("Listed")
+    nr.declare_literal(list, kind=Listed)
+    node = literal_constant([1], Listed)
+    from_list = declare_function("from_list", Listed, returns=NumToNum)
+    unhashable = [node, from_list(node), from_list(node)(x)]
+    others = [f(x), named_lambda(x, x), Lambda(x, x).head, Lambda(x, x)(y), nr.sin, nr.Add(), literal_constant(1, NumberKind)]
+    for e in [*unhashable, *others, None, [], Listed([1]), NumberKind, nr.Sub, Lambda]:
+        assert is_lambda(e) is False
+
+
 def test_the_first_lambdas_of_a_kind_from_many_threads_have_one_head():
     for _ in range(100):
         fresh = symbol("fresh", nr.declare_kind("Fresh"))

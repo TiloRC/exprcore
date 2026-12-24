@@ -51,6 +51,7 @@ from exprcore.core import _FunctionMacro as FunctionMacro
 __all__ = ["FunctionMacro", "Lambda", "declare_function_macro", "is_lambda"]
 
 _lambda_functions = {}
+_lambda_heads = set()
 
 
 def _lambda_function(variable_kinds, body_kind):
@@ -63,6 +64,7 @@ def _lambda_function(variable_kinds, body_kind):
             body_kind,
             returns=FunctionKind(variable_kinds, body_kind),
         )
+        _lambda_heads.add(declared)
         function = _lambda_functions.setdefault(key, declared)
     return function
 
@@ -94,4 +96,5 @@ def Lambda(variables, body):
 def is_lambda(e):
     if not isinstance(e, Expr) or e.is_atom:
         return False
-    return _lambda_functions.get(e.head.kind.inputs) is e.head
+    head = e.head
+    return head.is_declared_constant and head in _lambda_heads
