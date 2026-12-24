@@ -56,6 +56,7 @@ def test_each_layer_exposes_only_the_names_it_exports():
 def test_only_the_listed_names_are_exported_by_two_layers():
     first, again = {}, {}
     for layer in [core, *ESSENTIALS, assumptions, rewriting, normalising]:
+        assert len(set(layer.__all__)) == len(layer.__all__), layer.__name__
         for name in layer.__all__:
             path = f"{layer.__name__}.{name}"
             home = first.setdefault(id(getattr(layer, name)), path)

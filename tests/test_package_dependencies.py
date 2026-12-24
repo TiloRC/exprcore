@@ -115,9 +115,13 @@ def package_of(path):
     return ".".join(source_path(path).parts[:-1])
 
 
-def modules_of(package):
+def files_of(package):
     source = ROOT if package == "exprcore" else ROOT / "extensions"
-    return {module_name(path): path for path in python_files(source / package)}
+    return list(python_files(source / package))
+
+
+def modules_of(package):
+    return {module_name(path): path for path in files_of(package)}
 
 
 def import_statements(path):
@@ -185,7 +189,7 @@ def packages_loaded_after(code):
 
 
 def test_the_modules_are_the_listed_ones():
-    assert sorted(module for package in PACKAGES for module in modules_of(package)) == sorted(MODULES)
+    assert sorted(module_name(path) for package in PACKAGES for path in files_of(package)) == sorted(MODULES)
 
 
 def test_every_module_is_in_a_layer_except_the_empty_package():
