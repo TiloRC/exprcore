@@ -107,8 +107,11 @@ fn new_kind_data(
 }
 
 pub(crate) fn kind_object(py: Python<'_>, data: KindRef) -> PyResult<Py<Kind>> {
-    let object = data.object.get_or_try_init(py, || Py::new(py, Kind { data }))?;
-    Ok(object.clone_ref(py))
+    if let Some(object) = data.object.get(py) {
+        return Ok(object.clone_ref(py));
+    }
+    let object = Py::new(py, Kind { data })?;
+    Ok(data.object.get_or_init(py, || object).clone_ref(py))
 }
 
 fn kind_tuple<'py>(py: Python<'py>, kinds: &[KindRef]) -> PyResult<Bound<'py, PyTuple>> {
@@ -235,7 +238,7 @@ pub(crate) fn function_kind(py: Python<'_>, inputs: &[KindRef], output: KindRef)
             }
         }
     };
-    data.object.get_or_try_init(py, || Py::new(py, Kind { data }))?;
+    kind_object(py, data)?;
     Ok(data)
 }
 
