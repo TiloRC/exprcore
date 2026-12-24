@@ -13,6 +13,9 @@ _NAMES_IN = {
     "functions": [
     ],
     "registration": [
+        "declare_function_attribute",
+        "register",
+        "registration_handler",
     ],
     "syntax": [
     ],

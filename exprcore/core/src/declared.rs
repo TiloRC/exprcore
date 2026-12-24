@@ -205,8 +205,22 @@ impl FunctionAttribute {
 #[pyfunction]
 #[pyo3(signature = (name, getter, *, declared_only))]
 fn _set_function_attribute(py: Python<'_>, name: Py<PyString>, getter: Py<PyAny>, declared_only: bool) -> PyResult<()> {
+    let expr = py.get_type::<Expr>();
+    if expr.dir()?.contains(&name)? {
+        return Err(PyValueError::new_err(format!(
+            "expressions already have an attribute {}",
+            name.bind(py).repr()?
+        )));
+    }
+    if !getter.bind(py).is_callable() {
+        return Err(PyTypeError::new_err(format!(
+            "the getter of {} must be callable, got {}",
+            name.bind(py).repr()?,
+            describe(getter.bind(py))
+        )));
+    }
     let attribute = FunctionAttribute { name: name.clone_ref(py), getter, declared_only };
-    py.get_type::<Expr>().setattr(name, Py::new(py, attribute)?)
+    expr.setattr(name, Py::new(py, attribute)?)
 }
 
 #[pymethods]

@@ -64,16 +64,15 @@ MAY_IMPORT = {
 PACKAGES_ABOVE_EXPRCORE = ["exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
 PACKAGES = ["exprcore", *PACKAGES_ABOVE_EXPRCORE]
 HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE = {
-    "exprcore.assumptions._domains": ["_set_function_attribute"],
     "exprcore.essentials.context": [
     ],
     "exprcore.essentials.functions": [
     ],
     "exprcore.essentials.registration": [
+        "_set_function_attribute",
     ],
     "exprcore.essentials.syntax": [
     ],
-    "exprcore.normalising._properties": ["_set_function_attribute"],
 }
 PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {
     "exprcore.assumptions._domains": ["_is_function_declaration"],
@@ -82,6 +81,7 @@ PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {
     "exprcore.essentials.functions": [
     ],
     "exprcore.essentials.registration": [
+        "_is_function_declaration",
     ],
     "exprcore.essentials.syntax": [
     ],
@@ -276,6 +276,7 @@ def test_function_attributes_appear_when_their_layers_load():
         "from exprcore.core import declare_function, declare_kind\n"
         "K = declare_kind('K')\n"
         "F = declare_function('F', K, returns=K)\n"
+        "import exprcore.essentials.registration\n"
         "assert {'domain', 'literal_evaluator', 'properties'}.isdisjoint(dir(F))\n"
         "import exprcore.assumptions\n"
         "assert F.domain is F.literal_evaluator is None\n"
