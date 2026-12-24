@@ -38,10 +38,6 @@ def declare_function_attribute(name, getter, *, declared_only):
     >>> f.note
     'swaps its arguments'
     """
-    if name in dir(Expr):
-        raise ValueError(f"expressions already have an attribute {name!r}")
-    if not callable(getter):
-        raise TypeError(f"the getter of {name!r} must be callable, got {getter!r}")
     _set_function_attribute(name, getter, declared_only=declared_only)
 
 
