@@ -13,6 +13,7 @@ from exprcore_numbers import (
     is_lambda,
 )
 from exprcore.core import declare_function, literal_constant, symbol, symbols
+from exprcore.essentials import functions
 
 x, y = symbols("x y", NumberKind)
 p = symbol("p", BoolKind)
@@ -271,6 +272,7 @@ def test_the_first_lambdas_of_a_kind_from_many_threads_have_one_head():
             thread.join()
         assert len(made) == 4 and all(found for _, found in made)
         assert all(e.head is made[0][0].head and e == made[0][0] for e, _ in made)
+    assert functions._lambda_heads == set(functions._lambda_functions.values())
 
 
 def test_a_declared_constant_of_a_function_kind_is_a_function_without_names():

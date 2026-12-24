@@ -50,6 +50,8 @@ from exprcore.core import _FunctionMacro as FunctionMacro
 
 __all__ = ["FunctionMacro", "Lambda", "declare_function_macro", "is_lambda"]
 
+declare_function_macro.__module__ = __name__
+
 _lambda_functions = {}
 _lambda_heads = set()
 
@@ -66,6 +68,8 @@ def _lambda_function(variable_kinds, body_kind):
         )
         _lambda_heads.add(declared)
         function = _lambda_functions.setdefault(key, declared)
+        if function is not declared:
+            _lambda_heads.discard(declared)
     return function
 
 
