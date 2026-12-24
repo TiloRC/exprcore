@@ -207,6 +207,13 @@ def test_a_nan_asks_for_a_literal_sort_key():
         compare_expressions(literal_constant(float("nan"), Floats), literal_constant(1.0, Floats))
 
 
+def test_two_literals_that_hold_one_nan_compare_equal():
+    Floats = declare_kind("FloatsWithOneNan")
+    declare_literal(float, kind=Floats)
+    nan = float("nan")
+    assert compare_expressions(literal_constant(nan, Floats), literal_constant(nan, Floats)) == 0
+
+
 def test_literals_whose_values_have_no_less_than_ask_for_a_literal_sort_key():
     Complex = declare_kind("ComplexWithNoKey")
     declare_literal(complex, kind=Complex)

@@ -18,7 +18,7 @@ pub(crate) fn count(n: usize, what: &str) -> String {
 }
 
 pub(crate) fn is_same_value(x: &Bound<'_, PyAny>, y: &Bound<'_, PyAny>) -> PyResult<bool> {
-    Ok(x.get_type().is(&y.get_type()) && x.eq(y)?)
+    Ok(x.is(y) || (x.get_type().is(&y.get_type()) && x.eq(y)?))
 }
 
 pub(crate) fn mix(hash: u64, part: usize) -> u64 {

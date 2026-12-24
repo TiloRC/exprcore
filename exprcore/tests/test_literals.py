@@ -326,3 +326,14 @@ def test_an_expression_with_an_unhashable_value_can_be_built_and_compared_but_no
     assert e == e and repr(e) == f"take({value!r})"
     with pytest.raises(TypeError, match="^unhashable literal in expression$"):
         hash(e)
+
+
+def test_literals_that_hold_one_object_are_equal_even_if_it_is_not_equal_to_itself():
+    Floats = declare_kind("FloatsOfLiteralTests")
+    declare_literal(float, kind=Floats)
+    half = declare_function("half", Floats, returns=Floats)
+    nan, other_nan = float("nan"), float("nan")
+    e = half(literal_constant(nan, Floats))
+    assert Floats(nan) == Floats(nan) and Floats(nan) != Floats(other_nan)
+    assert e == e.head(*(literal_constant(arg.literal) for arg in e.args)) != half(literal_constant(other_nan, Floats))
+    assert {e: "found"}[half(literal_constant(nan, Floats))] == "found"
