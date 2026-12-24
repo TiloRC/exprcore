@@ -1,3 +1,5 @@
+from enum import Enum
+
 import pytest
 
 from exprcore.core import FunctionKind, Lambda, declare_function, declare_function_macro, declare_kind, symbol
@@ -27,6 +29,14 @@ def test_an_error_prints_a_small_argument_whole_and_only_the_function_of_a_large
     small, large = doubled(x, 7), doubled(x, 14)
     assert refused(function, small) == f"{function} expects LargeOther, got LargeItem: {small}"
     assert refused(function, large) == f"{function} expects LargeOther, got LargeItem: Pair(...)"
+
+
+def test_an_error_prints_an_argument_with_its_repr():
+    class Name(str, Enum):
+        FIRST = "first"
+
+    e = symbol(Name.FIRST, Item)
+    assert repr(e) == "first" and refused(Wrong, e) == "Wrong expects LargeOther, got LargeItem: first"
 
 
 def test_an_error_prints_only_the_function_of_a_large_head():

@@ -130,19 +130,27 @@ fn has_too_many_nodes(e: &Bound<'_, Expr>) -> PyResult<bool> {
     Ok(false)
 }
 
-fn printed_in_an_error(e: &Bound<'_, Expr>) -> PyResult<String> {
+fn shortened(e: &Bound<'_, Expr>) -> PyResult<Option<String>> {
     if !has_too_many_nodes(e)? {
-        return label(e);
+        return Ok(None);
     }
     let mut innermost = e.clone();
     while let View::Apply { head, .. } = innermost.clone().get().view(e.py()) {
         innermost = head.clone();
     }
-    Ok(format!("{}(...)", label(&innermost)?))
+    Ok(Some(format!("{}(...)", label(&innermost)?)))
+}
+
+fn printed_head(head: &Bound<'_, Expr>) -> PyResult<String> {
+    shortened(head)?.map_or_else(|| label(head), Ok)
+}
+
+fn printed_argument(arg: &Bound<'_, Expr>) -> PyResult<String> {
+    shortened(arg)?.map_or_else(|| Ok(arg.repr()?.to_string()), Ok)
 }
 
 fn wrong_kind(head: &Bound<'_, Expr>, expected: KindRef, arg: &Bound<'_, PyAny>) -> PyErr {
-    match printed_in_an_error(head) {
+    match printed_head(head) {
         Ok(label) => wrong_kind_for(&label, expected, arg),
         Err(error) => error,
     }
@@ -152,7 +160,7 @@ pub(crate) fn wrong_kind_for(label: &str, expected: KindRef, arg: &Bound<'_, PyA
     let text = (|| -> PyResult<String> {
         if let Ok(e) = arg.cast_exact::<Expr>() {
             let got = e.get().kind_data().name();
-            return Ok(format!("{label} expects {}, got {got}: {}", expected.name(), printed_in_an_error(e)?));
+            return Ok(format!("{label} expects {}, got {got}: {}", expected.name(), printed_argument(e)?));
         }
         let got = arg.get_type().name()?;
         let hint = literal_constant_arguments(expected, arg).map_or(String::new(), |written| {
@@ -182,8 +190,8 @@ fn check_symbols(
             let kind = inputs[position].name();
             return Err(PyTypeError::new_err(format!(
                 "{} expects a {kind} symbol, got {kind}: {}",
-                printed_in_an_error(head)?,
-                printed_in_an_error(&arg)?
+                printed_head(head)?,
+                printed_argument(&arg)?
             )));
         }
     }
@@ -202,7 +210,7 @@ fn apply_after<'py, E: From<PyErr>>(
         look_for_a_handler(0)?;
         return Err(PyTypeError::new_err(format!(
             "{} is of kind {}, which is not a function kind, so it cannot be called",
-            printed_in_an_error(head)?,
+            printed_head(head)?,
             kind.name()
         )).into());
     };
@@ -213,7 +221,7 @@ fn apply_after<'py, E: From<PyErr>>(
         let expected = if sig.has_run() { format!("at least {fixed}") } else { fixed.to_string() };
         return Err(PyTypeError::new_err(format!(
             "{} takes {} arguments, got {}",
-            printed_in_an_error(head)?,
+            printed_head(head)?,
             expected,
             given
         )).into());

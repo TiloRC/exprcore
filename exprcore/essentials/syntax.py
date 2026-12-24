@@ -49,3 +49,6 @@ __all__ = [
     "accepts_plain_values",
     "set_operator",
 ]
+
+for _function in (accept_plain_values, accepts_plain_values, set_operator):
+    _function.__module__ = __name__
