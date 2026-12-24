@@ -33,8 +33,8 @@ Every symbol of the replacement must be in the pattern.
 
 """
 
-from exprcore.assumptions import BoolKind
 from exprcore.core import Expr, Kind, Many, accepts_plain_values, is_lambda, literal_constant, literal_declarations
+from exprcore.essentials.booleans import BoolKind
 
 __all__ = ["Rule", "flat", "is_flat", "is_unordered", "rule", "unordered"]
 

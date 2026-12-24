@@ -36,8 +36,7 @@ evaluate_literals takes literals and gives a literal or None.
 
 from exprcore import core
 from exprcore.core import Expr, Literal, Many, symbol
-
-from ._booleans import BoolKind
+from exprcore.essentials.booleans import BoolKind
 
 __all__ = [
     "domain_of", "evaluate_literals", "register_domain", "register_literal_evaluator",
