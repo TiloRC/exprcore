@@ -6,10 +6,11 @@ from fractions import Fraction
 import pytest
 from exprcore.assumptions import evaluate_literals, false
 from exprcore.core import (
-    Expr, Kind, Literal, Many, declare_function, declare_function_macro, declare_kind, declare_literal,
+    Expr, Kind, Literal, Many, declare_function, declare_kind, declare_literal,
     literal_constant, symbol,
 )
 from exprcore.essentials import syntax
+from exprcore.essentials.functions import declare_function_macro
 from exprcore.essentials.syntax import accept_plain_values, accepts_plain_values, set_operator
 from exprcore.rewriting import rewrite, rule
 from exprcore_logic import Or

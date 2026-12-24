@@ -1,7 +1,8 @@
 import pytest
 
 import exprcore_numbers as nr
-from exprcore.core import Expr, FunctionMacro, Many, declare_function, declare_function_macro, symbol, symbols
+from exprcore.core import Expr, Many, declare_function, symbol, symbols
+from exprcore.essentials.functions import FunctionMacro, declare_function_macro
 from exprcore_numbers import Add, BoolKind, Mul, NumberKind, Pow, Rational, sin
 from exprcore.core import literal_constant
 
@@ -22,6 +23,10 @@ def test_calling_a_macro_builds_its_body_with_the_arguments():
 def test_no_node_is_built_for_the_macro():
     built = Mean(x, y)
     assert built.head is Mul and built.args[0].head is Add and "Mean" not in repr(built)
+
+
+def test_the_macro_objects_have_their_public_names():
+    assert (FunctionMacro.__name__, declare_function_macro.__name__) == ("FunctionMacro", "declare_function_macro")
 
 
 def test_a_macro_is_not_an_expression():

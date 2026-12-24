@@ -17,21 +17,6 @@ Symbols give names to the arguments of a declared function.
     >>> f.kind is g.kind, f.names, g.names, f(symbol("a", Item)).item
     (True, ('item',), (), a)
 
-Calling a function macro builds its body with the arguments in place of its parameters.
-
-    >>> from exprcore.core import declare_function_macro
-    >>> from exprcore_numbers import Add, Mul, NumberKind, Rational, accept_plain_values
-    >>> accept_plain_values(NumberKind)
-    >>> x = symbol("x", NumberKind)
-    >>> a, b = symbols("a b", NumberKind)
-    >>> Mean = declare_function_macro("Mean", a, b, body=Mul(Add(a, b), Rational(1, 2)))
-    >>> Mean, Mean(x, 3), Mean(x, 3).head is Mul
-    (Mean, Mul(Add(x, 3), Rational(1, 2)), True)
-    >>> Mean(x, x < 3)
-    Traceback (most recent call last):
-        ...
-    TypeError: Mean expects NumberKind, got BoolKind: Lt(x, 3)
-
 A kind called with a value makes a literal, and literal_constant makes the leaf of an expression that holds one.
 
     >>> from exprcore.core import Many, declare_literal, literal_constant
@@ -110,7 +95,6 @@ The declarations of one kind can be repeated for another.
 from ._compiled import (
     Expr,
     FunctionKind,
-    FunctionMacro,
     Kind,
     KindFamily,
     Literal,
@@ -120,13 +104,14 @@ from ._compiled import (
     _accept_plain_values,
     _accepts_plain_values,
     _compare_expressions,
+    _declare_function_macro,
+    _FunctionMacro,
     _is_function_declaration,
     _register_argument_type,
     _set_function_attribute,
     _set_operator,
     declare_constant,
     declare_function,
-    declare_function_macro,
     declare_kind,
     declare_kind_family,
     declare_literal,
@@ -135,26 +120,21 @@ from ._compiled import (
     symbol,
     symbols,
 )
-from ._lambdas import Lambda, is_lambda
 
 __all__ = [
     "Expr",
     "FunctionKind",
-    "FunctionMacro",
     "Kind",
     "KindFamily",
-    "Lambda",
     "Literal",
     "LiteralDeclaration",
     "Many",
     "Symbol",
     "declare_constant",
     "declare_function",
-    "declare_function_macro",
     "declare_kind",
     "declare_kind_family",
     "declare_literal",
-    "is_lambda",
     "literal_constant",
     "literal_declarations",
     "symbol",

@@ -59,7 +59,8 @@ from fractions import Fraction
 
 import exprcore_logic as logic
 from exprcore.assumptions import BoolKind, false, true
-from exprcore.core import Expr, Many, is_lambda
+from exprcore.core import Expr, Many
+from exprcore.essentials.functions import is_lambda
 from exprcore.rewriting import Rule, is_flat, is_unordered
 
 from . import arithmetic, calculus, constants, elementary, relational

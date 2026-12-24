@@ -1,7 +1,8 @@
 import pytest
 
 import exprcore_numbers as nr
-from exprcore.core import Many, declare_function, declare_function_macro, declare_kind, symbol, symbols
+from exprcore.core import Many, declare_function, declare_kind, symbol, symbols
+from exprcore.essentials.functions import declare_function_macro
 from exprcore.essentials.syntax import set_operator
 from exprcore_numbers import NumberKind
 

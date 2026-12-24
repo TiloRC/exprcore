@@ -25,7 +25,8 @@ A condition holds when ask returns True for it.
 """
 
 from exprcore.assumptions import _has_a_value, _holds
-from exprcore.core import Expr, is_lambda
+from exprcore.core import Expr
+from exprcore.essentials.functions import is_lambda
 
 from ._rules import is_flat, is_unordered
 
