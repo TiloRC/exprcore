@@ -41,6 +41,25 @@ class _Unchangeable:
 
 
 class Context(_Unchangeable):
+    """An immutable set of assumptions, each an expression of BoolKind.
+
+    >>> from exprcore.core import declare_kind, symbol, symbols
+    >>> x = symbol("x", declare_kind("Item"))
+    >>> p, q = symbols("p q", BoolKind)
+    >>> ctx = Context(p)
+    >>> ctx(x), ctx & Context(q, p), Context().assumptions, Context(q, p, q).assumptions
+    (CExpr(x, Context(p)), Context(p, q), (), (q, p))
+
+    Contexts with the same assumptions are equal in any order, and nothing is deduced from the assumptions.
+
+    >>> Context(p, q) == Context(q, p), Context(p, q) == Context(p)
+    (True, False)
+    >>> Context(True)
+    Traceback (most recent call last):
+        ...
+    TypeError: Context expects BoolKind expressions, got bool: True; literal_constant(True, BoolKind) is the expression that holds it
+    """
+
     __slots__ = ("_set", "assumptions")
 
     def __new__(cls, *assumptions):
@@ -72,6 +91,26 @@ class Context(_Unchangeable):
 
 
 class CExpr(_Unchangeable):
+    """A constrained expression: an expression paired with a context.
+
+    >>> from exprcore.core import declare_kind, symbol, symbols
+    >>> x = symbol("x", declare_kind("Item"))
+    >>> p, q = symbols("p q", BoolKind)
+    >>> ctx = Context(p)
+    >>> e = CExpr(x, ctx)
+    >>> e.expr, e.context, e.kind, e == ctx(x)
+    (x, Context(p), Item, True)
+
+    It equals neither the bare expression nor the same expression in another context.
+
+    >>> e == x, e == CExpr(x, Context(p, q))
+    (False, False)
+    >>> CExpr(e, ctx)
+    Traceback (most recent call last):
+        ...
+    TypeError: CExpr expects an expression, got CExpr: CExpr(x, Context(p))
+    """
+
     __slots__ = ("context", "expr")
 
     def __new__(cls, expr, context):
@@ -100,6 +139,36 @@ class CExpr(_Unchangeable):
 
 
 def map(f, *operands):
+    """Apply a function of plain expressions to constrained expressions.
+
+    Parameters
+    ==========
+
+    f : callable
+        Called as f(a.expr, b.expr) for operands a and b. Must return an
+        expression. Anything else, including a CExpr, raises TypeError.
+    operands : CExpr
+        One or more, all with equal contexts. Anything else raises TypeError.
+
+    Returns
+    =======
+
+    CExpr
+        What f returned, paired with the first operand's context.
+
+    >>> from exprcore.core import declare_function, declare_kind, symbols
+    >>> Item = declare_kind("Item")
+    >>> Pair = declare_function("Pair", Item, Item, returns=Item)
+    >>> x, y = symbols("x y", Item)
+    >>> p, q = symbols("p q", BoolKind)
+    >>> ctx = Context(p)
+    >>> map(Pair, ctx(x), ctx(y))
+    CExpr(Pair(x, y), Context(p))
+    >>> map(Pair, ctx(x), Context(q)(y))
+    Traceback (most recent call last):
+        ...
+    TypeError: map expects operands with equal contexts, got Context(p) and Context(q); wrap each .expr again with one context, as in (ctx1 & ctx2)(a.expr)
+    """
     if not operands:
         raise TypeError("map expects at least one CExpr after the function; ctx(expr) makes one")
     for operand in operands:
@@ -118,6 +187,32 @@ def map(f, *operands):
 
 
 def extend(g, e):
+    """Apply a function that reads the assumptions to a constrained expression.
+
+    Parameters
+    ==========
+
+    g : callable
+        Called as g(e) with the CExpr itself. Must return an expression.
+        Anything else, including a CExpr, raises TypeError.
+    e : CExpr
+        Passed to g unchanged.
+
+    Returns
+    =======
+
+    CExpr
+        What g returned, paired with e.context.
+
+    >>> from exprcore.core import declare_function, declare_kind, symbol
+    >>> Item = declare_kind("Item")
+    >>> x, p = symbol("x", Item), symbol("p", BoolKind)
+    >>> Open = declare_function("Open", Item, returns=Item)
+    >>> def open_if_p(e):
+    ...     return Open(e.expr) if p in e.context.assumptions else e.expr
+    >>> extend(open_if_p, Context(p)(x)), extend(open_if_p, Context()(x))
+    (CExpr(Open(x), Context(p)), CExpr(x, Context()))
+    """
     if not isinstance(e, CExpr):
         raise TypeError(f"extend expects a CExpr, got {_described(e)}; wrap an expression with ctx(expr)")
     result = g(e)
