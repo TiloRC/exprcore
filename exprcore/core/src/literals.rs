@@ -144,7 +144,7 @@ pub(crate) fn value_if_read<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> Py
     };
     let converted = convert.bind(py).call1((value,))?;
     if declaration_for(kind, &converted).is_some_and(|d| !d.get().input_only) {
-        return Ok(Some(converted));
+        return if declaration.get().input_only { value_if_read(kind, &converted) } else { Ok(Some(converted)) };
     }
     Err(PyTypeError::new_err(format!(
         "{}: convert turned {} into {}, which is not a declared literal of {}",

@@ -127,6 +127,35 @@ def test_a_converter_must_return_a_storable_value_of_this_kind():
         K(b"1")
 
 
+def test_a_value_converted_on_input_is_stored_as_if_the_result_had_been_given():
+    Hour = declare_kind("Hour")
+    declare_literal(int, kind=Hour, convert=lambda n: n % 24)
+    declare_literal(str, kind=Hour, convert=int, input_only=True)
+    accept_plain_values(Hour)
+    Later = declare_function("Later", Hour, Hour, returns=Hour)
+    set_operator(Later, "+")
+    h = symbol("h", Hour)
+    assert Hour("25") == Hour(25) == Hour(1)
+    assert literal_constant("25", Hour) == literal_constant(25, Hour)
+    assert h + "25" == h + 25 == h + 1 and "25" + h == 1 + h and Later(h, "25") == Later(h, 1)
+
+
+def test_the_result_of_a_conversion_on_input_is_refused_if_its_own_conversion_is():
+    K = declare_kind("K")
+    declare_literal(int, kind=K, convert=float)
+    declare_literal(str, kind=K, convert=int, input_only=True)
+    with pytest.raises(TypeError, match="^K: convert turned 3 into 3.0, which is not a declared literal of K$"):
+        K("3")
+
+
+def test_a_conversion_to_the_same_type_runs_once():
+    calls = []
+    K = declare_kind("K")
+    declare_literal(int, kind=K, convert=lambda n: calls.append(n) or n + 1)
+    declare_literal(str, kind=K, convert=int, input_only=True)
+    assert (K(1).value, K("5").value, calls) == (2, 6, [1, 5])
+
+
 def test_ambiguous_operators_report_the_matching_kinds_without_running_conversions():
     calls = []
 
