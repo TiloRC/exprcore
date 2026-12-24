@@ -1,3 +1,5 @@
+import threading
+
 import pytest
 
 from exprcore.core import (
@@ -99,6 +101,33 @@ def test_the_same_pair_cannot_be_redeclared_even_with_the_same_hooks():
         with pytest.raises(ValueError, match="^K: a literal declaration for int already exists$"):
             declare_literal(int, kind=K, **kwargs)
     assert K(-3).value == 3 and K.literals == (int,)
+
+
+def test_threads_that_declare_the_same_types_declare_each_once_and_lose_none():
+    types = [type(f"T{position}", (int,), {}) for position in range(20)]
+    K = declare_kind("K")
+    accept_plain_values(K)
+    F = declare_function("F", K, returns=K)
+    declared, misread, start = [], [], threading.Barrier(6)
+
+    def declare(order):
+        start.wait(10)
+        for value_type in order:
+            try:
+                declare_literal(value_type, kind=K)
+            except ValueError:
+                pass
+            else:
+                declared.append(value_type)
+            if type(F(value_type(3)).args[0].literal.value) is not value_type:
+                misread.append(value_type)
+
+    threads = [threading.Thread(target=declare, args=(types[::step],)) for step in (1, -1) * 3]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+    assert set(K.literals) == set(types) and len(K.literals) == len(declared) == 20 and not misread
 
 
 def test_invalid_declarations_leave_the_kind_unchanged():
