@@ -8,7 +8,7 @@ from fractions import Fraction
 import pytest
 from exprcore.assumptions import evaluate_literals, false
 from exprcore.core import (
-    Expr, Kind, Literal, Many, declare_function, declare_kind, declare_literal,
+    Expr, Kind, Literal, Many, declare_constant, declare_function, declare_kind, declare_literal,
     literal_constant, symbol,
 )
 from exprcore.essentials import syntax
@@ -280,6 +280,24 @@ def test_a_value_that_holds_an_expression_with_its_own_leaf_is_collected(express
     holder.held = expression_with(literal_constant(holder, HolderKind))
     collected = weakref.ref(holder)
     del holder
+    gc.collect()
+    assert collected() is None
+
+
+class Name(str):
+    held = None
+
+
+@pytest.mark.parametrize("expression_with", [
+    lambda name: symbol(name, NumberKind),
+    lambda name: declare_constant(name, NumberKind),
+    lambda name: declare_function("named", NumberKind, returns=NumberKind, names=(name,)),
+])
+def test_a_name_that_holds_an_expression_it_names_is_collected(expression_with):
+    name = Name("n")
+    name.held = expression_with(name)
+    collected = weakref.ref(name)
+    del name
     gc.collect()
     assert collected() is None
 

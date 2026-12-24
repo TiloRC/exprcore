@@ -247,6 +247,35 @@ def test_a_pair_of_shared_subtrees_is_compared_once(result, expected):
     assert run(f"{DOUBLED}print({result})") == expected
 
 
+QUOTED = f"""
+from exprcore.core import Expr, declare_function, declare_kind, declare_literal, literal_constant
+Quote = declare_kind("Quote")
+declare_literal(Expr, kind=Quote)
+pair = declare_function("pair", Quote, Quote, returns=Quote)
+def nested(inner=x):
+    e = literal_constant(inner, Quote)
+    for _ in range({DEPTH}):
+        e = literal_constant(e, Quote)
+    return e
+def doubled(inner=x):
+    e = literal_constant(inner, Quote)
+    for _ in range({DOUBLINGS}):
+        e = literal_constant(pair(e, e), Quote)
+    return e
+"""
+
+
+@pytest.mark.parametrize("result, expected", [
+    ("nested() == nested()", "True"),
+    ("nested() == nested(y)", "False"),
+    ("doubled() == doubled()", "True"),
+    ("compare_expressions(nested(), nested())", "0"),
+    ("compare_expressions(doubled(), doubled())", "0"),
+])
+def test_literals_that_hold_expressions_are_compared_like_subtrees(result, expected):
+    assert run(f"{QUOTED}print({result})") == expected
+
+
 x, y, z = symbols("x y z", NumberKind)
 
 

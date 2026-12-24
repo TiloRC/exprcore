@@ -126,7 +126,16 @@ fn structural_eq<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyResult<bo
             }
             let may_be_equal = match (&x.form, &y.form) {
                 (Form::Symbol { name: x }, Form::Symbol { name: y }) => x.bind(py).as_any().eq(y.bind(py))?,
-                (Form::Literal { value: x }, Form::Literal { value: y }) => is_same_value(x.bind(py), y.bind(py))?,
+                (Form::Literal { value: x }, Form::Literal { value: y }) => {
+                    let (x, y) = (x.bind(py), y.bind(py));
+                    match (x.cast_exact::<Expr>(), y.cast_exact::<Expr>()) {
+                        (Ok(x), Ok(y)) => {
+                            pending.push((x.as_borrowed(), y.as_borrowed()));
+                            true
+                        }
+                        _ => is_same_value(x, y)?,
+                    }
+                }
                 (Form::Apply { head: h1, args: a1 }, Form::Apply { head: h2, args: a2 }) => {
                     let (a1, a2) = (a1.bind(py), a2.bind(py));
                     let same_length = a1.len() == a2.len();
@@ -236,7 +245,11 @@ impl Expr {
                 visit.call(head)?;
                 visit.call(args)
             }
-            Form::Symbol { .. } | Form::Declared { .. } => Ok(()),
+            Form::Symbol { name } => visit.call(name),
+            Form::Declared { name, names, .. } => {
+                visit.call(name)?;
+                visit.call(names)
+            }
         }
     }
 
