@@ -1,6 +1,8 @@
+import gc
 import pickle
 import subprocess
 import sys
+import weakref
 from fractions import Fraction
 
 import pytest
@@ -257,3 +259,26 @@ def test_by_default_plain_values_and_literals_are_refused_where_a_number_or_a_bo
         "Add(x, 1) Mul(-1, x) Add(x, Mul(-1, y)) Or(Lt(x, y), true)\n"
         "Add(x, 1) Add(1, x) Pow(x, 2) Pow(x, 2) Lt(x, 1) Rule(Add(x, x), 2) True\n"
     )
+
+
+class Holder:
+    held = None
+
+
+HolderKind = declare_kind("HolderOfLiteralTests")
+declare_literal(Holder, kind=HolderKind)
+hold = declare_function("hold", HolderKind, returns=NumberKind)
+
+
+@pytest.mark.parametrize("expression_with", [
+    lambda leaf: leaf,
+    lambda leaf: hold(leaf) + x,
+    lambda leaf: declare_function("grab", HolderKind, returns=hold.kind)(leaf)(leaf),
+])
+def test_a_value_that_holds_an_expression_with_its_own_leaf_is_collected(expression_with):
+    holder = Holder()
+    holder.held = expression_with(literal_constant(holder, HolderKind))
+    collected = weakref.ref(holder)
+    del holder
+    gc.collect()
+    assert collected() is None

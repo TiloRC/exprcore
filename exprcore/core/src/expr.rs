@@ -5,6 +5,7 @@ use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
 use pyo3::types::{PyBool, PyString, PyTuple};
+use pyo3::{PyTraverseError, PyVisit};
 
 use crate::kinds::{expect_kind, kind_object, same_kind, Kind, KindRef};
 use crate::support::{describe, is_same_value, mix, ComparedPairs};
@@ -220,6 +221,17 @@ pub(crate) fn new_application<'py>(
 
 #[pymethods]
 impl Expr {
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        match &self.form {
+            Form::Literal { value } => visit.call(value),
+            Form::Apply { head, args } => {
+                visit.call(head)?;
+                visit.call(args)
+            }
+            Form::Symbol { .. } | Form::Declared { .. } => Ok(()),
+        }
+    }
+
     #[getter]
     fn kind(&self, py: Python<'_>) -> PyResult<Py<Kind>> {
         kind_object(py, self.kind)
