@@ -46,17 +46,17 @@ flowchart TD
     ctx --> ex
     ctx --> bk
     ctx -.-> app
+    app -.-> lits
     reg --> fn
     reg --> ex
     ops --> app
     ops --> mac
-    ops --> pv
+    ops -.-> pv
     pv --> app
     pv --> lc
     lam --> app
     lam --> fn
     mac --> app
-    mac --> fn
     classDef native fill:#dbeafe,stroke:#2563eb,color:#172554
     class app,fn,sig,lc,lits,ex,kinds,ops,pv,mac native
 ```
@@ -76,7 +76,7 @@ A name with a leading underscore is a private name of `exprcore.core` that exist
 | Ordering of expressions | no public name | `order.rs` | |
 | `repr` | `repr(e)` | `repr.rs` | |
 | Booleans | `exprcore.essentials.booleans` | `booleans.py` | public names |
-| `Context`, `CExpr` | `exprcore.essentials.context` | `context.py` | public names, and `_register_argument_type` for `f(ctx(x))` |
+| `Context`, `CExpr` | `exprcore.essentials.context` | `context.py` | public names, and `_register_argument_type` for `f(ctx(x))`. An operator on a `CExpr` is the operator of its expressions, so it needs `syntax` loaded by someone else |
 | Registration | `exprcore.essentials.registration` | `registration.py`, attributes in `declared.rs` | `_set_function_attribute`, `_is_function_declaration` |
 | Operators | `exprcore.essentials.syntax` | `operators.rs` | `_set_operator` |
 | Plain values | `exprcore.essentials.syntax` | `plain_values.rs` | `_accept_plain_values`, `_accepts_plain_values` |
@@ -92,13 +92,15 @@ Each row imports the core as well. No layer imports from `exprcore.essentials` i
 | `exprcore.assumptions` | `booleans`, `functions`, `registration` |
 | `exprcore.rewriting` | `booleans`, `functions`, `registration`, `syntax`, `exprcore.assumptions` |
 | `exprcore.normalising` | `functions`, `registration`, `exprcore.rewriting` |
-| `exprcore_logic`, `exprcore_numbers`, `exprcore_matrices` | any of the above |
+| `exprcore_logic` | any of the above |
+| `exprcore_numbers` | any of the above, `exprcore_logic` |
+| `exprcore_matrices` | any of the above, `exprcore_logic`, `exprcore_numbers` |
 
 `tests/test_package_dependencies.py` checks what each package imports and which private names of the core it uses.
 
 ## The Rust modules of the compiled core
 
-An arrow points from a module to a module it imports. An import that follows from two drawn arrows is left out, and so is `support.rs`, which every module may use. A dashed arrow is one that issue 182 does not draw. A hook is declared by the module the arrow points to and filled in `lib.rs`, so the lower module imports nothing.
+A thin arrow points from a module to a module it imports. An import that follows from drawn arrows is left out, and so is `support.rs`, which every module may use. A dashed arrow is one that issue 182 does not draw. A thick arrow is a hook and not an import: the module it points to declares the hook, `lib.rs` fills it with a function of the module it starts from, and the module it points to does not import that one.
 
 ```mermaid
 flowchart TD
@@ -134,8 +136,8 @@ flowchart TD
     macros --> application
     plain_values --> literal_constants
     operators -.->|accepted kinds| plain_values
-    operators -.->|hook for inequalities| expr
-    plain_values -.->|hook for conversion| application
+    operators ==>|hook for inequalities| expr
+    plain_values ==>|hook for conversion| application
     classDef added fill:#fef3c7,stroke:#d97706,color:#78350f
     class order,repr added
 ```
@@ -149,8 +151,8 @@ Each is compiled in the module of the feature it belongs to, so `expr.rs` and `k
 | Module | Class | Methods |
 | --- | --- | --- |
 | `literals` | `Kind` | `K(value)`, `K.literals` |
-| `literal_constants` | `Expr` | `e.head` of a literal constant, `e.literal` |
-| `declared` | `Expr` | `f.names`, `f.params`, attributes by name |
+| `literal_constants` | `Expr` | `e.head`, `e.literal` |
+| `declared` | `Expr` | `f.names`, `f.params`, attributes by name and their listing in `dir(e)` |
 | `application` | `Expr` | `f(x)` |
 | `repr` | `Expr` | `repr(e)` |
 | `operators` | `Expr` | `+`, `-`, `*`, `/`, `**`, unary `-` |
