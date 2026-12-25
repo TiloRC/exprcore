@@ -1,5 +1,4 @@
-use std::collections::HashMap;
-
+use crate::hashed::HashMap;
 use crate::terms::{Id, Node, Terms};
 use crate::Term;
 

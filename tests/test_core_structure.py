@@ -204,3 +204,11 @@ def test_the_inference_crate_does_not_mention_python():
     sources = {path: path.read_text(encoding="utf-8") for path in (INFERENCE_CRATE / "src").rglob("*.rs")}
     assert INFERENCE_CRATE / "src" / "lib.rs" in sources
     assert [path for path, source in sources.items() if re.search("pyo3|python", source, re.IGNORECASE)] == []
+
+
+def test_every_hash_table_of_the_inference_crate_has_a_fixed_seed():
+    sources = {path.name: path.read_text(encoding="utf-8") for path in (INFERENCE_CRATE / "src").glob("*.rs")}
+    of_the_standard_library = r"std::collections::(?:Hash|\{[^}]*Hash|\*|hash)|RandomState"
+    assert {name for name, source in sources.items() if re.search(of_the_standard_library, source)} == {"hashed.rs"}
+    tables = re.findall(r"std::collections::.*", sources["hashed.rs"])
+    assert len(tables) == 2 and all("BuildHasherDefault<DefaultHasher>" in table for table in tables)

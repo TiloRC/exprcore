@@ -28,6 +28,7 @@ pub trait Term: Clone + Eq + Hash + Send + Sync + 'static {
     fn head(&self) -> Option<Self>;
     fn args(&self) -> Vec<Self>;
     fn sort(&self) -> Self::Sort;
+    fn identity(&self) -> usize;
     fn apply(&self, arg: &Self) -> Option<Self>;
 }
 

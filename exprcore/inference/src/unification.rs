@@ -1,5 +1,4 @@
-use std::collections::{HashMap, HashSet};
-
+use crate::hashed::{HashMap, HashSet};
 use crate::terms::{Id, Node, Terms};
 use crate::Term;
 
@@ -66,7 +65,7 @@ impl Substitution {
         term: Scoped,
         steps: &mut Steps,
     ) -> Result<bool, OutOfSteps> {
-        let mut visited = HashSet::new();
+        let mut visited = HashSet::default();
         let mut pending = vec![term];
         while let Some(term) = pending.pop() {
             let term = self.resolve(term, steps)?;
@@ -89,7 +88,7 @@ impl Substitution {
         right: Id,
         steps: &mut Steps,
     ) -> Result<bool, OutOfSteps> {
-        let mut unified = HashSet::new();
+        let mut unified = HashSet::default();
         let mut pending = vec![(Scoped::new(terms, left, Scope::Left), Scoped::new(terms, right, Scope::Right))];
         while let Some((a, b)) = pending.pop() {
             let (a, b) = (self.resolve(a, steps)?, self.resolve(b, steps)?);
@@ -127,7 +126,7 @@ impl Substitution {
         steps: &mut Steps,
     ) -> Result<Vec<Id>, OutOfSteps> {
         let mut variables = 0;
-        let mut built = HashMap::new();
+        let mut built = HashMap::default();
         let mut results = Vec::new();
         let mut pending: Vec<_> =
             ids.rev().map(|id| Building::Visit(Scoped::new(terms, id, Scope::Left))).collect();

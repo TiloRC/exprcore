@@ -90,6 +90,10 @@ impl Term for HeldExpr {
         self.0.get().kind_data().id()
     }
 
+    fn identity(&self) -> usize {
+        self.0.as_ptr() as usize
+    }
+
     fn apply(&self, arg: &Self) -> Option<Self> {
         unless_failed(None, |py| match apply(self.0.bind(py), &PyTuple::new(py, [&arg.0])?) {
             Ok(e) => Ok(Some(HeldExpr(e.unbind()))),

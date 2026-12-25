@@ -25,6 +25,10 @@ impl Term for Counted {
 
     fn sort(&self) {}
 
+    fn identity(&self) -> usize {
+        Arc::as_ptr(&self.0) as usize
+    }
+
     fn apply(&self, arg: &Self) -> Option<Self> {
         Some(apply(self, arg))
     }

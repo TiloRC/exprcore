@@ -1,6 +1,4 @@
-use std::collections::HashSet;
-
-use crate::hashed::Hashed;
+use crate::hashed::{ComparedInOrder, Hashed};
 use crate::{Answer, Engine, Session, Term};
 
 pub struct Lookup<T> {
@@ -15,7 +13,11 @@ impl<T: Term> Lookup<T> {
 
 impl<T: Term> Engine<T> for Lookup<T> {
     fn assume(&self, facts: &[T]) -> Box<dyn Session<T>> {
-        let nothing = LookupSession { negation: self.negation.clone(), holds: HashSet::new(), fails: HashSet::new() };
+        let nothing = LookupSession {
+            negation: self.negation.clone(),
+            holds: ComparedInOrder::default(),
+            fails: ComparedInOrder::default(),
+        };
         nothing.assume(facts)
     }
 
@@ -27,8 +29,14 @@ impl<T: Term> Engine<T> for Lookup<T> {
 #[derive(Clone)]
 struct LookupSession<T> {
     negation: Option<T>,
-    holds: HashSet<Hashed<T>>,
-    fails: HashSet<Hashed<T>>,
+    holds: ComparedInOrder<T, ()>,
+    fails: ComparedInOrder<T, ()>,
+}
+
+fn add<T: Term>(terms: &mut ComparedInOrder<T, ()>, term: Hashed<T>) {
+    if terms.get(&term).is_none() {
+        terms.insert_new(term, ());
+    }
 }
 
 impl<T: Term> LookupSession<T> {
@@ -45,9 +53,9 @@ impl<T: Term> LookupSession<T> {
 impl<T: Term> Session<T> for LookupSession<T> {
     fn ask(&self, query: &T) -> Answer {
         let key = Hashed::new(query.clone());
-        if self.holds.contains(&key) {
+        if self.holds.get(&key).is_some() {
             Answer::True
-        } else if self.fails.contains(&key) || self.negated_in(query).is_some_and(|p| self.holds.contains(&p)) {
+        } else if self.fails.get(&key).is_some() || self.negated_in(query).is_some_and(|p| self.holds.get(&p).is_some()) {
             Answer::False
         } else {
             Answer::Unknown
@@ -58,15 +66,15 @@ impl<T: Term> Session<T> for LookupSession<T> {
         let mut session = self.clone();
         for fact in more {
             if let Some(negated) = session.negated_in(fact) {
-                session.fails.insert(negated);
+                add(&mut session.fails, negated);
             }
-            session.holds.insert(Hashed::new(fact.clone()));
+            add(&mut session.holds, Hashed::new(fact.clone()));
         }
         Box::new(session)
     }
 
     fn for_each_term(&self, visit: &mut dyn FnMut(&T)) {
-        let facts = self.holds.iter().chain(&self.fails).map(Hashed::term);
+        let facts = self.holds.terms().chain(self.fails.terms());
         self.negation.iter().chain(facts).for_each(visit);
     }
 }

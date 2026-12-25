@@ -115,6 +115,44 @@ def test_an_error_of_any_type_is_raised_as_it_is(engine, error):
     assert caught.value is raised
 
 
+class Named:
+    def __init__(self, name):
+        self.name = name
+
+    def __hash__(self):
+        return 11
+
+    def __eq__(self, other):
+        if {self.name, other.name} == {"query", "refused"}:
+            fail()
+        return self.name == other.name or {self.name, other.name} == {"query", "same"}
+
+
+declare_literal(Named, kind=Thing)
+declare_literal(str, kind=Thing)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_literals_with_the_same_hash_are_compared_in_the_order_of_the_facts(engine):
+    query = P(leaf(Named("query")))
+    others = [P(leaf(str(n))) for n in range(10)]
+    same, refused = P(leaf(Named("same"))), P(leaf(Named("refused")))
+    for _ in range(100):
+        assert engine().assume([same, refused, *others]).ask(query) is True
+        with raises(ArithmeticError, "not comparable"):
+            engine().assume([refused, same, *others]).ask(query)
+
+
+def test_two_towers_over_different_literals_with_the_same_hash_are_read_with_one_comparison():
+    follow = declare_function("follow", Thing, returns=Thing)
+    left, right = Fragile(lambda: False), Fragile(lambda: False)
+    towers = [leaf(left), leaf(right)]
+    for _ in range(300):
+        towers = [follow(e) for e in towers]
+    assert BackwardChaining([]).assume([]).ask(Same(*towers)) is None
+    assert (left.compared, right.compared) == (1, 1)
+
+
 def test_nothing_is_compared_after_the_first_error():
     known, first, second = Fragile(), Fragile(fail), Fragile(fail)
     session = BackwardChaining([]).assume([P(leaf(known))])

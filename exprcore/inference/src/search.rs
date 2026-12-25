@@ -1,7 +1,8 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::VecDeque;
 use std::iter::once;
 
 use crate::backward_chaining::{Facts, Rules};
+use crate::hashed::{HashMap, HashSet};
 use crate::terms::{Id, Terms};
 use crate::unification::{OutOfSteps, Steps, Substitution};
 use crate::Term;
@@ -44,8 +45,8 @@ impl<'s, 't, T: Term> Search<'s, 't, T> {
             facts,
             steps,
             goals: Vec::new(),
-            goal_for: HashMap::new(),
-            answered: HashSet::new(),
+            goal_for: HashMap::default(),
+            answered: HashSet::default(),
             derivations: Vec::new(),
             tasks: VecDeque::new(),
         }

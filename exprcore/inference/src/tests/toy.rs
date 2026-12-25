@@ -104,6 +104,10 @@ impl Term for Toy {
         }
     }
 
+    fn identity(&self) -> usize {
+        self.0
+    }
+
     fn apply(&self, arg: &Self) -> Option<Self> {
         (self.sort() == arg.sort()).then(|| apply(self, [arg]))
     }

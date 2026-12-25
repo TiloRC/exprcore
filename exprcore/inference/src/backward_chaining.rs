@@ -1,7 +1,6 @@
-use std::collections::HashSet;
 use std::sync::Arc;
 
-use crate::hashed::Hashed;
+use crate::hashed::{HashSet, Hashed};
 use crate::index::Index;
 use crate::search::Search;
 use crate::terms::{Id, Node, Seen, Terms};
@@ -63,7 +62,7 @@ impl<T: Term> Knowledge<T> {
     fn with(&self, more: &[T]) -> Self {
         let mut extended = self.clone();
         let Knowledge { terms, facts, .. } = &mut extended;
-        let mut seen = Seen::new();
+        let mut seen = Seen::default();
         for fact in more {
             let id = terms.read(fact.clone(), &mut seen);
             if facts.known.insert(id) {
@@ -100,17 +99,17 @@ impl<T: Term> BackwardChaining<T> {
         let mut terms = Terms::new();
         let mut interned = Rules::default();
         for Rule { variables, premises, conclusion } in rules {
-            let mut seen = Seen::new();
+            let mut seen = Seen::default();
             for (number, variable) in variables.into_iter().enumerate() {
                 let id = terms.variable(number, variable.sort());
-                seen.insert(Hashed::new(variable), id);
+                seen.variables.insert_new(Hashed::new(variable), id);
             }
             let conclusion = terms.read(conclusion, &mut seen);
             let premises = premises.into_iter().map(|premise| terms.read(premise, &mut seen)).collect();
             interned.by_conclusion.add(&terms, conclusion);
             interned.rules.push(InternedRule { conclusion, premises });
         }
-        let negation = negation.map(|term| Negation { id: terms.read(term.clone(), &mut Seen::new()), term });
+        let negation = negation.map(|term| Negation { id: terms.read(term.clone(), &mut Seen::default()), term });
         let limits = Limits::default();
         let knowledge = Knowledge { terms, rules: Arc::new(interned), facts: Facts::default(), negation, limits };
         BackwardChaining { knowledge }
@@ -140,7 +139,7 @@ impl<T: Term> Session<T> for BackwardChainingSession<T> {
     fn ask(&self, query: &T) -> Answer {
         let Knowledge { terms, rules, facts, limits, .. } = &self.knowledge;
         let mut terms = Terms::above(terms);
-        let mut seen = Seen::new();
+        let mut seen = Seen::default();
         let mut steps = Steps::new(limits.steps);
         let goal = terms.read(query.clone(), &mut seen);
         match Search::new(&mut terms, rules, facts, &mut steps).derives(goal) {
