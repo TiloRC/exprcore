@@ -4,7 +4,9 @@ Write no prose. Show what the code does with an example that a test runs.
 
 ## Examples
 
-A file in an `examples` folder is the exception. It may have comments and prose, and the check does not count them.
+A file in an `examples` or `internal_examples` folder is the exception. It may have comments and prose, and the check does not count them.
+A file in `examples` uses only the public interface and is a promise.
+A file in `internal_examples` uses an interface only exprcore's own code calls and may change with it.
 Write there for someone who does not know the code: what the thing is for, who calls it, and what to watch for.
 
 ## Docstrings

@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BUDGET = ROOT / "tests" / "prose_budget.txt"
 EXEMPT = {"AGENTS.md"}
-EXEMPT_FOLDER = "examples"
+EXEMPT_FOLDERS = {"examples", "internal_examples"}
 
 
 def entries(lines, start):
@@ -292,7 +292,7 @@ def measure():
     for name in sorted(listed):
         path = ROOT / name
         counter = COUNTERS.get(path.suffix)
-        if counter is None or name in EXEMPT or EXEMPT_FOLDER in path.parent.parts or not path.is_file():
+        if counter is None or name in EXEMPT or EXEMPT_FOLDERS & set(path.parent.parts) or not path.is_file():
             continue
         count = counter(path.read_text(encoding="utf-8"))
         if count:

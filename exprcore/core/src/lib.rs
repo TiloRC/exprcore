@@ -1,8 +1,8 @@
 mod application;
 mod declared;
-#[cfg(test)]
-mod examples;
 mod expr;
+#[cfg(test)]
+mod internal_examples;
 mod kinds;
 mod literal_constants;
 mod literals;
