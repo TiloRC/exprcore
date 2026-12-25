@@ -57,6 +57,12 @@ def _check_assumption(value):
     hash(value)
 
 
+def _way_to_wrap(value):
+    if isinstance(value, Expr):
+        return "wrap an expression with ctx(expr)"
+    return "wrap an expression with ctx(expr) and a plain value with ctx(literal_constant(value, kind))"
+
+
 class _Unchangeable:
     __slots__ = ()
 
@@ -161,6 +167,9 @@ class CExpr(_Unchangeable):
 
     __slots__ = ("context", "expr")
 
+    def __init_subclass__(cls):
+        raise TypeError("CExpr cannot be subclassed")
+
     def __new__(cls, expr, context):
         _check_expression("CExpr expects", expr)
         if not isinstance(context, Context):
@@ -234,7 +243,7 @@ class CExpr(_Unchangeable):
 def _shared_context(operands, caller, expected, role="operands"):
     for operand in operands:
         if not isinstance(operand, CExpr):
-            raise TypeError(f"{caller()} expects {expected}, got {_described(operand)}; wrap an expression with ctx(expr)")
+            raise TypeError(f"{caller()} expects {expected}, got {_described(operand)}; {_way_to_wrap(operand)}")
     context = operands[0].context
     for operand in operands:
         if operand.context != context:
@@ -325,7 +334,7 @@ def extend(g, e):
     (CExpr(Open(x), Context(p)), CExpr(x, Context()))
     """
     if not isinstance(e, CExpr):
-        raise TypeError(f"extend expects a CExpr, got {_described(e)}; wrap an expression with ctx(expr)")
+        raise TypeError(f"extend expects a CExpr, got {_described(e)}; {_way_to_wrap(e)}")
     result = g(e)
     _check_expression("the function given to extend must return", result)
     return CExpr(result, e.context)

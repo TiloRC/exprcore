@@ -6,6 +6,7 @@ from exprcore.core import Many, declare_function, declare_kind, declare_literal,
 from exprcore.essentials.booleans import BoolKind
 from exprcore.essentials.context import CExpr, Context, extend, map
 from exprcore.essentials.functions import Lambda, declare_function_macro
+from exprcore.essentials.syntax import accept_plain_values
 from exprcore_numbers import Add, Gt, Lt, NumberKind, Pow, sin
 
 x, y = symbols("x y", NumberKind)
@@ -27,6 +28,7 @@ COMPARISONS = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": oper
 MIRRORED = {"<": ">", "<=": ">=", ">": "<", ">=": "<="}
 BINARY = pytest.mark.parametrize("sign, apply", [*ARITHMETIC.items(), *COMPARISONS.items()], ids=str)
 WRAP = "; wrap an expression with ctx(expr)"
+WRAP_A_VALUE = WRAP + " and a plain value with ctx(literal_constant(value, kind))"
 JOIN = "; wrap each .expr again with one context, as in (ctx1 & ctx2)(a.expr)"
 
 
@@ -73,13 +75,13 @@ def test_operators_can_be_chained():
 
 @BINARY
 @pytest.mark.parametrize("value, written", [
-    (x, "NumberKind: x"), (2, "int: 2"), (NumberKind(3), "Literal: NumberKind(3)"), (None, "NoneType: None"),
-    (ctx, "Context: Context(p)"),
+    (x, "NumberKind: x" + WRAP), (2, "int: 2" + WRAP_A_VALUE), (None, "NoneType: None" + WRAP_A_VALUE),
+    (NumberKind(3), "Literal: NumberKind(3)" + WRAP_A_VALUE), (ctx, "Context: Context(p)" + WRAP_A_VALUE),
 ])
 def test_an_operand_that_is_not_constrained_is_refused_on_either_side(sign, apply, value, written):
-    with raises(f"{sign} expects a CExpr on both sides, got {written}{WRAP}"):
+    with raises(f"{sign} expects a CExpr on both sides, got {written}"):
         apply(ctx(x), value)
-    with raises(f"{MIRRORED.get(sign, sign)} expects a CExpr on both sides, got {written}{WRAP}"):
+    with raises(f"{MIRRORED.get(sign, sign)} expects a CExpr on both sides, got {written}"):
         apply(value, ctx(x))
 
 
@@ -105,7 +107,7 @@ def test_an_operator_that_the_expressions_do_not_have_raises_their_error():
 def test_pow_with_a_modulus_raises_the_error_of_the_expressions():
     with raises("pow() with a modulus is not supported"):
         pow(ctx(x), ctx(y), 5)
-    with raises(f"** expects a CExpr on both sides, got int: 2{WRAP}"):
+    with raises(f"** expects a CExpr on both sides, got int: 2{WRAP_A_VALUE}"):
         pow(ctx(x), 2, 5)
 
 
@@ -139,11 +141,12 @@ def test_a_call_without_a_constrained_expression_gives_an_expression():
 
 @pytest.mark.parametrize("f", [Add, Mean], ids=repr)
 @pytest.mark.parametrize("value, written", [
-    (y, "NumberKind: y"), (2, "int: 2"), (NumberKind(3), "Literal: NumberKind(3)"), (item, "Item: item"),
+    (y, "NumberKind: y" + WRAP), (item, "Item: item" + WRAP), (2, "int: 2" + WRAP_A_VALUE),
+    (NumberKind(3), "Literal: NumberKind(3)" + WRAP_A_VALUE),
 ])
 def test_a_call_with_some_arguments_constrained_is_refused(f, value, written):
     for arguments in ([ctx(x), value], [value, ctx(x)]):
-        with raises(f"{f} expects a CExpr for every argument or for none, got {written}{WRAP}"):
+        with raises(f"{f} expects a CExpr for every argument or for none, got {written}"):
             f(*arguments)
 
 
@@ -198,7 +201,19 @@ def test_errors_print_only_the_function_of_a_large_expression():
 
 def test_a_plain_value_beside_a_constrained_expression_is_not_converted():
     converted = []
-    declare_literal(str, kind=Item, convert=lambda value: converted.append(value) or value)
-    with raises(f"Pair expects a CExpr for every argument or for none, got str: 'a'{WRAP}"):
-        Pair("a", ctx(item))
-    assert converted == []
+    Word = declare_kind("Word")
+    declare_literal(str, kind=Word, convert=lambda value: converted.append(value) or value)
+    accept_plain_values(Word)
+    word = symbol("word", Word)
+    Join = declare_function("Join", Word, Word, returns=Word)
+    Join("a", word)
+    assert converted == ["a"]
+    for arguments in (["b", ctx(word)], [ctx(word), "b"]):
+        with raises(f"Join expects a CExpr for every argument or for none, got str: 'b'{WRAP_A_VALUE}"):
+            Join(*arguments)
+    assert converted == ["a"]
+
+
+def test_the_fix_in_the_error_about_a_plain_value_works():
+    assert ctx(x) + ctx(literal_constant(2, NumberKind)) == ctx(x + 2)
+    assert ctx(x) + ctx(literal_constant(NumberKind(2), NumberKind)) == ctx(x + 2)
