@@ -1,7 +1,7 @@
 use pyo3::prelude::*;
 use pyo3::types::{PyModule, PyString};
 
-use crate::kinds::{add_to_module, expect_kind, function_kind, kind_object, run_element, same_kind, KindRef};
+use crate::kinds::{add_to_module, expect_kind, function_kind, kind_object, run_element, same_kind, KindRef, Signature};
 
 fn with_kinds_in_python(example: impl FnOnce(&Bound<'_, PyModule>) -> PyResult<()>) -> PyResult<()> {
     Python::initialize();
@@ -41,11 +41,12 @@ fn a_value_that_is_not_a_kind_is_refused() -> PyResult<()> {
 }
 
 #[test]
-fn two_kinds_declared_with_one_name_are_different() -> PyResult<()> {
+fn two_kinds_declared_with_one_name_are_different_and_have_different_ids() -> PyResult<()> {
     with_kinds_in_python(|module| {
-        let point = declared(module, "Point")?;
+        let (point, other) = (declared(module, "Point")?, declared(module, "Point")?);
         assert!(same_kind(point, point));
-        assert!(!same_kind(point, declared(module, "Point")?));
+        assert!(!same_kind(point, other));
+        assert_ne!(point.id(), other.id());
         Ok(())
     })
 }
@@ -89,6 +90,22 @@ fn a_signature_that_ends_in_a_run_takes_any_number_of_further_arguments() -> PyR
         assert!(same_kind(signature.input_at(1), point));
         assert!(same_kind(signature.input_at(40), point));
         assert!(same_kind(signature.inputs()[1], points));
+        Ok(())
+    })
+}
+
+fn takes(signature: &Signature, given: usize) -> bool {
+    given >= signature.fixed() && (signature.has_run() || given == signature.fixed())
+}
+
+#[test]
+fn a_caller_counts_the_arguments_before_it_asks_for_their_kinds() -> PyResult<()> {
+    with_kinds_in_python(|module| {
+        let point = declared(module, "Point")?;
+        let pair = function_kind(module.py(), &[point, point], point)?.signature().unwrap();
+        let any_number = function_kind(module.py(), &[point, many(module, point)?], point)?.signature().unwrap();
+        assert!(takes(pair, 2) && !takes(pair, 1) && !takes(pair, 3));
+        assert!(takes(any_number, 1) && takes(any_number, 5) && !takes(any_number, 0));
         Ok(())
     })
 }
