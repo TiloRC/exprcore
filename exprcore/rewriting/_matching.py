@@ -27,6 +27,7 @@ A condition holds when ask returns True for it.
 from exprcore.assumptions import _has_a_value, _holds
 from exprcore.core import Expr
 from exprcore.essentials.functions import is_lambda
+from exprcore.essentials.registration import _is_declared_function
 
 from ._rules import is_flat, is_unordered
 
@@ -84,7 +85,7 @@ def _apply(rule, e, ask):
 
 
 def _flatten(e):
-    if not (_is_declared(e.head) and is_flat(e.head)):
+    if not (_is_declared_function(e.head) and is_flat(e.head)):
         return e
     if not any(arg.head == e.head for arg in e.args):
         return e
@@ -94,13 +95,9 @@ def _flatten(e):
     return e.head(*args)
 
 
-def _is_declared(head):
-    return isinstance(head, Expr) and head.is_declared_constant
-
-
 def _match_top(pattern, e):
     head = pattern.head
-    if not (_is_declared(head) and is_unordered(head) and is_flat(head)):
+    if not (_is_declared_function(head) and is_unordered(head) and is_flat(head)):
         for bindings in _match(pattern, e, {}):
             yield bindings, None
         return
@@ -126,7 +123,7 @@ def _match(pattern, e, bindings):
             yield bindings
     elif not e.is_atom:
         for with_head in _match(pattern.head, e.head, bindings):
-            if _is_declared(pattern.head) and is_unordered(pattern.head):
+            if _is_declared_function(pattern.head) and is_unordered(pattern.head):
                 for new, used in _match_unordered(pattern.args, e.args, with_head, ()):
                     if len(used) == len(e.args):
                         yield new

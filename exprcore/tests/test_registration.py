@@ -1,10 +1,12 @@
 import pytest
 
 from exprcore.assumptions import BoolKind, evaluate_literals, register_domain, register_literal_evaluator, true
-from exprcore.core import Many, declare_function
+from exprcore.core import Many, declare_constant, declare_function, symbol
+from exprcore.essentials.functions import Lambda
 from exprcore.essentials.registration import register, registration_handler
 from exprcore.normalising import Properties, register_properties
-from exprcore.rewriting import is_flat, is_unordered, unordered
+from exprcore.rewriting import flat, is_flat, is_unordered, unordered
+from exprcore_numbers.lean import to_lean_facts
 
 
 def both():
@@ -90,3 +92,22 @@ def test_custom_handler_can_undo_changes_even_if_it_raises():
     assert not labels
     register(F, test_label="Both")
     assert labels == {F: "Both"}
+
+
+p = symbol("p", BoolKind)
+
+
+@pytest.mark.parametrize("e", [
+    symbol("f", both().kind), Lambda(p, p), both()(p), declare_constant("c", BoolKind), true, p, BoolKind(True), 3,
+])
+def test_every_layer_refuses_what_is_not_a_declared_function(e):
+    for refuse in (
+        register, flat, unordered, is_flat, is_unordered, register_properties,
+        lambda e: register_domain(e, true),
+        lambda e: register_literal_evaluator(e, all_true),
+        lambda e: evaluate_literals(e, []),
+    ):
+        with pytest.raises(TypeError, match="expects a declared function, got "):
+            refuse(e)
+    with pytest.raises(ValueError, match="has no Lean definition: it is not in"):
+        to_lean_facts(e)

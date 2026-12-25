@@ -61,6 +61,7 @@ import exprcore_logic as logic
 from exprcore.assumptions import BoolKind, false, true
 from exprcore.core import Expr, Many
 from exprcore.essentials.functions import is_lambda
+from exprcore.essentials.registration import _is_declared_function
 from exprcore.rewriting import Rule, is_flat, is_unordered
 
 from . import arithmetic, calculus, constants, elementary, relational
@@ -190,10 +191,6 @@ def _no_definition(e, why=""):
 
 def _not_in_table(e):
     return _no_definition(e, ": it is not in exprcore_numbers.lean.LEAN_NAMES")
-
-
-def _is_declared_function(e):
-    return e.is_declared_constant and e.kind.inputs is not None
 
 
 class _Printer:

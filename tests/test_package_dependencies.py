@@ -79,7 +79,6 @@ HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE = {
     ],
 }
 PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {
-    "exprcore.assumptions._domains": ["_is_function_declaration"],
     "exprcore.essentials.registration": [
         "_is_function_declaration",
     ],
@@ -88,6 +87,7 @@ PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {
     ],
 }
 PRIVATE_NAMES_A_LAYER_GIVES_THE_LAYERS_ABOVE = {
+    "exprcore.essentials.registration": {"_is_declared_function"},
     "exprcore.assumptions": {"_has_a_value", "_holds"},
     "exprcore.rewriting": {"_check_declared_function", "_register_order"},
 }

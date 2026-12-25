@@ -36,6 +36,7 @@ Every symbol of the replacement must be in the pattern.
 from exprcore.core import Expr, Kind, Many, literal_constant, literal_declarations
 from exprcore.essentials.booleans import BoolKind
 from exprcore.essentials.functions import is_lambda
+from exprcore.essentials.registration import _is_declared_function
 from exprcore.essentials.syntax import accepts_plain_values
 
 __all__ = ["Rule", "flat", "is_flat", "is_unordered", "rule", "unordered"]
@@ -137,10 +138,6 @@ class Rule:
 
 def rule(pattern, replacement, when=None, name=None):
     return Rule(pattern, replacement, when=when, name=name)
-
-
-def _is_declared_function(e):
-    return isinstance(e, Expr) and e.is_declared_constant and e.kind.inputs is not None
 
 
 def _check_declared_function(caller, f):
