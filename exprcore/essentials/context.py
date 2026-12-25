@@ -95,6 +95,9 @@ class Context(_Unchangeable):
 
     __slots__ = ("_set", "assumptions")
 
+    def __init_subclass__(cls):
+        raise TypeError("Context cannot be subclassed")
+
     def __new__(cls, *assumptions):
         for assumption in assumptions:
             _check_assumption(assumption)

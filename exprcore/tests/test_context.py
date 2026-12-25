@@ -1,6 +1,7 @@
 import re
 import subprocess
 import sys
+from dataclasses import dataclass
 
 import pytest
 from exprcore.core import (
@@ -167,9 +168,17 @@ def test_an_expression_is_paired_only_with_a_context(value, written):
         CExpr(x, value)
 
 
-def test_a_constrained_expression_cannot_be_subclassed():
-    with raises("CExpr cannot be subclassed"):
-        type("Child", (CExpr,), {})
+@pytest.mark.parametrize("base", [Context, CExpr])
+def test_contexts_and_constrained_expressions_cannot_be_subclassed(base):
+    with raises(f"{base.__name__} cannot be subclassed"):
+        type("Child", (base,), {})
+
+
+def test_a_context_cannot_be_given_the_equality_of_a_dataclass():
+    with raises("Context cannot be subclassed"):
+        @dataclass(frozen=True, init=False)
+        class Child(Context):
+            pass
 
 
 def test_constrained_expressions_are_equal_when_both_parts_are():
