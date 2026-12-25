@@ -1,7 +1,10 @@
+import copy
+import pickle
 import re
 import subprocess
 import sys
 from dataclasses import dataclass
+from functools import partial
 
 import pytest
 from exprcore.core import (
@@ -229,6 +232,14 @@ def test_contexts_and_constrained_expressions_cannot_be_changed(value, name):
         setattr(value, name, x)
     with pytest.raises(AttributeError, match=message):
         delattr(value, name)
+
+
+@pytest.mark.parametrize("value", [Context(), ctx, ctx(x), Context()(x)], ids=repr)
+def test_contexts_and_constrained_expressions_cannot_be_copied_or_pickled(value):
+    protocols = range(pickle.HIGHEST_PROTOCOL + 1)
+    for use in (copy.copy, copy.deepcopy, *(partial(pickle.dumps, protocol=protocol) for protocol in protocols)):
+        with raises(f"a {type(value).__name__} cannot be copied or pickled, because an expression cannot"):
+            use(value)
 
 
 def test_calling_init_again_changes_nothing():

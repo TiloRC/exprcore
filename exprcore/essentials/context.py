@@ -72,6 +72,9 @@ class _Unchangeable:
     def __delattr__(self, name):
         raise AttributeError(f"a {type(self).__name__} cannot be changed")
 
+    def __reduce_ex__(self, protocol):
+        raise TypeError(f"a {type(self).__name__} cannot be copied or pickled, because an expression cannot")
+
 
 class Context(_Unchangeable):
     """An immutable set of assumptions, each an expression of BoolKind.
