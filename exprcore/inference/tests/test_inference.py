@@ -264,8 +264,8 @@ NOT_EXPRESSIONS = [
     pytest.param(3, "3", id="value"),
     pytest.param(True, "True", id="bool"),
     pytest.param(None, "None", id="None"),
-    pytest.param(Item(3), "ItemOfInferenceTests(3)", id="Literal"),
-    pytest.param(Context(p)(p), "CExpr(p, Context(p))", id="CExpr"),
+    pytest.param(Item(3), "an object of type Literal", id="Literal"),
+    pytest.param(Context(p)(p), "an object of type CExpr", id="CExpr"),
 ]
 
 
@@ -296,7 +296,7 @@ def test_only_an_expression_is_a_negation(value, written):
 
 
 @pytest.mark.parametrize("value, written", [
-    (p, "p"), (rule(a + 0, a), "Rule(Add(a, 0), a)"), (([p], q), "([p], q)"),
+    (p, "p"), (rule(a + 0, a), "an object of type Rule"), (([p], q), "an object of type tuple"),
 ])
 def test_only_what_implies_returns_is_a_rule(value, written):
     with raises(f"BackwardChaining expects rules made by implies, got {written}"):

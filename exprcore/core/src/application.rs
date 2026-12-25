@@ -145,7 +145,7 @@ fn printed_head(head: &Bound<'_, Expr>) -> PyResult<String> {
     shortened(head)?.map_or_else(|| label(head), Ok)
 }
 
-fn printed_argument(arg: &Bound<'_, Expr>) -> PyResult<String> {
+pub(crate) fn printed_argument(arg: &Bound<'_, Expr>) -> PyResult<String> {
     shortened(arg)?.map_or_else(|| Ok(arg.repr()?.to_string()), Ok)
 }
 

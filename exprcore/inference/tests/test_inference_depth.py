@@ -37,7 +37,7 @@ def doubled(times, inner=x):
 def error_of(action):
     try:
         action()
-    except TypeError as error:
+    except (TypeError, ValueError) as error:
         return str(error)
 
 
@@ -105,6 +105,46 @@ for engine in engines:
     print(engine.assume([P(shared)]).ask(P(shared)))
 print(BackwardChaining([implies([P(shared)], Q(shared))]).assume([P(doubled(200, y))]).ask(Q(doubled(200, y))))
 """).split() == ["True"] * 4
+
+
+def test_a_rule_that_contains_a_large_expression_is_refused_with_a_short_message():
+    assert run("""
+from exprcore.essentials.functions import Lambda
+h = symbols("h", f.kind)[0]
+print(error_of(lambda: implies([], Lambda(x, doubled(200)))))
+print(error_of(lambda: implies([], P(h(doubled(200))))))
+""").splitlines() == [
+        "a rule cannot contain Lambda yet, got Lambda(...): Lambda takes a symbol, "
+        "and a rule holds for any expression in place of its symbols",
+        "a rule cannot contain h yet: h is a symbol of FunctionKind((Item,), Item), "
+        "and a symbol of a rule cannot stand for a function",
+    ]
+
+
+def test_a_value_that_is_refused_is_described_without_the_large_expressions_in_it():
+    assert run("""
+from exprcore.assumptions import Context
+from exprcore.rewriting import rule
+large = P(doubled(200))
+refused = [[large], Context(large)(P(x)), rule(P(f(x)), P(x)), implies([large], large)]
+for value in refused:
+    print(error_of(lambda: Lookup().assume([value])))
+    print(error_of(lambda: implies([], value)))
+print(error_of(lambda: BackwardChaining([([large], large)])))
+print(error_of(lambda: BackwardChaining([large])))
+print(error_of(lambda: Lookup({large})))
+""").splitlines() == [
+        message
+        for name in ("list", "CExpr", "Rule", "Implication")
+        for message in (
+            f"assume expects expressions, got an object of type {name}",
+            f"the conclusion of a rule must be an expression, got an object of type {name}",
+        )
+    ] + [
+        "BackwardChaining expects rules made by implies, got an object of type tuple",
+        "BackwardChaining expects rules made by implies, got P(...)",
+        "negation must be an expression, got an object of type set",
+    ]
 
 
 @pytest.mark.parametrize("build", [f"nested({DEPTH}, bad)", "doubled(200, bad)", "g(bad, doubled(200))"])

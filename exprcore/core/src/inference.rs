@@ -1,14 +1,16 @@
 use std::cell::Cell;
 use std::collections::HashSet;
+use std::ffi::c_ulong;
 use std::hash::{Hash, Hasher};
 
 use exprcore_inference::{Answer, Limits, Rule, Term};
 use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
+use pyo3::ffi::Py_TPFLAGS_HAVE_GC;
 use pyo3::prelude::*;
 use pyo3::types::{PyFrozenSet, PyIterator, PyList, PySet, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
 
-use crate::application::apply;
+use crate::application::{apply, printed_argument};
 use crate::expr::{label, Expr, View};
 use crate::support::describe;
 
@@ -116,10 +118,23 @@ fn traverse(
     visited
 }
 
+fn can_hold_expressions(value: &Bound<'_, PyAny>) -> bool {
+    let flags = value.get_type().getattr("__flags__").and_then(|flags| flags.extract::<c_ulong>());
+    flags.map_or(true, |flags| flags & Py_TPFLAGS_HAVE_GC != 0)
+}
+
+fn printed(value: &Bound<'_, PyAny>) -> PyResult<String> {
+    match value.cast_exact::<Expr>() {
+        Ok(e) => printed_argument(e),
+        Err(_) if can_hold_expressions(value) => Ok(format!("an object of type {}", value.get_type().name()?)),
+        Err(_) => Ok(describe(value)),
+    }
+}
+
 fn expression<'a, 'py>(e: &'a Bound<'py, PyAny>, expected: &str) -> PyResult<&'a Bound<'py, Expr>> {
     match e.cast_exact::<Expr>() {
         Ok(e) => Ok(e),
-        Err(_) => Err(PyTypeError::new_err(format!("{expected}, got {}", describe(e)))),
+        Err(_) => Err(PyTypeError::new_err(format!("{expected}, got {}", printed(e)?))),
     }
 }
 
@@ -186,7 +201,7 @@ fn symbols_of_a_rule<'py>(parts: Vec<Bound<'py, Expr>>) -> PyResult<Vec<Bound<'p
                     return Err(PyValueError::new_err(format!(
                         "a rule cannot contain {head} yet, got {}: {head} takes a symbol, \
                          and a rule holds for any expression in place of its symbols",
-                        e.repr()?
+                        printed_argument(&e)?
                     )));
                 }
                 pending.push(head.clone());
@@ -331,7 +346,7 @@ impl BackwardChaining {
         for rule in in_order(rules, expected)? {
             let rule = rule?;
             let Ok(implication) = rule.cast_exact::<Implication>() else {
-                return Err(PyTypeError::new_err(format!("{expected}, got {}", describe(&rule))));
+                return Err(PyTypeError::new_err(format!("{expected}, got {}", printed(&rule)?)));
             };
             read.push(implication.get().rule(rule.py()));
         }
