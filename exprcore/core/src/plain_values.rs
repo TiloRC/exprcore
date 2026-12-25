@@ -7,26 +7,21 @@ use crate::expr::Expr;
 use crate::kinds::{expect_kind, KindRef};
 use crate::literal_constants::literal_constant_if_read;
 use crate::literals::Literal;
+use crate::support::block_and_offset;
 
 const KIND_ID_BLOCKS: usize = usize::BITS as usize;
 
 static PLAIN_VALUES_ACCEPTED: [OnceLock<Box<[AtomicBool]>>; KIND_ID_BLOCKS] =
     [const { OnceLock::new() }; KIND_ID_BLOCKS];
 
-fn block_and_offset(kind: KindRef) -> (usize, usize) {
-    let place = kind.id() + 1;
-    let block = place.ilog2() as usize;
-    (block, place - (1 << block))
-}
-
 pub(crate) fn plain_values_accepted(kind: KindRef) -> bool {
-    let (block, offset) = block_and_offset(kind);
+    let (block, offset) = block_and_offset(kind.id());
     PLAIN_VALUES_ACCEPTED[block].get().is_some_and(|accepted| accepted[offset].load(Ordering::Relaxed))
 }
 
 #[pyfunction]
 fn accept_plain_values(kind: &Bound<'_, PyAny>) -> PyResult<()> {
-    let (block, offset) = block_and_offset(expect_kind(kind)?);
+    let (block, offset) = block_and_offset(expect_kind(kind)?.id());
     let accepted = PLAIN_VALUES_ACCEPTED[block]
         .get_or_init(|| (0..1usize << block).map(|_| AtomicBool::new(false)).collect());
     accepted[offset].store(true, Ordering::Relaxed);

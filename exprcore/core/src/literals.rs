@@ -8,7 +8,7 @@ use pyo3::types::{PyTuple, PyType};
 use pyo3::{PyTraverseError, PyVisit};
 
 use crate::kinds::{expect_kind, kind_object, same_kind, Kind, KindRef};
-use crate::support::{describe, is_same_value, mix};
+use crate::support::{block_and_offset, describe, is_same_value, mix};
 
 #[pyclass(frozen, get_all, module = "exprcore")]
 struct LiteralDeclaration {
@@ -31,18 +31,12 @@ const BLOCKS: usize = usize::BITS as usize;
 
 static FIRST_DECLARATIONS: [OnceLock<Box<[Link]>>; BLOCKS] = [const { OnceLock::new() }; BLOCKS];
 
-fn block_and_offset(kind: KindRef) -> (usize, usize) {
-    let place = kind.id() + 1;
-    let block = place.ilog2() as usize;
-    (block, place - (1 << block))
-}
-
 fn declarations_from(link: &'static Link) -> impl Iterator<Item = &'static Py<LiteralDeclaration>> {
     successors(link.get(), |declared| declared.next.get()).map(|declared| &declared.declaration)
 }
 
 fn declarations_for(kind: KindRef) -> impl Iterator<Item = &'static Py<LiteralDeclaration>> {
-    let (block, offset) = block_and_offset(kind);
+    let (block, offset) = block_and_offset(kind.id());
     FIRST_DECLARATIONS[block].get().into_iter().flat_map(move |links| declarations_from(&links[offset]))
 }
 
@@ -52,7 +46,7 @@ fn declaration_for(kind: KindRef, value: &Bound<'_, PyAny>) -> Option<&'static L
 }
 
 fn add_declaration(kind: KindRef, declaration: Py<LiteralDeclaration>) -> bool {
-    let (block, offset) = block_and_offset(kind);
+    let (block, offset) = block_and_offset(kind.id());
     let links = FIRST_DECLARATIONS[block].get_or_init(|| (0..1usize << block).map(|_| Link::new()).collect());
     let mut link = &links[offset];
     let mut added = Box::new(Declared { declaration, next: Link::new() });

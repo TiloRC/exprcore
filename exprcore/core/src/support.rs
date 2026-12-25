@@ -27,6 +27,12 @@ pub(crate) fn mix(hash: u64, part: usize) -> u64 {
     hash ^ (hash >> 32)
 }
 
+pub(crate) fn block_and_offset(id: usize) -> (usize, usize) {
+    let place = id + 1;
+    let block = place.ilog2() as usize;
+    (block, place - (1 << block))
+}
+
 #[derive(Default)]
 pub(crate) struct ComparedPairs {
     compared: usize,
