@@ -2,6 +2,11 @@
 
 Write no prose. Show what the code does with an example that a test runs.
 
+## Examples
+
+A file in an `examples` folder is the exception. It may have comments and prose, and the check does not count them.
+Write there for someone who does not know the code: what the thing is for, who calls it, and what to watch for.
+
 ## Docstrings
 
 Doctests. One line of text above a group of examples is allowed.
