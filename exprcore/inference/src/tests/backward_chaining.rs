@@ -2,10 +2,10 @@ use std::{slice, thread};
 
 use super::toy::{apply, atom, call, calls_during, doubled, nested, not, Calls, Toy};
 use crate::Answer::{False, True, Unknown};
-use crate::{BackwardChaining, Engine, Limits, Rule, Session};
+use crate::{Answer, BackwardChaining, Engine, Limits, Rule, Session};
 
 const DEEP: usize = 100_000;
-const GENEROUS: Limits = Limits { depth: 1_000, steps: 10_000_000 };
+const GENEROUS: Limits = Limits { steps: 10_000_000 };
 
 fn gt(a: &Toy, b: &Toy) -> Toy {
     call("Gt", [a, b])
@@ -242,7 +242,7 @@ fn an_answer_does_not_depend_on_what_was_asked_before() {
     let queries: Vec<_> =
         terms.iter().flat_map(|a| terms.iter().flat_map(|b| [gt(a, b), ne(a, b), le(a, b), not(&gt(a, b))])).collect();
     for steps in [0, 5, 20, 40, 80, 160, 320, 5_000] {
-        let engine = engine(&rules).with_limits(Limits { depth: 10, steps });
+        let engine = engine(&rules).with_limits(Limits { steps });
         let fresh: Vec<_> = queries.iter().map(|query| engine.assume(&facts).ask(query)).collect();
         let (forwards, backwards) = (engine.assume(&facts), engine.assume(&facts[..2]).assume(&facts[2..]));
         for _ in 0..2 {
@@ -258,11 +258,8 @@ fn an_answer_does_not_depend_on_what_was_asked_before() {
 fn a_rule_set_that_asks_ever_larger_questions_reaches_a_limit() {
     let (a, x) = (atom("a"), atom("x"));
     let rules = [implies(&[p(&call("f", [&a]))], p(&a))];
-    for limits in [Limits::default(), Limits { depth: usize::MAX, steps: 100_000 }] {
-        let engine = engine(&rules).with_limits(limits);
-        assert_eq!(engine.assume(&[]).ask(&p(&x)), Unknown);
-        assert_eq!(engine.assume(&[p(&nested(50, &x))]).ask(&p(&x)), True);
-    }
+    assert_eq!(session(&rules, &[]).ask(&p(&x)), Unknown);
+    assert_eq!(session(&rules, &[p(&nested(50, &x))]).ask(&p(&x)), True);
 }
 
 #[test]
@@ -277,34 +274,57 @@ fn a_rule_set_that_finds_ever_more_answers_reaches_a_limit() {
 fn an_endless_rule_does_not_hide_an_answer_that_another_rule_gives() {
     let (a, x) = (atom("a"), atom("x"));
     let rules = [implies(&[p(&call("f", [&a]))], p(&a)), implies(&[q(&a)], p(&a))];
-    let session = session(&rules, &[q(&x), not(&p(&atom("y")))]);
-    assert_eq!(session.ask(&p(&x)), True);
-    assert_eq!(session.ask(&p(&atom("y"))), False);
+    assert_eq!(session(&rules, &[q(&x)]).ask(&p(&x)), True);
 }
 
 #[test]
-fn the_depth_limit_counts_the_rules_between_the_question_and_a_fact() {
+fn a_query_whose_search_never_ends_is_not_false_even_where_its_negation_is_a_fact() {
     let (a, x) = (atom("a"), atom("x"));
-    let engine = |depth| engine(&[implies(&[p(&call("f", [&a]))], p(&a))]).with_limits(Limits { depth, steps: 10_000 });
-    let facts = [p(&nested(3, &x))];
-    assert_eq!([0, 2, 3, 4].map(|depth| engine(depth).assume(&facts).ask(&p(&x))), [Unknown, Unknown, True, True]);
-    assert_eq!(engine(0).assume(&facts).ask(&facts[0]), True);
+    let endless = [implies(&[p(&call("f", [&a]))], p(&a))];
+    let session = session(&endless, &[not(&p(&x)), q(&x)]);
+    assert_eq!(session.ask(&p(&x)), Unknown);
+    assert_eq!(session.ask(&not(&p(&x))), True);
+    assert_eq!(session.ask(&not(&q(&x))), False);
+}
+
+fn answers_by_steps(rules: &[Rule<Toy>], facts: &[Toy], query: &Toy) -> Vec<Answer> {
+    (0..300).map(|steps| engine(rules).with_limits(Limits { steps }).assume(facts).ask(query)).collect()
+}
+
+fn assert_unknown_until_it_is(answer: Answer, answers: &[Answer]) -> usize {
+    let first = answers.iter().position(|&found| found != Unknown).unwrap();
+    assert!(first > 0);
+    assert!(answers[first..].iter().all(|&found| found == answer), "{answers:?}");
+    first
+}
+
+#[test]
+fn a_derivable_query_is_never_false_at_any_number_of_steps() {
+    let [a, x, end, start] = ["a", "x", "end", "start"].map(atom);
+    let long_way = [
+        implies(&[q(&call("f", [&a]))], p(&a)),
+        implies(&[call("Link", [&a, &end])], q(&call("f", [&a]))),
+        implies(slice::from_ref(&start), call("Link", [&a, &end])),
+    ];
+    let facts = [start.clone(), not(&p(&x)), call("Not", [&not(&p(&x))])];
+    for query in [p(&x), not(&p(&x))] {
+        assert_unknown_until_it_is(True, &answers_by_steps(&long_way, &facts, &query));
+    }
+}
+
+#[test]
+fn the_search_for_a_query_and_the_search_for_its_negation_share_the_steps() {
+    let (a, x) = (atom("a"), atom("x"));
+    let rules = [implies(&[p(&a)], not(&q(&a))), implies(&[call("Never", [&a])], q(&a))];
+    let first = |query, answer| assert_unknown_until_it_is(answer, &answers_by_steps(&rules, &[p(&x)], query));
+    assert!(first(&q(&x), False) > first(&not(&q(&x)), True));
 }
 
 #[test]
 fn an_answer_found_within_a_number_of_steps_is_found_within_any_larger_number() {
     let (x, y, zero) = (atom("x"), atom("y"), atom("0"));
     let query = ne(&add(&x, &y), &zero);
-    let answers: Vec<_> = (0..200)
-        .map(|steps| {
-            let engine = engine(&order_rules()).with_limits(Limits { depth: 10, steps });
-            engine.assume(&[gt(&x, &zero), gt(&y, &zero)]).ask(&query)
-        })
-        .collect();
-    let first_found = answers.iter().position(|&answer| answer == True).unwrap();
-    assert!(first_found > 0);
-    assert!(answers[..first_found].iter().all(|&answer| answer == Unknown));
-    assert!(answers[first_found..].iter().all(|&answer| answer == True));
+    assert_unknown_until_it_is(True, &answers_by_steps(&order_rules(), &[gt(&x, &zero), gt(&y, &zero)], &query));
 }
 
 #[test]
@@ -334,7 +354,7 @@ fn deep_terms_inside_a_rule_are_matched() {
 fn a_deep_derivation_is_followed() {
     let (x, zero) = (atom("x"), atom("0"));
     let sum = (0..DEEP).fold(x.clone(), |e, _| add(&e, &x));
-    let engine = engine(&order_rules()).with_limits(Limits { depth: DEEP, ..GENEROUS });
+    let engine = engine(&order_rules()).with_limits(GENEROUS);
     assert_eq!(engine.assume(&[gt(&x, &zero)]).ask(&gt(&sum, &zero)), True);
     assert_eq!(session(&order_rules(), &[gt(&x, &zero)]).ask(&gt(&sum, &zero)), Unknown);
 }

@@ -6,7 +6,6 @@ import sys
 import pytest
 
 DEPTH = 100_000
-DERIVATION = 900
 SMALL_STACK = 256 * 1024
 PRELUDE = f"""
 import threading
@@ -81,12 +80,22 @@ in_a_small_thread(answers)
 """) == "[True, None, None]"
 
 
-def test_a_deep_derivation_is_followed_up_to_the_depth_limit():
+def test_a_deep_derivation_is_followed_in_a_thread_with_a_small_stack():
     assert run(f"""
-rules = [implies([P(x)], P(f(x)))]
-default, shallow = (engine.assume([P(y)]) for engine in (BackwardChaining(rules), BackwardChaining(rules, max_depth=10)))
-print([session.ask(P(nested(n, y))) for session in (default, shallow) for n in (10, {DERIVATION})])
-""") == "[True, True, True, None]"
+def answers():
+    session = BackwardChaining([implies([P(x)], P(f(x)))], max_steps=10_000_000).assume([P(y)])
+    return [session.ask(P(nested(n, y))) for n in (10, {DEPTH})]
+in_a_small_thread(answers)
+""") == "[True, True]"
+
+
+def test_rules_that_lead_nowhere_end_in_a_thread_with_a_small_stack():
+    assert run("""
+def answers():
+    rules = [[implies([P(f(x))], P(x))], [implies([P(x)], P(f(x))), implies([P(x), Q(x)], Q(y))]]
+    return [BackwardChaining(rule, Not, max_steps=1_000_000).assume([P(y), Not(Q(y))]).ask(Q(y)) for rule in rules]
+in_a_small_thread(answers)
+""") == "[False, None]"
 
 
 def test_shared_parts_are_read_once():

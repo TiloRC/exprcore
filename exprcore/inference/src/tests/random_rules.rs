@@ -72,7 +72,7 @@ fn answers_agree_with_forward_chaining_on_random_rules() {
             conclusion: term(*conclusion),
         });
         let engine = BackwardChaining::new(as_rules.collect(), Some(atom("Not")))
-            .with_limits(Limits { depth: 1_000, steps: 1_000_000 });
+            .with_limits(Limits { steps: 1_000_000 });
         let session = engine.assume(&facts.iter().copied().map(term).collect::<Vec<_>>());
         for i in 0..2 * PREDICATES * CONSTANTS * CONSTANTS {
             let (is_negated, i) = (i % 2 == 1, i / 2);

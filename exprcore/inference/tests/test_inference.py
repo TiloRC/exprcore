@@ -3,7 +3,8 @@ import re
 import pytest
 from exprcore.assumptions import Context
 from exprcore.core import (
-    FunctionKind, Literal, declare_function, declare_kind, declare_literal, literal_constant, symbol, symbols,
+    FunctionKind, Literal, declare_constant, declare_function, declare_kind, declare_literal, literal_constant, symbol,
+    symbols,
 )
 from exprcore.definedness import domain_of
 from exprcore.essentials.booleans import BoolKind, true
@@ -154,13 +155,6 @@ def test_a_rule_is_written_as_it_was_made():
     assert repr(implies((), p)) == "implies([], p)"
 
 
-def test_the_depth_limit_counts_the_rules_between_the_query_and_a_fact():
-    rules = [implies([P(i)], P(following(i)))]
-    query = P(following(following(following(k))))
-    answers = [BackwardChaining(rules, max_depth=depth).assume([P(k)]).ask(query) for depth in range(5)]
-    assert answers == [None, None, None, True, True]
-
-
 def test_the_step_limit_makes_an_answer_unknown_and_never_false():
     engines = [BackwardChaining(RULES, negation=Not, max_steps=steps) for steps in range(200)]
     for query, answer in ((Ne(x + y, 0), True), (Le(x, 0), False)):
@@ -168,6 +162,35 @@ def test_the_step_limit_makes_an_answer_unknown_and_never_false():
         first = answers.index(answer)
         assert first > 0
         assert answers == [None] * first + [answer] * (len(engines) - first)
+
+
+def test_a_query_that_can_be_derived_is_never_false_at_any_step_limit():
+    steps = [P(i), Precedes(i, k), Precedes(k, i), Q(i)]
+    rules = [implies([premise], conclusion) for premise, conclusion in zip(steps, steps[1:])]
+    facts = [P(m), Not(Q(m))]
+    for contradiction in ([], [implies([P(i)], Not(Q(i)))], [implies([p], Not(q))]):
+        answers = [BackwardChaining(rules + contradiction, Not, max_steps=n).assume(facts).ask(Q(m)) for n in range(200)]
+        assert set(answers) == {None, True}
+        assert answers == sorted(answers, key=bool)
+
+
+def test_a_query_is_not_false_where_the_search_for_it_was_cut_off():
+    endless = implies([P(following(i))], P(i))
+    session = BackwardChaining([endless], negation=Not).assume([Not(P(k))])
+    assert session.ask(P(k)) is None and session.ask(Not(P(k))) is True
+
+
+def test_an_answer_does_not_change_to_none_when_more_is_assumed():
+    ways = {"r": ["l1 k1", "n1"], "l1": ["l2"], "l2": ["l3"], "l3": ["start"], "k1": ["h1"], "h1": ["h2"], "h2": ["start"],
+            "n1": ["extra n2"], "n2": ["k1"]}
+    constant = {name: declare_constant(name, BoolKind) for name in [*ways, "start", "extra"]}
+    rules = [
+        implies([constant[premise] for premise in premises.split()], constant[conclusion])
+        for conclusion, each in ways.items() for premises in each
+    ]
+    session = BackwardChaining(rules).assume([constant["start"]])
+    assert session.ask(constant["r"]) is True
+    assert session.assume([constant["extra"]]).ask(constant["r"]) is True
 
 
 def test_rules_that_lead_nowhere_reach_a_limit():
@@ -238,14 +261,13 @@ def test_an_error_while_reading_the_facts_reaches_the_caller():
         Lookup().assume(facts())
 
 
-def test_a_limit_is_a_count_given_by_its_name():
-    for limit in ("max_depth", "max_steps"):
-        with pytest.raises(TypeError) as refused:
-            BackwardChaining([], **{limit: "many"})
-        assert str(refused.value) == "'str' object cannot be interpreted as an integer"
-        with pytest.raises(OverflowError) as refused:
-            BackwardChaining([], **{limit: -1})
-        assert str(refused.value) == "can't convert negative int to unsigned"
+def test_the_step_limit_is_a_count_given_by_its_name():
+    with pytest.raises(TypeError) as refused:
+        BackwardChaining([], max_steps="many")
+    assert str(refused.value) == "'str' object cannot be interpreted as an integer"
+    with pytest.raises(OverflowError) as refused:
+        BackwardChaining([], max_steps=-1)
+    assert str(refused.value) == "can't convert negative int to unsigned"
     with pytest.raises(TypeError, match="positional arguments"):
         BackwardChaining([], Not, 10)
 

@@ -46,11 +46,10 @@ The ask of a session is what rewrite takes as its ask.
     >>> rewrite(x / x, [cancel], ask=session.ask), rewrite(z / z, [cancel], ask=session.ask)
     (1, Mul(z, Pow(z, -1)))
 
-The limits bound the rules in a row and the work for one question, and past a limit the answer is None.
+A question takes at most max_steps steps, and the answer is None where that is not enough.
 
-    >>> [BackwardChaining([positive, total], max_depth=n).assume([Gt(x, 0), Gt(y, 0)]).ask(Ne(x + y, 0)) for n in (1, 2)]
+    >>> [BackwardChaining([positive], max_steps=n).assume([Gt(x, 0)]).ask(Ne(x, 0)) for n in (1, 100)]
     [None, True]
-    >>> BackwardChaining([positive], max_steps=1).assume([Gt(x, 0)]).ask(Ne(x, 0))
 """
 
 from exprcore.core import _BackwardChaining as BackwardChaining

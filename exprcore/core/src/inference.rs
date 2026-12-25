@@ -302,11 +302,10 @@ struct BackwardChaining;
 #[pymethods]
 impl BackwardChaining {
     #[new]
-    #[pyo3(signature = (rules, negation=None, *, max_depth=1000, max_steps=100000))]
+    #[pyo3(signature = (rules, negation=None, *, max_steps=100000))]
     fn new(
         rules: &Bound<'_, PyAny>,
         negation: Option<&Bound<'_, PyAny>>,
-        max_depth: usize,
         max_steps: usize,
     ) -> PyResult<PyClassInitializer<Self>> {
         let mut read = Vec::new();
@@ -321,7 +320,7 @@ impl BackwardChaining {
             read.push(implication.get().rule(rule.py()));
         }
         let negation = negation_head(negation)?;
-        let limits = Limits { depth: max_depth, steps: max_steps };
+        let limits = Limits { steps: max_steps };
         let engine = or_first_failure(|| exprcore_inference::BackwardChaining::new(read, negation))?;
         let engine = Engine(Box::new(engine.with_limits(limits)));
         Ok(PyClassInitializer::from(engine).add_subclass(BackwardChaining))

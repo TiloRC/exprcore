@@ -1,13 +1,12 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::iter::once;
 
-use crate::backward_chaining::{Facts, Limits, Rules};
+use crate::backward_chaining::{Facts, Rules};
 use crate::terms::{Id, Terms};
 use crate::unification::{OutOfSteps, Steps, Substitution};
 
 struct Goal {
     term: Id,
-    depth: usize,
     answers: Vec<Id>,
     waiting: Vec<usize>,
     is_settled: bool,
@@ -28,8 +27,7 @@ pub(crate) struct Search<'s, 't, T> {
     terms: &'s mut Terms<'t, T>,
     rules: &'s Rules,
     facts: &'s Facts,
-    depth_limit: usize,
-    steps: Steps,
+    steps: &'s mut Steps,
     goals: Vec<Goal>,
     goal_for: HashMap<Id, usize>,
     answered: HashSet<(usize, Id)>,
@@ -38,13 +36,12 @@ pub(crate) struct Search<'s, 't, T> {
 }
 
 impl<'s, 't, T> Search<'s, 't, T> {
-    pub(crate) fn new(terms: &'s mut Terms<'t, T>, rules: &'s Rules, facts: &'s Facts, limits: Limits) -> Self {
+    pub(crate) fn new(terms: &'s mut Terms<'t, T>, rules: &'s Rules, facts: &'s Facts, steps: &'s mut Steps) -> Self {
         Search {
             terms,
             rules,
             facts,
-            depth_limit: limits.depth,
-            steps: Steps::new(limits.steps),
+            steps,
             goals: Vec::new(),
             goal_for: HashMap::new(),
             answered: HashSet::new(),
@@ -53,26 +50,26 @@ impl<'s, 't, T> Search<'s, 't, T> {
         }
     }
 
-    pub(crate) fn derives(mut self, query: Id) -> bool {
-        let root = self.goal(query, 0);
+    pub(crate) fn derives(mut self, query: Id) -> Result<bool, OutOfSteps> {
+        let root = self.goal(query);
         while !self.goals[root].is_settled {
             let Some(task) = self.tasks.pop_front() else {
-                return false;
+                return Ok(false);
             };
             let done = match task {
                 Task::Open { goal } => self.open(goal),
                 Task::Resume { derivation, answer } => self.resume(derivation, answer),
             };
-            if done.is_err() {
-                break;
+            if !self.goals[root].is_settled {
+                done?;
             }
         }
-        self.goals[root].is_settled
+        Ok(true)
     }
 
-    fn goal(&mut self, term: Id, depth: usize) -> usize {
+    fn goal(&mut self, term: Id) -> usize {
         let goal = self.goals.len();
-        self.goals.push(Goal { term, depth, answers: Vec::new(), waiting: Vec::new(), is_settled: false });
+        self.goals.push(Goal { term, answers: Vec::new(), waiting: Vec::new(), is_settled: false });
         self.goal_for.insert(term, goal);
         self.tasks.push_back(Task::Open { goal });
         goal
@@ -87,7 +84,7 @@ impl<'s, 't, T> Search<'s, 't, T> {
         if !self.terms.is_ground(term) {
             for position in facts.index.may_unify(self.terms, term) {
                 let fact = facts.facts[position];
-                if Substitution::default().unify(self.terms, term, fact, &mut self.steps)? {
+                if Substitution::default().unify(self.terms, term, fact, self.steps)? {
                     self.answer(goal, fact)?;
                 }
             }
@@ -98,9 +95,9 @@ impl<'s, 't, T> Search<'s, 't, T> {
             }
             let rule = &rules.rules[position];
             let mut substitution = Substitution::default();
-            if substitution.unify(self.terms, rule.conclusion, term, &mut self.steps)? {
+            if substitution.unify(self.terms, rule.conclusion, term, self.steps)? {
                 let parts = once(rule.conclusion).chain(rule.premises.iter().copied());
-                let parts = substitution.instantiate(self.terms, parts, &mut self.steps)?;
+                let parts = substitution.instantiate(self.terms, parts, self.steps)?;
                 self.advance(goal, parts)?;
             }
         }
@@ -114,9 +111,9 @@ impl<'s, 't, T> Search<'s, 't, T> {
             return Ok(());
         }
         let mut substitution = Substitution::default();
-        if substitution.unify(self.terms, premises[0], answer, &mut self.steps)? {
+        if substitution.unify(self.terms, premises[0], answer, self.steps)? {
             let parts = once(*conclusion).chain(premises[1..].iter().copied());
-            let parts = substitution.instantiate(self.terms, parts, &mut self.steps)?;
+            let parts = substitution.instantiate(self.terms, parts, self.steps)?;
             self.advance(goal, parts)?;
         }
         Ok(())
@@ -128,12 +125,10 @@ impl<'s, 't, T> Search<'s, 't, T> {
         let Some(&premise) = premises.first() else {
             return self.answer(goal, conclusion);
         };
-        let premise = Substitution::default().instantiate(self.terms, once(premise), &mut self.steps)?[0];
-        let depth = self.goals[goal].depth + 1;
+        let premise = Substitution::default().instantiate(self.terms, once(premise), self.steps)?[0];
         let awaited = match self.goal_for.get(&premise) {
             Some(&awaited) => awaited,
-            None if depth > self.depth_limit => return Ok(()),
-            None => self.goal(premise, depth),
+            None => self.goal(premise),
         };
         let derivation = self.derivations.len();
         self.derivations.push(Derivation { goal, conclusion, premises });

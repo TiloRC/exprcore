@@ -5,6 +5,7 @@ use crate::hashed::Hashed;
 use crate::index::Index;
 use crate::search::Search;
 use crate::terms::{Id, Node, Terms};
+use crate::unification::{OutOfSteps, Steps};
 use crate::{Answer, Engine, Session, Term};
 
 #[derive(Clone, Debug)]
@@ -16,13 +17,12 @@ pub struct Rule<T> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
-    pub depth: usize,
     pub steps: usize,
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { depth: 1_000, steps: 100_000 }
+        Limits { steps: 100_000 }
     }
 }
 
@@ -130,16 +130,18 @@ impl<T: Term> Session<T> for BackwardChainingSession<T> {
         let Knowledge { terms, rules, facts, limits, .. } = &self.knowledge;
         let mut terms = Terms::above(terms);
         let query = terms.read(query.clone(), &mut HashMap::new());
-        let is_derivable = |terms: &mut Terms<'_, T>, goal| Search::new(terms, rules, facts, *limits).derives(goal);
-        if is_derivable(&mut terms, query) {
-            return Answer::True;
+        let mut steps = Steps::new(limits.steps);
+        match Search::new(&mut terms, rules, facts, &mut steps).derives(query) {
+            Ok(true) => return Answer::True,
+            Ok(false) => {}
+            Err(OutOfSteps) => return Answer::Unknown,
         }
-        let opposites = self.knowledge.opposites(&mut terms, query);
-        if opposites.into_iter().any(|opposite| is_derivable(&mut terms, opposite)) {
-            Answer::False
-        } else {
-            Answer::Unknown
+        for opposite in self.knowledge.opposites(&mut terms, query) {
+            if let Ok(true) = Search::new(&mut terms, rules, facts, &mut steps).derives(opposite) {
+                return Answer::False;
+            }
         }
+        Answer::Unknown
     }
 
     fn assume(&self, more: &[T]) -> Box<dyn Session<T>> {
