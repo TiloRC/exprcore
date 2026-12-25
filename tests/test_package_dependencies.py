@@ -9,13 +9,14 @@ from exprcore import core, essentials
 ROOT = Path(__file__).resolve().parent.parent
 MODULES = [
     "exprcore",
+    "exprcore.assumptions",
+    "exprcore.assumptions._context",
     "exprcore.core",
     "exprcore.definedness",
     "exprcore.definedness._conditions",
     "exprcore.definedness._domains",
     "exprcore.essentials",
     "exprcore.essentials.booleans",
-    "exprcore.essentials.context",
     "exprcore.essentials.functions",
     "exprcore.essentials.registration",
     "exprcore.essentials.syntax",
@@ -41,7 +42,6 @@ MODULES = [
 ]
 ESSENTIALS = [
     "exprcore.essentials.booleans",
-    "exprcore.essentials.context",
     "exprcore.essentials.functions",
     "exprcore.essentials.registration",
     "exprcore.essentials.syntax",
@@ -49,6 +49,7 @@ ESSENTIALS = [
 LAYERS = [
     "exprcore.core",
     *ESSENTIALS,
+    "exprcore.assumptions",
     "exprcore.definedness",
     "exprcore.evaluating",
     "exprcore.rewriting",
@@ -58,10 +59,10 @@ MAY_IMPORT = {
     "exprcore.core": [],
     "exprcore.essentials": [],
     "exprcore.essentials.booleans": ["exprcore.core"],
-    "exprcore.essentials.context": ["exprcore.core", "exprcore.essentials.booleans"],
     "exprcore.essentials.functions": ["exprcore.core"],
     "exprcore.essentials.registration": ["exprcore.core"],
     "exprcore.essentials.syntax": ["exprcore.core"],
+    "exprcore.assumptions": ["exprcore.core", "exprcore.essentials.booleans"],
     "exprcore.definedness": [
         "exprcore.core",
         "exprcore.essentials.booleans",
@@ -93,7 +94,7 @@ MAY_IMPORT = {
 PACKAGES_ABOVE_EXPRCORE = ["exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
 PACKAGES = ["exprcore", *PACKAGES_ABOVE_EXPRCORE]
 HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE = {
-    "exprcore.essentials.context": [
+    "exprcore.assumptions._context": [
         "_register_argument_type",
     ],
     "exprcore.essentials.functions": [

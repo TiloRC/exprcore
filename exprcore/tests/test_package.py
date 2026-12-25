@@ -4,16 +4,12 @@ import sys
 
 import exprcore_numbers
 import pytest
-from exprcore import core, definedness, essentials, evaluating, normalising, rewriting
-from exprcore.essentials import booleans, context, functions, registration, syntax
+from exprcore import assumptions, core, definedness, essentials, evaluating, normalising, rewriting
+from exprcore.essentials import booleans, functions, registration, syntax
 from exprcore_numbers import arithmetic, constants, elementary, kinds, relational
 
-LAYERS = [core, essentials, definedness, evaluating, rewriting, normalising]
-ESSENTIALS = [booleans, context, functions, registration, syntax]
-NAMES_ESSENTIALS_LEAVES_IN_THEIR_SUBMODULE = {
-    "exprcore.essentials.context.extend",
-    "exprcore.essentials.context.map",
-}
+LAYERS = [core, essentials, assumptions, definedness, evaluating, rewriting, normalising]
+ESSENTIALS = [booleans, functions, registration, syntax]
 MACHINERY_NAMES = {
     "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Literal", "LiteralDeclaration", "Symbol",
     "accept_plain_values", "accepts_plain_values", "declare_constant", "declare_function",
@@ -24,11 +20,11 @@ MACHINERY_NAMES = {
 NUMBER_NAMES = {"NumberKind", "Rational", "Add", "Mul", "Pow", "sin", "Lt", "Eq", "pi", "E", "I"}
 ESSENTIALS_NAMES = {
     booleans: {"BoolKind", "false", "true"},
-    context: {"CExpr", "Context", "extend", "map"},
     functions: {"FunctionMacro", "Lambda", "declare_function_macro", "is_lambda"},
     registration: {"declare_function_attribute", "register", "registration_handler"},
     syntax: {"accept_plain_values", "accepts_plain_values", "set_operator"},
 }
+ASSUMPTIONS_NAMES = {"CExpr", "Context", "extend", "map"}
 DEFINEDNESS_NAMES = {"domain_of", "register_domain"}
 EVALUATING_NAMES = {"evaluate_literals", "register_literal_evaluator"}
 REWRITING_NAMES = {"Rule", "flat", "is_flat", "is_unordered", "rewrite", "rule", "unordered"}
@@ -43,6 +39,7 @@ def test_import_exprcore_exposes_no_name():
 
 def test_each_layer_exports_its_names():
     assert {module: set(module.__all__) for module in ESSENTIALS} == ESSENTIALS_NAMES
+    assert set(assumptions.__all__) == ASSUMPTIONS_NAMES
     assert set(definedness.__all__) == DEFINEDNESS_NAMES
     assert set(evaluating.__all__) == EVALUATING_NAMES
     assert set(rewriting.__all__) == REWRITING_NAMES
@@ -62,7 +59,7 @@ def test_each_layer_exposes_only_the_names_it_exports():
 
 def test_no_name_is_exported_by_two_layers():
     first, again = {}, {}
-    for layer in [core, *ESSENTIALS, definedness, evaluating, rewriting, normalising]:
+    for layer in [core, *ESSENTIALS, assumptions, definedness, evaluating, rewriting, normalising]:
         assert len(set(layer.__all__)) == len(layer.__all__), layer.__name__
         for name in layer.__all__:
             path = f"{layer.__name__}.{name}"
@@ -74,14 +71,8 @@ def test_no_name_is_exported_by_two_layers():
 
 def test_essentials_exports_the_names_of_its_submodules_as_the_same_objects():
     exported = [(module, name) for module in ESSENTIALS for name in module.__all__]
-    paths = {f"{module.__name__}.{name}" for module, name in exported}
-    assert NAMES_ESSENTIALS_LEAVES_IN_THEIR_SUBMODULE <= paths
-    given = [
-        (module, name) for module, name in exported
-        if f"{module.__name__}.{name}" not in NAMES_ESSENTIALS_LEAVES_IN_THEIR_SUBMODULE
-    ]
-    assert sorted(essentials.__all__) == sorted(name for module, name in given)
-    for module, name in given:
+    assert sorted(essentials.__all__) == sorted(name for module, name in exported)
+    for module, name in exported:
         assert getattr(essentials, name) is getattr(module, name), name
 
 

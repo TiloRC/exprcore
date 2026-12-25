@@ -6,9 +6,11 @@ An arrow points from a feature to a feature it needs. Blue is implemented in Rus
 
 ```mermaid
 flowchart TD
+    subgraph asm["exprcore.assumptions"]
+        ctx["Context, CExpr<br/>map, extend"]
+    end
     subgraph ess["exprcore.essentials"]
         reg["registration<br/>register, registration_handler<br/>declare_function_attribute"]
-        ctx["context<br/>Context, CExpr<br/>map, extend"]
         subgraph bools["booleans"]
             vals["true, false<br/>bool literal"]
             bk["BoolKind"]
@@ -43,18 +45,15 @@ flowchart TD
     vals --> bk
     vals --> lc
     bk --> kinds
-    ctx --> ex
-    ctx --> bk
+    ctx --> ex & bk
     ctx -.-> app
     app -.-> lits
     reg --> fn & ex
     ops --> app
     ops --> mac
     ops -.-> pv
-    pv --> app
-    pv --> lc
-    lam --> app
-    lam --> fn
+    pv --> app & lc
+    lam --> app & fn
     mac --> app
     classDef native fill:#dbeafe,stroke:#2563eb,color:#172554
     class app,fn,sig,lc,lits,ex,kinds,ops,pv,mac native
@@ -75,7 +74,7 @@ A name with a leading underscore is a private name of `exprcore.core` that exist
 | Ordering of expressions | no public name | `order.rs` | |
 | `repr` | `repr(e)` | `repr.rs` | |
 | Booleans | `exprcore.essentials.booleans` | `booleans.py` | public names |
-| `Context`, `CExpr` | `exprcore.essentials.context` | `context.py` | public names, and `_register_argument_type` for `f(ctx(x))`. An operator on a `CExpr` is the operator of its expressions, so it needs `syntax` loaded by someone else |
+| `Context`, `CExpr` | `exprcore.assumptions` | `_context.py` | public names, and `_register_argument_type` for `f(ctx(x))`. An operator on a `CExpr` is the operator of its expressions, so it needs `syntax` loaded by someone else |
 | Registration | `exprcore.essentials.registration` | `registration.py`, attributes in `declared.rs` | `_set_function_attribute`, `_is_function_declaration` |
 | Operators | `exprcore.essentials.syntax` | `operators.rs` | `_set_operator` |
 | Plain values | `exprcore.essentials.syntax` | `plain_values.rs` | `_accept_plain_values`, `_accepts_plain_values` |
@@ -88,6 +87,7 @@ Each row imports the core as well. No layer imports from `exprcore.essentials` i
 
 | Package | Imports |
 | --- | --- |
+| `exprcore.assumptions` | `booleans` |
 | `exprcore.definedness` | `booleans`, `functions`, `registration` |
 | `exprcore.evaluating` | `registration` |
 | `exprcore.rewriting` | `booleans`, `functions`, `registration`, `syntax`, `exprcore.definedness` |

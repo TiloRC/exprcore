@@ -7,11 +7,11 @@ from dataclasses import dataclass
 from functools import partial
 
 import pytest
+from exprcore.assumptions import CExpr, Context, extend, map
 from exprcore.core import (
     Expr, Many, declare_function, declare_kind, declare_literal, literal_constant, symbol, symbols,
 )
 from exprcore.essentials.booleans import BoolKind, true
-from exprcore.essentials.context import CExpr, Context, extend, map
 
 Item = declare_kind("Item")
 declare_literal(int, kind=Item)
@@ -39,8 +39,9 @@ def raises(message):
 
 def test_the_example_of_the_design_loads_only_the_core_the_booleans_and_the_context():
     code = """
+from exprcore.assumptions import CExpr, Context
 from exprcore.core import declare_kind, symbol
-from exprcore.essentials import BoolKind, CExpr, Context
+from exprcore.essentials import BoolKind
 
 Item = declare_kind("Item")
 x = symbol("x", Item)
@@ -57,7 +58,8 @@ print(*sorted(name for name in sys.modules if name.startswith("exprcore") and no
 """
     run = subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True)
     assert run.stdout.split() == [
-        "exprcore", "exprcore.core", "exprcore.essentials", "exprcore.essentials.booleans", "exprcore.essentials.context",
+        "exprcore", "exprcore.assumptions", "exprcore.assumptions._context", "exprcore.core", "exprcore.essentials",
+        "exprcore.essentials.booleans",
     ]
 
 
