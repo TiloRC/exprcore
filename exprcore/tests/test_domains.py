@@ -94,3 +94,14 @@ def test_explicit_parameters_must_match_the_function_inputs():
         register_domain(f, Ne(y, 0), parameters=(x, p))
     register_domain(f, p, parameters=(x, p))
     assert domain_of(f(y, false)) == false
+
+
+def test_a_domain_can_be_a_deep_condition():
+    e = x
+    for _ in range(3000):
+        e = sin(e)
+    f, g = (declare_function(name, x, returns=NumberKind) for name in "fg")
+    register_domain(f, Ne(e, x))
+    assert f.domain == Ne(e, x)
+    with pytest.raises(ValueError, match="^the domain of g mentions y, which is not one of its parameters$"):
+        register_domain(g, Ne(e, y))

@@ -33,6 +33,7 @@ Every symbol of the replacement must be in the pattern.
 
 """
 
+from exprcore.assumptions import _subexpressions
 from exprcore.core import Expr, Kind, Many, literal_constant, literal_declarations
 from exprcore.essentials.booleans import BoolKind
 from exprcore.essentials.functions import is_lambda
@@ -43,15 +44,6 @@ __all__ = ["Rule", "flat", "is_flat", "is_unordered", "rule", "unordered"]
 
 _unordered = set()
 _flat = set()
-
-
-def _subexpressions(e):
-    stack = [e]
-    while stack:
-        e = stack.pop()
-        yield e
-        if not e.is_atom:
-            stack.extend(reversed((e.head, *e.args)))
 
 
 def _symbols(e):

@@ -108,11 +108,12 @@ def _domain_parameters(head, parameters):
 
 
 def _subexpressions(e):
-    yield e
-    if not e.is_atom:
-        yield from _subexpressions(e.head)
-        for arg in e.args:
-            yield from _subexpressions(arg)
+    stack = [e]
+    while stack:
+        e = stack.pop()
+        yield e
+        if not e.is_atom:
+            stack.extend(reversed((e.head, *e.args)))
 
 
 def _domain(function):
