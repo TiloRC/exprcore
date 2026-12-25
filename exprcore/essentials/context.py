@@ -191,6 +191,12 @@ class CExpr(_Unchangeable):
     def __hash__(self):
         return hash((self.expr, self.context))
 
+    def __bool__(self):
+        raise TypeError(
+            "a CExpr has no truth value; write a < b < c as the two comparisons a < b, b < c, "
+            "and join conditions with a function such as And, not with and, or, not"
+        )
+
     def __repr__(self):
         return f"CExpr({self.expr!r}, {self.context!r})"
 

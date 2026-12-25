@@ -3,10 +3,11 @@ import re
 
 import pytest
 from exprcore.core import Many, declare_function, declare_kind, declare_literal, literal_constant, symbol, symbols
-from exprcore.essentials.booleans import BoolKind
+from exprcore.essentials.booleans import BoolKind, false
 from exprcore.essentials.context import CExpr, Context, extend, map
 from exprcore.essentials.functions import Lambda, declare_function_macro
 from exprcore.essentials.syntax import accept_plain_values
+from exprcore_logic import And
 from exprcore_numbers import Add, Gt, Lt, NumberKind, Pow, sin
 
 x, y = symbols("x y", NumberKind)
@@ -109,6 +110,26 @@ def test_pow_with_a_modulus_raises_the_error_of_the_expressions():
         pow(ctx(x), ctx(y), 5)
     with raises(f"** expects a CExpr on both sides, got int: 2{WRAP_A_VALUE}"):
         pow(ctx(x), 2, 5)
+
+
+def test_a_constrained_expression_has_no_truth_value():
+    a, b, c, holds = ctx(x), ctx(y), ctx(three), ctx(p)
+    for use in (
+        lambda: bool(a),
+        lambda: bool(ctx(false)),
+        lambda: a < b < c,
+        lambda: holds and other(q),
+        lambda: holds or other(q),
+        lambda: not holds,
+        lambda: sorted([a, b]),
+    ):
+        with raises(
+            "a CExpr has no truth value; write a < b < c as the two comparisons a < b, b < c, "
+            "and join conditions with a function such as And, not with and, or, not"
+        ):
+            use()
+    assert And(a < b, b < c) == ctx(And(x < y, y < three))
+    assert a in [a, b] and c not in [a, b]
 
 
 def test_equality_stays_structural():
