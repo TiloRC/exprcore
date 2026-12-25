@@ -488,7 +488,7 @@ fn a_question_reads_each_distinct_part_of_the_query_once() {
     let session = session(&order_rules(), &[gt(&x, &zero), gt(&y, &zero)]);
     let query = ne(&add(&x, &y), &zero);
     let calls = calls_during(|| assert_eq!(session.ask(&query), True));
-    assert_eq!(calls, Calls { head: 7, args: 2, eq: 5, hash: 5 });
+    assert_eq!(calls, Calls { head: 9, args: 3, eq: 6, hash: 6 });
 }
 
 #[test]

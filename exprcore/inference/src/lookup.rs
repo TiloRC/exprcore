@@ -1,44 +1,70 @@
-use crate::hashed::{ComparedInOrder, Hashed};
-use crate::negation::opposites;
+use crate::hashed::HashSet;
+use crate::negation::Negation;
+use crate::terms::{Id, Seen, Terms};
 use crate::{Answer, Engine, Session, Term};
 
-pub struct Lookup<T> {
-    negation: Option<T>,
+#[derive(Clone)]
+struct Knowledge<T: Term> {
+    terms: Terms<'static, T>,
+    facts: HashSet<Id>,
+    negation: Option<Negation<T>>,
+}
+
+impl<T: Term> Knowledge<T> {
+    fn with(&self, more: &[T]) -> Self {
+        let mut extended = self.clone();
+        let mut seen = Seen::default();
+        for fact in more {
+            extended.facts.insert(extended.terms.read(fact.clone(), &mut seen));
+        }
+        extended
+    }
+
+    fn for_each_term(&self, visit: &mut dyn FnMut(&T)) {
+        self.negation.iter().for_each(|negation| visit(&negation.term));
+        self.terms.for_each_atom(visit);
+    }
+}
+
+pub struct Lookup<T: Term> {
+    knowledge: Knowledge<T>,
 }
 
 impl<T: Term> Lookup<T> {
     pub fn new(negation: Option<T>) -> Self {
-        Lookup { negation }
+        let mut terms = Terms::new();
+        let negation = negation.map(|negation| Negation::new(&mut terms, negation));
+        Lookup { knowledge: Knowledge { terms, facts: HashSet::default(), negation } }
     }
 }
 
 impl<T: Term> Engine<T> for Lookup<T> {
     fn assume(&self, facts: &[T]) -> Box<dyn Session<T>> {
-        LookupSession { negation: self.negation.clone(), facts: ComparedInOrder::default() }.assume(facts)
+        Box::new(LookupSession { knowledge: self.knowledge.with(facts) })
     }
 
     fn for_each_term(&self, visit: &mut dyn FnMut(&T)) {
-        self.negation.iter().for_each(visit);
+        self.knowledge.for_each_term(visit);
     }
 }
 
-#[derive(Clone)]
 struct LookupSession<T: Term> {
-    negation: Option<T>,
-    facts: ComparedInOrder<T, ()>,
-}
-
-impl<T: Term> LookupSession<T> {
-    fn holds(&self, term: &T) -> bool {
-        self.facts.get(&Hashed::new(term.clone())).is_some()
-    }
+    knowledge: Knowledge<T>,
 }
 
 impl<T: Term> Session<T> for LookupSession<T> {
     fn ask(&self, query: &T) -> Answer {
-        if self.holds(query) {
-            Answer::True
-        } else if opposites(self.negation.as_ref(), query).iter().any(|opposite| self.holds(opposite)) {
+        let Knowledge { terms, facts, negation } = &self.knowledge;
+        let mut terms = Terms::above(terms);
+        let mut seen = Seen::default();
+        let id = terms.read(query.clone(), &mut seen);
+        if facts.contains(&id) {
+            return Answer::True;
+        }
+        let Some(negation) = negation else {
+            return Answer::Unknown;
+        };
+        if negation.opposites(&mut terms, &mut seen, query, id).iter().any(|opposite| facts.contains(opposite)) {
             Answer::False
         } else {
             Answer::Unknown
@@ -46,17 +72,10 @@ impl<T: Term> Session<T> for LookupSession<T> {
     }
 
     fn assume(&self, more: &[T]) -> Box<dyn Session<T>> {
-        let mut session = self.clone();
-        for fact in more {
-            let fact = Hashed::new(fact.clone());
-            if session.facts.get(&fact).is_none() {
-                session.facts.insert_new(fact, ());
-            }
-        }
-        Box::new(session)
+        Box::new(LookupSession { knowledge: self.knowledge.with(more) })
     }
 
     fn for_each_term(&self, visit: &mut dyn FnMut(&T)) {
-        self.negation.iter().chain(self.facts.terms()).for_each(visit);
+        self.knowledge.for_each_term(visit);
     }
 }

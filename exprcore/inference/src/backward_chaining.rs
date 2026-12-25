@@ -1,8 +1,9 @@
+use std::iter::once;
 use std::sync::Arc;
 
-use crate::hashed::{HashSet, Hashed};
+use crate::hashed::{HashMap, HashSet};
 use crate::index::Index;
-use crate::negation::opposites;
+use crate::negation::Negation;
 use crate::search::Search;
 use crate::terms::{Id, Seen, Terms};
 use crate::unification::Steps;
@@ -49,7 +50,7 @@ struct Knowledge<T: Term> {
     terms: Terms<'static, T>,
     rules: Arc<Rules>,
     facts: Facts,
-    negation: Option<T>,
+    negation: Option<Negation<T>>,
     limits: Limits,
 }
 
@@ -69,7 +70,7 @@ impl<T: Term> Knowledge<T> {
     }
 
     fn for_each_term(&self, visit: &mut dyn FnMut(&T)) {
-        self.negation.iter().for_each(&mut *visit);
+        self.negation.iter().for_each(|negation| visit(&negation.term));
         self.terms.for_each_atom(visit);
     }
 }
@@ -84,15 +85,22 @@ impl<T: Term> BackwardChaining<T> {
         let mut interned = Rules::default();
         for Rule { variables, premises, conclusion } in rules {
             let mut seen = Seen::default();
+            let mut replacements = HashMap::default();
             for (number, variable) in variables.into_iter().enumerate() {
-                let id = terms.variable(number, variable.sort());
-                seen.variables.insert_new(Hashed::new(variable), id);
+                let sort = variable.sort();
+                let listed = terms.read(variable, &mut seen);
+                replacements.entry(listed).or_insert_with(|| terms.variable(number, sort));
             }
-            let conclusion = terms.read(conclusion, &mut seen);
-            let premises = premises.into_iter().map(|premise| terms.read(premise, &mut seen)).collect();
+            let mut read = |term| {
+                let id = terms.read(term, &mut seen);
+                terms.replace(id, &mut replacements)
+            };
+            let conclusion = read(conclusion);
+            let premises = premises.into_iter().map(read).collect();
             interned.by_conclusion.add(&terms, conclusion);
             interned.rules.push(InternedRule { conclusion, premises });
         }
+        let negation = negation.map(|negation| Negation::new(&mut terms, negation));
         let limits = Limits::default();
         let knowledge = Knowledge { terms, rules: Arc::new(interned), facts: Facts::default(), negation, limits };
         BackwardChaining { knowledge }
@@ -123,25 +131,20 @@ impl<T: Term> Session<T> for BackwardChainingSession<T> {
         let Knowledge { terms, rules, facts, negation, limits } = &self.knowledge;
         let mut terms = Terms::above(terms);
         let mut seen = Seen::default();
+        let id = terms.read(query.clone(), &mut seen);
+        let opposites = negation.iter().flat_map(|negation| negation.opposites(&mut terms, &mut seen, query, id));
+        let goals: Vec<_> = once((id, Answer::True)).chain(opposites.map(|opposite| (opposite, Answer::False))).collect();
         let mut left = limits.steps;
-        let mut is_derived = |goal: &T, is_last: bool| {
-            let goal = terms.read(goal.clone(), &mut seen);
+        for (i, &(goal, answer)) in goals.iter().enumerate() {
+            let is_last = i + 1 == goals.len() && (i > 0 || negation.is_none());
             let share = if is_last { left } else { left / 2 };
             let mut steps = Steps::new(share);
-            let is_derived = Search::new(&mut terms, rules, facts, &mut steps).derives(goal);
+            if Search::new(&mut terms, rules, facts, &mut steps).derives(goal) {
+                return answer;
+            }
             left -= share - steps.left();
-            is_derived
-        };
-        if is_derived(query, negation.is_none()) {
-            return Answer::True;
         }
-        let opposites = opposites(negation.as_ref(), query);
-        let last = opposites.len().saturating_sub(1);
-        if opposites.iter().enumerate().any(|(i, opposite)| is_derived(opposite, i == last)) {
-            Answer::False
-        } else {
-            Answer::Unknown
-        }
+        Answer::Unknown
     }
 
     fn assume(&self, more: &[T]) -> Box<dyn Session<T>> {

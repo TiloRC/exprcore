@@ -1,20 +1,27 @@
+use crate::terms::{Id, Node, Seen, Terms};
 use crate::Term;
 
-fn is_same<T: Term>(a: &T, b: &T) -> bool {
-    a.sort() == b.sort() && a == b
+#[derive(Clone)]
+pub(crate) struct Negation<T> {
+    pub(crate) term: T,
+    id: Id,
 }
 
-fn negated<T: Term>(negation: &T, term: &T) -> Option<T> {
-    if !is_same(&term.head()?, negation) {
-        return None;
+impl<T: Term> Negation<T> {
+    pub(crate) fn new(terms: &mut Terms<'_, T>, term: T) -> Self {
+        Negation { id: terms.read(term.clone(), &mut Seen::default()), term }
     }
-    let [arg] = <[T; 1]>::try_from(term.args()).ok()?;
-    (negation.apply(&arg)?.sort() == term.sort()).then_some(arg)
-}
 
-pub(crate) fn opposites<T: Term>(negation: Option<&T>, query: &T) -> Vec<T> {
-    let Some(negation) = negation else {
-        return Vec::new();
-    };
-    negation.apply(query).into_iter().chain(negated(negation, query)).collect()
+    fn of(&self, terms: &mut Terms<'_, T>, seen: &mut Seen<T>, term: &T) -> Option<Id> {
+        self.term.apply(term).map(|negated| terms.read(negated, seen))
+    }
+
+    pub(crate) fn opposites(&self, terms: &mut Terms<'_, T>, seen: &mut Seen<T>, query: &T, id: Id) -> Vec<Id> {
+        let negated = match terms.node(id) {
+            Node::Application(parts, _) if parts.len() == 2 && parts[0] == self.id => Some(parts[1]),
+            _ => None,
+        };
+        let negated = negated.filter(|_| self.of(terms, seen, &query.args()[0]) == Some(id));
+        self.of(terms, seen, query).into_iter().chain(negated).collect()
+    }
 }

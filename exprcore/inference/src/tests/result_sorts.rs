@@ -17,9 +17,7 @@ struct Typed(Arc<Data>);
 
 impl PartialEq for Typed {
     fn eq(&self, other: &Self) -> bool {
-        let (parts, others) = (&self.0.head_and_args, &other.0.head_and_args);
-        let same_part = |(a, b): (&Typed, &Typed)| a.0.sort == b.0.sort && a == b;
-        self.0.name == other.0.name && parts.len() == others.len() && parts.iter().zip(others).all(same_part)
+        self.0.name == other.0.name && self.0.head_and_args == other.0.head_and_args
     }
 }
 
@@ -52,7 +50,7 @@ impl Term for Typed {
     }
 
     fn apply(&self, arg: &Self) -> Option<Self> {
-        (arg.0.sort == "Bool").then(|| apply(self, slice::from_ref(arg), "Bool"))
+        (self.0.sort == "Negation" && arg.0.sort == "Bool").then(|| apply(self, slice::from_ref(arg), "Bool"))
     }
 }
 
@@ -111,6 +109,31 @@ fn facts_that_differ_only_in_their_sort_are_different_facts() {
             assert_eq!(looked_up(slice::from_ref(&negated), &bools), Unknown);
         }
     }
+}
+
+#[test]
+fn a_negation_whose_parts_differ_only_in_their_sorts_is_another_negation() {
+    let not_for = |sort| apply(&atom("not_for", "Constructor"), &[nil(sort)], "Negation");
+    let negated = not_for("Bools").apply(&goal()).unwrap();
+    for (sort, expected) in [("Ints", Unknown), ("Bools", False)] {
+        let engines: [Box<dyn Engine<Typed>>; 2] =
+            [Box::new(Lookup::new(Some(not_for(sort)))), Box::new(BackwardChaining::new(Vec::new(), Some(not_for(sort))))];
+        for engine in engines {
+            assert_eq!(engine.assume(&[goal()]).ask(&negated), expected);
+            assert_eq!(engine.assume(slice::from_ref(&negated)).ask(&goal()), expected);
+        }
+    }
+}
+
+#[test]
+fn a_term_is_a_variable_of_a_rule_only_where_all_its_parts_have_the_sorts_of_the_listed_one() {
+    let tag = |sort| apply(&atom("Tag", "Constructor"), &[nil(sort)], "Elem");
+    let pair = |a: &Typed, b: &Typed| apply(&atom("Pair", "Predicate"), &[a.clone(), b.clone()], "Bool");
+    let z = atom("z", "Elem");
+    let axiom = rule(&[&tag("Ints")], &[], &pair(&tag("Ints"), &tag("Bools")));
+    assert_eq!(derived(slice::from_ref(&axiom), &[], &pair(&z, &z)), Unknown);
+    assert_eq!(derived(slice::from_ref(&axiom), &[], &pair(&z, &tag("Bools"))), True);
+    assert_eq!(derived(slice::from_ref(&axiom), &[], &pair(&z, &tag("Ints"))), Unknown);
 }
 
 #[test]
@@ -180,16 +203,23 @@ fn a_compound_term_that_a_rule_lists_as_a_variable_is_one_wherever_it_occurs() {
     assert_eq!(derived(&[both], &[is_empty(&a)], &goal()), True);
 }
 
+const PLACEHOLDERS: [[&str; 2]; 4] = [["x", "Bool"], ["x", "Ints"], ["y", "Bool"], ["y", "Ints"]];
+
+fn placeholder(number: usize) -> [Typed; 2] {
+    let [name, sort] = PLACEHOLDERS[number];
+    let compound = apply(&atom("Placeholder", "Constructor"), &[atom(name, sort)], sort);
+    [compound, atom(["x of Bool", "x of Ints", "y of Bool", "y of Ints"][number], sort)]
+}
+
 fn random_term(random: &mut Random, depth: usize, has_variables: bool) -> [Typed; 2] {
     let of_sort = random.below(2);
     let sort = ["Bool", "Ints"][of_sort];
-    let spelled = |[same, apart]: [&'static str; 2]| [atom(same, sort), atom(apart, sort)];
     if depth == 0 || random.below(3) == 0 {
-        return spelled(match random.below(if has_variables { 3 } else { 1 }) {
-            0 => ["c", ["c of Bool", "c of Ints"][of_sort]],
-            1 => ["x", ["x of Bool", "x of Ints"][of_sort]],
-            _ => ["y", ["y of Bool", "y of Ints"][of_sort]],
-        });
+        let choice = random.below(if has_variables { 3 } else { 1 });
+        return match choice {
+            0 => [atom("c", sort), atom(["c of Bool", "c of Ints"][of_sort], sort)],
+            _ => placeholder(2 * (choice - 1) + of_sort),
+        };
     }
     let args: Vec<_> = (0..random.below(3)).map(|_| random_term(random, depth - 1, has_variables)).collect();
     let head = |i: usize| atom([["f", "f"], ["f of Bool", "f of Ints"]][i][of_sort], "Constructor");
@@ -209,24 +239,25 @@ fn terms_that_differ_only_in_their_sorts_are_told_apart_as_well_as_terms_with_ot
             .collect();
         let facts: Vec<_> = (0..random.below(5)).map(|_| random_term(&mut random, 2, false)).collect();
         let queries: Vec<_> = (0..6).map(|_| random_term(&mut random, 2, false)).chain(facts.iter().cloned()).collect();
-        let [same, apart] = [["x", "x", "y", "y"], ["x of Bool", "x of Ints", "y of Bool", "y of Ints"]];
-        let answers = [(0, same), (1, apart)].map(|(i, names)| {
-            let sorts = ["Bool", "Ints", "Bool", "Ints"];
-            let variables: Vec<_> = names.into_iter().zip(sorts).map(|(name, sort)| atom(name, sort)).collect();
+        let answers = [0, 1].map(|i| {
+            let variables: Vec<_> = (0..PLACEHOLDERS.len()).map(|number| placeholder(number)[i].clone()).collect();
             let rules = rules.iter().map(|(premises, conclusion)| Rule {
                 variables: variables.clone(),
                 premises: premises.iter().map(|premise| premise[i].clone()).collect(),
                 conclusion: conclusion[i].clone(),
             });
-            let engine = BackwardChaining::new(rules.collect(), Some(atom("Not", "Negation")));
-            let facts: Vec<_> = facts.iter().map(|fact| fact[i].clone()).collect();
-            let session = engine.with_limits(Limits { steps: 1_000 }).assume(&facts);
             let not = atom("Not", "Negation");
+            let engine = BackwardChaining::new(rules.collect(), Some(not.clone())).with_limits(Limits { steps: 1_000 });
+            let facts: Vec<_> = facts.iter().map(|fact| fact[i].clone()).collect();
+            let sessions = [engine.assume(&facts), Lookup::new(Some(not.clone())).assume(&facts)];
             let asked = queries.iter().flat_map(|query| not.apply(&query[i]).into_iter().chain([query[i].clone()]));
-            asked.map(|query| session.ask(&query)).collect::<Vec<_>>()
+            asked.map(|query| sessions.each_ref().map(|session| session.ask(&query))).collect::<Vec<_>>()
         });
         assert_eq!(answers[0], answers[1]);
-        answers[0].iter().for_each(|&answer| counts[answer as usize] += 1);
+        for &[derived, looked_up] in &answers[0] {
+            assert!(looked_up == Unknown || derived == looked_up || derived == True, "{derived:?} {looked_up:?}");
+            counts[derived as usize] += 1;
+        }
     }
     assert!(counts.iter().all(|&count| count > 1_000), "{counts:?}");
 }

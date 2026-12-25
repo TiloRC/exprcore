@@ -20,22 +20,7 @@ struct Interned<S> {
     sort: S,
 }
 
-pub(crate) struct Seen<T: Term> {
-    pub(crate) variables: ComparedInOrder<T, Id>,
-    by_identity: HashMap<usize, (T, Id)>,
-}
-
-impl<T: Term> Default for Seen<T> {
-    fn default() -> Self {
-        Seen { variables: ComparedInOrder::default(), by_identity: HashMap::default() }
-    }
-}
-
-impl<T: Term> Seen<T> {
-    fn variable(&self, term: &T) -> Option<Id> {
-        if self.variables.is_empty() { None } else { self.variables.get(&Hashed::new(term.clone())).copied() }
-    }
-}
+pub(crate) type Seen<T> = HashMap<usize, (T, Id)>;
 
 enum Reading<T> {
     Read(T),
@@ -102,6 +87,29 @@ impl<T: Term> Terms<'_, T> {
         self.intern(node, sort, |terms| parts.iter().all(|&part| terms.is_ground(part)))
     }
 
+    pub(crate) fn replace(&mut self, id: Id, replacements: &mut HashMap<Id, Id>) -> Id {
+        let mut pending = vec![id];
+        while let Some(&next) = pending.last() {
+            if replacements.contains_key(&next) {
+                pending.pop();
+                continue;
+            }
+            let replaced = match self.node(next).clone() {
+                Node::Application(parts, sort) => {
+                    let Some(replaced) = parts.iter().map(|part| replacements.get(part).copied()).collect::<Option<Vec<_>>>()
+                    else {
+                        pending.extend(parts.iter().rev());
+                        continue;
+                    };
+                    self.application(&replaced, sort)
+                }
+                _ => next,
+            };
+            replacements.insert(next, replaced);
+        }
+        replacements[&id]
+    }
+
     pub(crate) fn above<'a>(below: &'a Terms<'a, T>) -> Terms<'a, T> {
         Terms { below: Some(below), start: below.start + below.interned.len(), ..Terms::new() }
     }
@@ -128,12 +136,8 @@ impl<T: Term> Terms<'_, T> {
         while let Some(reading) = pending.pop() {
             let (term, id) = match reading {
                 Reading::Read(term) => {
-                    if let Some(&(_, id)) = seen.by_identity.get(&term.identity()) {
+                    if let Some(&(_, id)) = seen.get(&term.identity()) {
                         read.push(id);
-                        continue;
-                    }
-                    if let Some(variable) = seen.variable(&term) {
-                        read.push(variable);
                         continue;
                     }
                     if let Some(head) = term.head() {
@@ -153,7 +157,7 @@ impl<T: Term> Terms<'_, T> {
                 }
             };
             read.push(id);
-            seen.by_identity.insert(term.identity(), (term, id));
+            seen.insert(term.identity(), (term, id));
         }
         read[0]
     }

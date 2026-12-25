@@ -71,10 +71,6 @@ impl<T: Term, V> ComparedInOrder<T, V> {
         self.entries.push(Entry { key, value, next_with_the_same_hash: None });
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-
     pub(crate) fn terms(&self) -> impl Iterator<Item = &T> {
         self.entries.iter().map(|entry| &entry.key.term)
     }
