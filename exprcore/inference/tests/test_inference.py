@@ -3,11 +3,11 @@ import re
 import pytest
 from exprcore.assumptions import Context
 from exprcore.core import (
-    FunctionKind, Literal, Symbol, declare_constant, declare_function, declare_kind, declare_literal, literal_constant,
-    symbol, symbols,
+    FunctionKind, Symbol, declare_constant, declare_function, declare_kind, declare_literal, literal_constant, symbol,
+    symbols,
 )
 from exprcore.definedness import domain_of
-from exprcore.essentials.booleans import BoolKind, true
+from exprcore.essentials.booleans import BoolKind
 from exprcore.essentials.functions import Lambda
 from exprcore.inference import BackwardChaining, Lookup, implies
 from exprcore.rewriting import rewrite, rule
@@ -347,8 +347,14 @@ def test_a_rule_cannot_contain_a_function_that_takes_a_symbol():
 
 
 def test_a_literal_is_the_same_only_as_a_literal_of_the_same_type():
-    session = Lookup().assume([P(literal_constant(1, Item)), true])
-    assert session.ask(P(literal_constant(1, Item))) is True
-    assert session.ask(P(literal_constant(2, Item))) is None
-    assert session.ask(literal_constant(True, BoolKind)) is True
-    assert isinstance(Item(1), Literal)
+    Mixed = declare_kind("MixedOfInferenceTests")
+    for literal_type in (int, bool, float):
+        declare_literal(literal_type, kind=Mixed)
+    Holds = declare_function("Holds", Mixed, returns=BoolKind)
+    values = [Holds(literal_constant(value, Mixed)) for value in (1, True, 1.0)]
+    assert len({hash(e) for e in values}) == 1
+    for engine in (Lookup(), BackwardChaining([]), BackwardChaining([implies([P(i)], Q(i))])):
+        for fact in values:
+            session = engine.assume([fact])
+            assert [session.ask(e) for e in values] == [True if e is fact else None for e in values]
+            assert session.assume(values).ask(fact) is True
