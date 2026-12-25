@@ -100,8 +100,10 @@ def functions_outside_classes(source):
     """
     >>> functions_outside_classes("pub(crate) fn f(n: u8) -> u8 {\\n    n\\n}\\n\\nimpl E {\\n    fn g() {\\n    }\\n}\\n")
     ['fn f(n: u8) -> u8 {\\n    n\\n}']
+    >>> functions_outside_classes("fn f() -> u8 { 1 }\\nfn g() {\\n}\\n")
+    ['fn f() -> u8 { 1 }', 'fn g() {\\n}']
     """
-    return re.findall(r"^(?:pub\(crate\) )?(fn .*?^\})$", source, re.MULTILINE | re.DOTALL)
+    return re.findall(r"^(?:pub\(crate\) )?(fn (?:[^\n]*\}|.*?^\}))$", source, re.MULTILINE | re.DOTALL)
 
 
 def reachable(arrows, start):
