@@ -35,6 +35,7 @@ exclude = [
     { path = "exprcore/core/src/**/*", format = "wheel" },
     { path = "exprcore/core/target/**/*", format = "wheel" },
     { path = "**/tests/**/*", format = "wheel" },
+    { path = "**/examples/**/*", format = "wheel" },
     { path = "extensions/exprcore_numbers/lean_project/**/*", format = "wheel" },
 ]
 
