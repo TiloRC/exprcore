@@ -132,6 +132,17 @@ def test_an_application_comes_after_one_whose_arguments_it_starts_with():
     assert in_order([Add(x, y, 2), Add(x, y)]) == [Add(x, y), Add(x, y, 2)]
 
 
+def test_the_first_difference_decides_before_literals_that_are_not_ordered():
+    Complex = declare_kind("ComplexAfterADifference")
+    declare_literal(complex, kind=Complex)
+    pair = declare_function("pair", Many(Complex), returns=NumberKind)
+    p, q = symbols("p q", Complex)
+    one, two = literal_constant(1j, Complex), literal_constant(2j, Complex)
+    assert compare_expressions(pair(p, one), pair(q, two, one)) == -1
+    with pytest.raises(ValueError, match="are not ordered by <"):
+        compare_expressions(pair(p, one, q), pair(p, two))
+
+
 class Card(NamedTuple):
     rank: int
     suit: str
@@ -196,6 +207,13 @@ def test_a_nan_asks_for_a_literal_sort_key():
         compare_expressions(literal_constant(float("nan"), Floats), literal_constant(1.0, Floats))
 
 
+def test_two_literals_that_hold_one_nan_compare_equal():
+    Floats = declare_kind("FloatsWithOneNan")
+    declare_literal(float, kind=Floats)
+    nan = float("nan")
+    assert compare_expressions(literal_constant(nan, Floats), literal_constant(nan, Floats)) == 0
+
+
 def test_literals_whose_values_have_no_less_than_ask_for_a_literal_sort_key():
     Complex = declare_kind("ComplexWithNoKey")
     declare_literal(complex, kind=Complex)
@@ -210,6 +228,20 @@ def test_the_error_of_less_than_is_the_cause_of_the_error_that_asks_for_a_litera
     with pytest.raises(ValueError) as raised:
         compare_expressions(literal_constant(2j, Complex), literal_constant(10j, Complex))
     assert "'<' not supported" in str(raised.value.__cause__)
+
+
+class Interrupted:
+    errors = iter([KeyboardInterrupt, TypeError])
+
+    def __lt__(self, other):
+        raise next(self.errors)
+
+
+def test_an_interrupt_during_less_than_is_not_replaced():
+    InterruptedKind = declare_kind("InterruptedKind")
+    declare_literal(Interrupted, kind=InterruptedKind)
+    with pytest.raises(KeyboardInterrupt):
+        compare_expressions(literal_constant(Interrupted(), InterruptedKind), literal_constant(Interrupted(), InterruptedKind))
 
 
 def test_an_int_and_bytes_in_one_kind_ask_for_a_literal_sort_key():

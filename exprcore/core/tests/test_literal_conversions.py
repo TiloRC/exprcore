@@ -1,3 +1,4 @@
+from enum import StrEnum
 from fractions import Fraction
 from pathlib import Path
 
@@ -48,6 +49,16 @@ def test_print_literal_must_return_a_str():
         repr(literal_constant(3, Unprintable))
 
 
+def test_print_literal_may_return_a_subclass_of_str():
+    class Color(StrEnum):
+        RED = "red"
+
+    Shade = declare_kind("Shade")
+    declare_literal(int, kind=Shade, print_literal=lambda value: Color.RED)
+    text = repr(literal_constant(0, Shade))
+    assert text == "red" and type(text) is str
+
+
 def test_print_literal_must_be_a_function():
     message = r"^Broken: print_literal must be a function from the value of a literal to a str, got 'Degrees'$"
     with pytest.raises(TypeError, match=message):
@@ -55,5 +66,6 @@ def test_print_literal_must_be_a_function():
 
 
 def test_the_compiled_core_does_not_mention_fractions():
-    source = Path(__file__).resolve().parent.parent / "core" / "src" / "lib.rs"
-    assert "fraction" not in source.read_text(encoding="utf-8").lower()
+    sources = sorted((Path(__file__).resolve().parent.parent / "src").rglob("*.rs"))
+    assert sources
+    assert [path.name for path in sources if "fraction" in path.read_text(encoding="utf-8").lower()] == []

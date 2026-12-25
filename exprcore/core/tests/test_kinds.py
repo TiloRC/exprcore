@@ -1,3 +1,6 @@
+import subprocess
+import sys
+
 import exprcore_numbers as nr
 import pytest
 from exprcore import core
@@ -16,10 +19,23 @@ x, y = symbols("x y", NumberKind)
 def test_the_core_defines_no_kind_and_no_named_function():
     public = {name for name in dir(core) if not name.startswith("_")}
     assert public == set(core.__all__) == {
-        "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Lambda", "Literal", "LiteralDeclaration",
-        "Many", "Symbol", "accept_plain_values", "accepts_plain_values", "declare_constant", "declare_function",
-        "declare_function_macro", "declare_kind", "declare_kind_family", "declare_literal", "is_lambda",
-        "literal_constant", "literal_declarations", "register", "registration_handler", "set_operator", "symbol", "symbols",
+        "Expr",
+        "FunctionKind",
+        "Kind",
+        "KindFamily",
+        "Literal",
+        "LiteralDeclaration",
+        "Many",
+        "Symbol",
+        "declare_constant",
+        "declare_function",
+        "declare_kind",
+        "declare_kind_family",
+        "declare_literal",
+        "literal_constant",
+        "literal_declarations",
+        "symbol",
+        "symbols",
     }
     assert not any(isinstance(getattr(core, name), (Kind, Expr)) for name in dir(core))
 
@@ -163,3 +179,38 @@ def test_an_argument_must_be_an_expression():
     for value, text in ((1.5, "float: 1.5"), ("x", "str: 'x'"), (NumberKind, "Kind: NumberKind"), (None, "NoneType: None")):
         with pytest.raises(TypeError, match=f"^sin expects NumberKind, got {text}$"):
             nr.sin(value)
+
+
+FINALIZER_THAT_BUILDS_THE_KIND_BEING_BUILT = """
+import gc
+from exprcore.core import FunctionKind, declare_kind, declare_kind_family
+
+class BuildsWhenFreed:
+    def __init__(self, build):
+        self.build, self.itself = build, self
+
+    def __del__(self):
+        built.append(self.build())
+
+built = []
+Family = declare_kind_family("Family")
+for build in (lambda: Family(K), lambda: FunctionKind((K,), K)):
+    for allocations_before_a_collection in range(1, 60):
+        K = declare_kind("K")
+        gc.collect()
+        BuildsWhenFreed(build)
+        gc.set_threshold(allocations_before_a_collection)
+        kind = build()
+        gc.set_threshold(0)
+        gc.collect()
+        assert built.pop() is kind and not built
+print("done")
+"""
+
+
+def test_a_finalizer_may_build_the_kind_that_is_being_built():
+    run = subprocess.run(
+        [sys.executable, "-c", FINALIZER_THAT_BUILDS_THE_KIND_BEING_BUILT],
+        check=True, capture_output=True, text=True, timeout=30,
+    )
+    assert run.stdout == "done\n"

@@ -33,22 +33,17 @@ Every symbol of the replacement must be in the pattern.
 
 """
 
-from exprcore.assumptions import BoolKind
-from exprcore.core import Expr, Kind, Many, accepts_plain_values, is_lambda, literal_constant, literal_declarations
+from exprcore.assumptions import _subexpressions
+from exprcore.core import Expr, Kind, Literal, Many, literal_constant
+from exprcore.essentials.booleans import BoolKind
+from exprcore.essentials.functions import is_lambda
+from exprcore.essentials.registration import _is_declared_function
+from exprcore.essentials.syntax import accepts_plain_values
 
 __all__ = ["Rule", "flat", "is_flat", "is_unordered", "rule", "unordered"]
 
 _unordered = set()
 _flat = set()
-
-
-def _subexpressions(e):
-    stack = [e]
-    while stack:
-        e = stack.pop()
-        yield e
-        if not e.is_atom:
-            stack.extend(reversed((e.head, *e.args)))
 
 
 def _symbols(e):
@@ -76,9 +71,7 @@ class Rule:
                 f"it would match every expression of its kind"
             )
         if not isinstance(replacement, Expr):
-            if not accepts_plain_values(pattern.kind) or not any(
-                type(replacement) is declaration.value_type for declaration in literal_declarations(pattern.kind)
-            ):
+            if isinstance(replacement, Literal) or not accepts_plain_values(pattern.kind):
                 raise TypeError(
                     f"the replacement must be an expression or a value that {pattern.kind!r} accepts, "
                     f"got {type(replacement).__name__}: {replacement!r}"
@@ -135,10 +128,6 @@ class Rule:
 
 def rule(pattern, replacement, when=None, name=None):
     return Rule(pattern, replacement, when=when, name=name)
-
-
-def _is_declared_function(e):
-    return isinstance(e, Expr) and e.is_declared_constant and e.kind.inputs is not None
 
 
 def _check_declared_function(caller, f):

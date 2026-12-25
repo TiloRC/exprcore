@@ -1,5 +1,6 @@
 """
-    >>> from exprcore.core import Lambda, symbol
+    >>> from exprcore.core import symbol
+    >>> from exprcore.essentials.functions import Lambda
     >>> from exprcore_numbers import Add, Mul, NumberKind, Pow
     >>> from exprcore_numbers.calculus import NumberFunction
     >>> Mul.properties
@@ -29,7 +30,9 @@
 """
 
 from exprcore import core
-from exprcore.core import Expr, is_lambda, symbol
+from exprcore.core import Expr, symbol
+from exprcore.essentials.functions import Lambda, is_lambda
+from exprcore.essentials.registration import declare_function_attribute, register, registration_handler
 from exprcore.rewriting import _check_declared_function, _register_order, rule
 
 __all__ = ["Properties", "property_rules", "register_properties"]
@@ -164,7 +167,7 @@ def _repetition_template(F, two_copies):
         raise TypeError(f"the repetition of {F!r} must write 2 copies with the literal 2, got {two_copies!r}")
     count = symbol("copies" if base.name == "count" else "count", literal.kind)
     written = two_copies.head(*(count if argument is literal else base for argument in two_copies.args))
-    return core.Lambda((count, base), written)
+    return Lambda((count, base), written)
 
 
 def _one_copy(F):
@@ -174,7 +177,7 @@ def _one_copy(F):
     Lambda(count, a, a)
     """
     kind = F.kind.output
-    return core.Lambda((symbol("count", kind), symbol("a", kind)), symbol("a", kind))
+    return Lambda((symbol("count", kind), symbol("a", kind)), symbol("a", kind))
 
 
 def _checked_repetition(F, template):
@@ -305,7 +308,8 @@ def register_properties(
         the symbols of applied_to_each, such as IsInteger(n).
 
     >>> from exprcore.assumptions import true
-    >>> from exprcore.core import Many, accept_plain_values, declare_constant, declare_function, declare_kind, symbol
+    >>> from exprcore.core import Many, declare_constant, declare_function, declare_kind, symbol
+    >>> from exprcore.essentials.syntax import accept_plain_values
     >>> from exprcore_numbers import Add, Mul, NumberKind, Pow
     >>> accept_plain_values(NumberKind)
     >>> Word = declare_kind("Word")
@@ -404,10 +408,10 @@ def register_properties(
     _check_declared_function("register_properties", F)
     given = dict(locals())
     del given["F"]
-    core.register(F, properties=Properties(**given))
+    register(F, properties=Properties(**given))
 
 
-@core.registration_handler("properties")
+@registration_handler("properties")
 def _register_properties(F, properties, undo):
     if not isinstance(properties, Properties):
         raise TypeError(f"expected Properties, got {properties!r}")
@@ -438,7 +442,7 @@ def _properties_of(F):
     return _properties_of_function.get(F, _no_properties)
 
 
-core._set_function_attribute("properties", _properties_of, declared_only=False)
+declare_function_attribute("properties", _properties_of, declared_only=False)
 
 
 def property_rules(F):
