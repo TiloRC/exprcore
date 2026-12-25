@@ -2,11 +2,10 @@ import operator
 import re
 
 import pytest
-from exprcore.core import (
-    Lambda, Many, declare_function, declare_function_macro, declare_kind, declare_literal, literal_constant, symbol, symbols,
-)
+from exprcore.core import Many, declare_function, declare_kind, declare_literal, literal_constant, symbol, symbols
 from exprcore.essentials.booleans import BoolKind
 from exprcore.essentials.context import CExpr, Context, extend, map
+from exprcore.essentials.functions import Lambda, declare_function_macro
 from exprcore_numbers import Add, Gt, Lt, NumberKind, Pow, sin
 
 x, y = symbols("x y", NumberKind)
