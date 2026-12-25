@@ -29,9 +29,11 @@ pub trait Term: Clone + Eq + Hash + Send + Sync + 'static {
 
 pub trait Engine<T: Term>: Send + Sync {
     fn assume(&self, facts: &[T]) -> Box<dyn Session<T>>;
+    fn for_each_term(&self, visit: &mut dyn FnMut(&T));
 }
 
 pub trait Session<T: Term>: Send + Sync {
     fn ask(&self, query: &T) -> Answer;
     fn assume(&self, more: &[T]) -> Box<dyn Session<T>>;
+    fn for_each_term(&self, visit: &mut dyn FnMut(&T));
 }

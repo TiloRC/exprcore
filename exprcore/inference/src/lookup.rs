@@ -18,6 +18,10 @@ impl<T: Term> Engine<T> for Lookup<T> {
         let nothing = LookupSession { negation: self.negation.clone(), holds: HashSet::new(), fails: HashSet::new() };
         nothing.assume(facts)
     }
+
+    fn for_each_term(&self, visit: &mut dyn FnMut(&T)) {
+        self.negation.iter().for_each(visit);
+    }
 }
 
 #[derive(Clone)]
@@ -59,5 +63,10 @@ impl<T: Term> Session<T> for LookupSession<T> {
             session.holds.insert(Hashed::new(fact.clone()));
         }
         Box::new(session)
+    }
+
+    fn for_each_term(&self, visit: &mut dyn FnMut(&T)) {
+        let facts = self.holds.iter().chain(&self.fails).map(Hashed::term);
+        self.negation.iter().chain(facts).for_each(visit);
     }
 }

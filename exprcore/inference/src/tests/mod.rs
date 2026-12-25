@@ -1,4 +1,5 @@
 mod backward_chaining;
+mod kept_terms;
 mod lookup;
 mod random_rules;
 mod toy;

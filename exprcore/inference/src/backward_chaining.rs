@@ -115,6 +115,10 @@ impl<T: Term> Engine<T> for BackwardChaining<T> {
     fn assume(&self, facts: &[T]) -> Box<dyn Session<T>> {
         Box::new(BackwardChainingSession { knowledge: self.knowledge.with(facts) })
     }
+
+    fn for_each_term(&self, visit: &mut dyn FnMut(&T)) {
+        self.knowledge.terms.for_each_atom(visit);
+    }
 }
 
 struct BackwardChainingSession<T: 'static> {
@@ -140,5 +144,9 @@ impl<T: Term> Session<T> for BackwardChainingSession<T> {
 
     fn assume(&self, more: &[T]) -> Box<dyn Session<T>> {
         Box::new(BackwardChainingSession { knowledge: self.knowledge.with(more) })
+    }
+
+    fn for_each_term(&self, visit: &mut dyn FnMut(&T)) {
+        self.knowledge.terms.for_each_atom(visit);
     }
 }

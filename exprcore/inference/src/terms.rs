@@ -100,6 +100,10 @@ impl<T: Term> Terms<'_, T> {
         })
     }
 
+    pub(crate) fn for_each_atom(&self, visit: &mut dyn FnMut(&T)) {
+        self.atoms.keys().map(Hashed::term).for_each(visit);
+    }
+
     pub(crate) fn read(&mut self, term: T, seen: &mut Seen<T>) -> Id {
         let mut read = Vec::new();
         let mut pending = vec![Reading::Read(term)];
