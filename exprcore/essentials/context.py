@@ -139,7 +139,7 @@ class CExpr(_Unchangeable):
         ...
     TypeError: CExpr expects an expression, got CExpr: CExpr(x, Context(p))
 
-    Functions, macros and operators keep the context when every operand is a CExpr and their contexts are ==.
+    Functions, macros and operators keep the context of the first CExpr, and refuse a bare expression or a different context beside it.
 
     >>> Pair = declare_function("Pair", Item, Item, returns=Item)
     >>> set_operator(Pair, "+")
