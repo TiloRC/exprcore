@@ -84,3 +84,33 @@ def test_the_evaluator_must_be_callable():
     Broken = declare_function("Broken", start, returns=Hours)
     with pytest.raises(TypeError, match=r"^the evaluator for Broken must be callable, got 3$"):
         register_literal_evaluator(Broken, 3)
+
+
+@pytest.mark.parametrize("parameters, count, takes", [
+    ((), 1, "0"),
+    ((Hours,), 0, "1"),
+    ((Hours, Hours), 1, "2"),
+    ((Hours, Hours), 3, "2"),
+    ((Hours, Many(Hours)), 0, "at least 1"),
+    ((BoolKind, Hours, Many(Hours)), 1, "at least 2"),
+])
+@pytest.mark.parametrize("has_an_evaluator", [True, False])
+def test_evaluate_literals_refuses_a_wrong_number_of_arguments(parameters, count, takes, has_an_evaluator):
+    Counted = declare_function("Counted", *parameters, returns=Hours)
+    if has_an_evaluator:
+        register_literal_evaluator(Counted, lambda *args: pytest.fail("called the evaluator"))
+    with pytest.raises(TypeError, match=rf"^evaluate_literals of Counted takes {takes} arguments, got {count}$"):
+        evaluate_literals(Counted, [Hours(1)] * count)
+
+
+def test_evaluate_literals_takes_any_number_of_arguments_for_the_run_after_the_fixed_ones():
+    Shift = declare_function("Shift", BoolKind, Many(Hours), returns=Hours)
+    register_literal_evaluator(Shift, lambda forward, *hours: Hours(len(hours)))
+    for hours in ([], [Hours(1)], [Hours(1), Hours(2)]):
+        assert evaluate_literals(Shift, [BoolKind(True), *hours]) == Hours(len(hours))
+    for args, kind, got in [
+        ([Hours(1)], "BoolKind", r"HoursOnAClock\(1\)"),
+        ([BoolKind(True), Hours(1), BoolKind(True)], "HoursOnAClock", r"BoolKind\(True\)"),
+    ]:
+        with pytest.raises(TypeError, match=rf"^evaluate_literals of Shift expects a literal of {kind}, got {got}$"):
+            evaluate_literals(Shift, args)

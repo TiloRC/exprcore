@@ -235,10 +235,13 @@ def evaluate_literals(head, args):
     if not _is_declared_function(head):
         raise TypeError(f"evaluate_literals expects a declared function, got {head!r}")
     inputs = head.kind.inputs
+    has_run = bool(inputs) and inputs[-1].family is Many
+    fixed = len(inputs) - has_run
+    if len(args) < fixed or len(args) > fixed and not has_run:
+        takes = f"at least {fixed}" if has_run else fixed
+        raise TypeError(f"evaluate_literals of {head!r} takes {takes} arguments, got {len(args)}")
     for position, arg in enumerate(args):
-        kind = inputs[min(position, len(inputs) - 1)] if inputs else None
-        if kind is not None and kind.family is Many:
-            kind = kind.params[0]
+        kind = inputs[position] if position < fixed else inputs[-1].params[0]
         if not (isinstance(arg, Literal) and arg.kind is kind):
             raise TypeError(f"evaluate_literals of {head!r} expects a literal of {kind!r}, got {arg!r}")
     evaluator = _literal_evaluators.get(head)
