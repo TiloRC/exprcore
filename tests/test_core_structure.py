@@ -8,6 +8,7 @@ import pytest
 SOURCES = Path(__file__).resolve().parent.parent / "exprcore" / "core" / "src"
 ROOT_MODULE = "lib"
 HELPERS_ANY_MODULE_MAY_USE = "support"
+INTERNAL_EXAMPLES = "internal_examples"
 ARROWS_OF_ISSUE_182 = {
     ("literals", "kinds"),
     ("expr", "kinds"),
@@ -123,7 +124,13 @@ def reachable(arrows, start):
 
 
 def modules():
-    return {path.stem: path.read_text(encoding="utf-8") for path in sorted(SOURCES.rglob("*.rs"))}
+    return {path.stem: path.read_text(encoding="utf-8") for path in sorted(SOURCES.glob("*.rs"))}
+
+
+def internal_examples():
+    found = {path.stem: path.read_text(encoding="utf-8") for path in sorted((SOURCES / INTERNAL_EXAMPLES).glob("*.rs"))}
+    assert set(re.findall(r"^mod (\w+);$", found.pop("mod"), re.MULTILINE)) == set(found)
+    return found
 
 
 def module_graph():
@@ -138,8 +145,17 @@ def test_the_table_names_every_module_of_the_crate():
     drawn = {module for arrow in ARROWS_OF_ISSUE_182 | ARROWS_ISSUE_182_DOES_NOT_DRAW.keys() for module in arrow}
     found = modules()
     assert set(found) == drawn | {ROOT_MODULE, HELPERS_ANY_MODULE_MAY_USE}
-    assert {path.parent for path in SOURCES.rglob("*.rs")} == {SOURCES}
-    assert set(re.findall(r"^mod (\w+);$", found[ROOT_MODULE], re.MULTILINE)) == set(found) - {ROOT_MODULE}
+    assert {path.parent for path in SOURCES.rglob("*.rs")} == {SOURCES, SOURCES / INTERNAL_EXAMPLES}
+    assert set(re.findall(r"^mod (\w+);$", found[ROOT_MODULE], re.MULTILINE)) == set(found) - {ROOT_MODULE} | {INTERNAL_EXAMPLES}
+    assert "#[cfg(test)]\nmod internal_examples;\n" in found[ROOT_MODULE]
+
+
+@pytest.mark.parametrize("module", sorted(internal_examples()))
+def test_an_internal_example_imports_only_its_module_and_the_modules_that_one_imports(module):
+    arrows = ARROWS_OF_ISSUE_182 | ARROWS_ISSUE_182_DOES_NOT_DRAW.keys()
+    assert module in modules()
+    assert imported_names(internal_examples()[module]).keys() <= {module} | reachable(arrows, module)
+    assert paths_outside_the_imports(internal_examples()[module]) == []
 
 
 @pytest.mark.parametrize("module", sorted(modules().keys() - {ROOT_MODULE}))
