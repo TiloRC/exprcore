@@ -103,5 +103,7 @@ def test_a_domain_can_be_a_deep_condition():
     f, g = (declare_function(name, x, returns=NumberKind) for name in "fg")
     register_domain(f, Ne(e, x))
     assert f.domain == Ne(e, x)
+    assert domain_of(f(x)) == Ne(e, x) and domain_of(f(y)) != Ne(e, x)
+    assert domain_of(f(y)).args[1] is y and domain_of(f(e)).args[1] is e
     with pytest.raises(ValueError, match="^the domain of g mentions y, which is not one of its parameters$"):
         register_domain(g, Ne(e, y))

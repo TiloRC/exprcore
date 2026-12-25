@@ -24,7 +24,7 @@ A condition holds when ask returns True for it.
     (Mul(x, Pow(x, -1)), 1)
 """
 
-from exprcore.assumptions import _has_a_value, _holds
+from exprcore.assumptions import _has_a_value, _holds, _substitute
 from exprcore.core import Expr
 from exprcore.essentials.functions import is_lambda
 from exprcore.essentials.registration import _is_declared_function
@@ -147,11 +147,3 @@ def _match_unordered(patterns, args, bindings, used):
         if i not in used:
             for new in _match(patterns[0], arg, bindings):
                 yield from _match_unordered(patterns[1:], args, new, used + (i,))
-
-
-def _substitute(e, bindings):
-    if e.is_symbol:
-        return bindings.get(e, e)
-    if e.is_atom:
-        return e
-    return _substitute(e.head, bindings)(*(_substitute(arg, bindings) for arg in e.args))

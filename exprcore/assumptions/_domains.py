@@ -151,15 +151,23 @@ def domain_of(e):
     if e.head not in _domains:
         return None
     condition, parameters = _domains[e.head]
-    return _replace(condition, dict(zip(parameters, e.args)))
+    return _substitute(condition, dict(zip(parameters, e.args)))
 
 
-def _replace(e, replacements):
-    if e.is_symbol:
-        return replacements.get(e, e)
-    if e.is_atom:
-        return e
-    return _replace(e.head, replacements)(*(_replace(arg, replacements) for arg in e.args))
+def _substitute(e, replacements):
+    pending, built = [(e, False)], []
+    while pending:
+        e, parts_are_built = pending.pop()
+        if parts_are_built:
+            start = len(built) - len(e.args) - 1
+            head, *args = built[start:]
+            built[start:] = [head(*args)]
+        elif e.is_atom:
+            built.append(replacements.get(e, e) if e.is_symbol else e)
+        else:
+            pending.append((e, True))
+            pending.extend((part, False) for part in reversed((e.head, *e.args)))
+    return built.pop()
 
 
 def register_literal_evaluator(head, evaluator):
