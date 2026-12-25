@@ -4,6 +4,7 @@ use std::iter::once;
 use crate::backward_chaining::{Facts, Rules};
 use crate::terms::{Id, Terms};
 use crate::unification::{OutOfSteps, Steps, Substitution};
+use crate::Term;
 
 struct Goal {
     term: Id,
@@ -23,7 +24,7 @@ enum Task {
     Resume { derivation: usize, answer: Id },
 }
 
-pub(crate) struct Search<'s, 't, T> {
+pub(crate) struct Search<'s, 't, T: Term> {
     terms: &'s mut Terms<'t, T>,
     rules: &'s Rules,
     facts: &'s Facts,
@@ -35,7 +36,7 @@ pub(crate) struct Search<'s, 't, T> {
     tasks: VecDeque<Task>,
 }
 
-impl<'s, 't, T> Search<'s, 't, T> {
+impl<'s, 't, T: Term> Search<'s, 't, T> {
     pub(crate) fn new(terms: &'s mut Terms<'t, T>, rules: &'s Rules, facts: &'s Facts, steps: &'s mut Steps) -> Self {
         Search {
             terms,

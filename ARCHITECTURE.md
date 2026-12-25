@@ -135,7 +135,7 @@ flowchart TD
     macros --> application
     plain_values --> literal_constants
     operators -.->|accepted kinds| plain_values
-    inference -.-> expr & crate
+    inference -.-> application & crate
     operators ==>|hook for inequalities| expr
     plain_values ==>|hook for conversion| application
     classDef added fill:#fef3c7,stroke:#d97706,color:#78350f

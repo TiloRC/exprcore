@@ -3,8 +3,8 @@ import re
 import pytest
 from exprcore.assumptions import Context
 from exprcore.core import (
-    FunctionKind, Literal, declare_constant, declare_function, declare_kind, declare_literal, literal_constant, symbol,
-    symbols,
+    FunctionKind, Literal, Symbol, declare_constant, declare_function, declare_kind, declare_literal, literal_constant,
+    symbol, symbols,
 )
 from exprcore.definedness import domain_of
 from exprcore.essentials.booleans import BoolKind, true
@@ -133,14 +133,60 @@ def test_a_rule_without_premises_always_holds():
     assert session.ask(Precedes(following(k), k)) is None
 
 
-def test_a_function_symbol_stands_only_for_functions_of_its_kind():
-    Defined = declare_function("Defined", Item, returns=BoolKind)
-    of_an_other = declare_function("of_an_other", Other, returns=Item)
-    f = symbol("f", FunctionKind((Item,), Item))
-    session = BackwardChaining([implies([], Defined(f(i)))]).assume([])
-    assert session.ask(Defined(following(k))) is True
-    assert session.ask(Defined(symbol("g", f.kind)(k))) is True
-    assert session.ask(Defined(of_an_other(symbol("o", Other)))) is None
+def test_a_symbol_that_is_a_whole_conclusion_stands_only_for_expressions_of_its_kind():
+    for engine in (BackwardChaining([implies([], i)]), BackwardChaining([implies([p], i)], negation=Not)):
+        session = engine.assume([p])
+        assert session.ask(k) is True and session.ask(following(k)) is True
+        assert session.ask(q) is None and session.ask(P(k)) is None and session.ask(symbol("i", Other)) is None
+    contradiction = BackwardChaining([implies([p], q)], negation=Not).assume([p])
+    assert contradiction.ask(P(k)) is True and contradiction.ask(k) is None
+
+
+def test_a_symbol_that_is_a_whole_premise_stands_only_for_expressions_of_its_kind():
+    engine = BackwardChaining([implies([i], p)])
+    assert engine.assume([k]).ask(p) is True and engine.assume([following(k)]).ask(p) is True
+    assert engine.assume([q]).ask(p) is None and engine.assume([P(k)]).ask(p) is None
+
+
+def test_a_symbol_bound_through_another_symbol_stands_only_for_expressions_of_its_kind():
+    engine = BackwardChaining([implies([], Precedes(i, i)), implies([Precedes(j, m), m], p)])
+    assert engine.assume([k]).ask(p) is True
+    assert engine.assume([q]).ask(p) is None
+    assert engine.assume([symbol("j", Other)]).ask(p) is None
+
+
+@pytest.mark.parametrize("part", [
+    pytest.param(lambda f: P(f(i)), id="head"),
+    pytest.param(lambda f: declare_function("Has", f.kind, returns=BoolKind)(f), id="argument"),
+    pytest.param(lambda f: f, id="whole"),
+])
+def test_a_rule_cannot_contain_a_symbol_for_a_function(part):
+    e = part(symbol("f", following.kind))
+    message = (
+        "a rule cannot contain f yet: f is a symbol of FunctionKind((ItemOfInferenceTests,), ItemOfInferenceTests), "
+        "and a symbol of a rule cannot stand for a function"
+    )
+    for premises, conclusion in (([p, e], q), ([p], e)):
+        with raises(message, ValueError):
+            implies(premises, conclusion)
+    assert BackwardChaining([]).assume([e]).ask(e) is True
+
+
+def test_a_proof_does_not_apply_a_function_that_takes_a_symbol_to_anything_else():
+    At = declare_function("At", Symbol(Item), returns=BoolKind)
+    f = symbol("f", At.kind)
+    with pytest.raises(ValueError, match="^a rule cannot contain f yet: "):
+        implies([f(i)], f(following(i)))
+    session = BackwardChaining([implies([p], Not(q))], negation=At).assume([At(k), p])
+    assert session.ask(k) is False
+    assert session.ask(following(k)) is None and session.ask(q) is None
+
+
+def test_a_function_is_the_head_only_of_what_it_is_applied_to():
+    Has = declare_function("Has", following.kind, returns=BoolKind)
+    session = BackwardChaining([implies([P(i)], Has(following)), implies([Has(following)], P(following(i)))]).assume([P(k)])
+    assert session.ask(Has(following)) is True and session.ask(P(following(following(m)))) is True
+    assert session.ask(P(symbol("g", following.kind)(k))) is None
 
 
 def test_a_negation_can_be_an_expression_that_is_not_declared():

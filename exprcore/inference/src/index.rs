@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use crate::terms::{Id, Node, Terms};
+use crate::Term;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct Shape {
@@ -8,7 +9,7 @@ struct Shape {
     length: usize,
 }
 
-fn shape_of<T>(terms: &Terms<'_, T>, id: Id) -> Option<Shape> {
+fn shape_of<T: Term>(terms: &Terms<'_, T>, id: Id) -> Option<Shape> {
     let (head, length) = match terms.node(id) {
         Node::Application(parts) => (parts[0], parts.len()),
         _ => (id, 0),
@@ -24,7 +25,7 @@ pub(crate) struct Index {
 }
 
 impl Index {
-    pub(crate) fn add<T>(&mut self, terms: &Terms<'_, T>, id: Id) {
+    pub(crate) fn add<T: Term>(&mut self, terms: &Terms<'_, T>, id: Id) {
         let positions = match shape_of(terms, id) {
             Some(shape) => self.shaped.entry(shape).or_default(),
             None => &mut self.shapeless,
@@ -33,7 +34,7 @@ impl Index {
         self.count += 1;
     }
 
-    pub(crate) fn may_unify<T>(&self, terms: &Terms<'_, T>, id: Id) -> Vec<usize> {
+    pub(crate) fn may_unify<T: Term>(&self, terms: &Terms<'_, T>, id: Id) -> Vec<usize> {
         let Some(shape) = shape_of(terms, id) else {
             return (0..self.count).collect();
         };

@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::terms::{Id, Node, Terms};
+use crate::Term;
 
 pub(crate) struct OutOfSteps;
 
@@ -33,7 +34,7 @@ struct Scoped {
 }
 
 impl Scoped {
-    fn new<T>(terms: &Terms<'_, T>, id: Id, scope: Scope) -> Self {
+    fn new<T: Term>(terms: &Terms<'_, T>, id: Id, scope: Scope) -> Self {
         Scoped { id, scope: if terms.is_ground(id) { Scope::Ground } else { scope } }
     }
 }
@@ -58,7 +59,7 @@ impl Substitution {
         Ok(term)
     }
 
-    fn occurs<T>(
+    fn occurs<T: Term>(
         &self,
         terms: &Terms<'_, T>,
         variable: Scoped,
@@ -81,7 +82,7 @@ impl Substitution {
         Ok(false)
     }
 
-    pub(crate) fn unify<T>(
+    pub(crate) fn unify<T: Term>(
         &mut self,
         terms: &Terms<'_, T>,
         left: Id,
@@ -99,8 +100,8 @@ impl Substitution {
                 return Ok(false);
             }
             let (variable, term) = match (terms.node(a.id), terms.node(b.id)) {
-                (Node::Variable(_), _) => (a, b),
-                (_, Node::Variable(_)) => (b, a),
+                (Node::Variable(..), _) => (a, b),
+                (_, Node::Variable(..)) => (b, a),
                 (Node::Application(x), Node::Application(y)) if x.len() == y.len() => {
                     if unified.insert((a, b)) {
                         pending.extend(x.iter().zip(y.iter()).rev().map(|(&x, &y)| {
@@ -111,7 +112,7 @@ impl Substitution {
                 }
                 _ => return Ok(false),
             };
-            if self.occurs(terms, variable, term, steps)? {
+            if terms.sort(variable.id) != terms.sort(term.id) || self.occurs(terms, variable, term, steps)? {
                 return Ok(false);
             }
             self.bindings.insert(variable, term);
@@ -119,7 +120,7 @@ impl Substitution {
         Ok(true)
     }
 
-    pub(crate) fn instantiate<T>(
+    pub(crate) fn instantiate<T: Term>(
         &self,
         terms: &mut Terms<'_, T>,
         ids: impl DoubleEndedIterator<Item = Id>,
@@ -150,11 +151,11 @@ impl Substitution {
                         continue;
                     }
                     variables += 1;
-                    (term, terms.variable(variables - 1))
+                    (term, terms.variable(variables - 1, terms.sort(term.id).clone()))
                 }
                 Building::Build(term, count) => {
                     let parts = results.split_off(results.len() - count);
-                    (term, terms.application(&parts))
+                    (term, terms.application(&parts, terms.sort(term.id).clone()))
                 }
             };
             results.push(id);

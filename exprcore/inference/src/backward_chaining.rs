@@ -1,10 +1,10 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::hashed::Hashed;
 use crate::index::Index;
 use crate::search::Search;
-use crate::terms::{Id, Node, Terms};
+use crate::terms::{Id, Node, Seen, Terms};
 use crate::unification::{OutOfSteps, Steps};
 use crate::{Answer, Engine, Session, Term};
 
@@ -45,11 +45,17 @@ pub(crate) struct Facts {
 }
 
 #[derive(Clone)]
-struct Knowledge<T: 'static> {
+struct Negation<T> {
+    term: T,
+    id: Id,
+}
+
+#[derive(Clone)]
+struct Knowledge<T: Term> {
     terms: Terms<'static, T>,
     rules: Arc<Rules>,
     facts: Facts,
-    negation: Option<Id>,
+    negation: Option<Negation<T>>,
     limits: Limits,
 }
 
@@ -57,7 +63,7 @@ impl<T: Term> Knowledge<T> {
     fn with(&self, more: &[T]) -> Self {
         let mut extended = self.clone();
         let Knowledge { terms, facts, .. } = &mut extended;
-        let mut seen = HashMap::new();
+        let mut seen = Seen::new();
         for fact in more {
             let id = terms.read(fact.clone(), &mut seen);
             if facts.known.insert(id) {
@@ -68,19 +74,24 @@ impl<T: Term> Knowledge<T> {
         extended
     }
 
-    fn opposites(&self, terms: &mut Terms<'_, T>, query: Id) -> Vec<Id> {
-        let Some(negation) = self.negation else {
+    fn opposites(&self, terms: &mut Terms<'_, T>, seen: &mut Seen<T>, query: &T, id: Id) -> Vec<Id> {
+        let Some(negation) = &self.negation else {
             return Vec::new();
         };
-        let negated = match terms.node(query) {
-            Node::Application(parts) if parts.len() == 2 && parts[0] == negation => Some(parts[1]),
+        let negated = match terms.node(id) {
+            Node::Application(parts) if parts.len() == 2 && parts[0] == negation.id => Some(parts[1]),
             _ => None,
         };
-        [terms.application(&[negation, query])].into_iter().chain(negated).collect()
+        negation.term.apply(query).map(|negation| terms.read(negation, seen)).into_iter().chain(negated).collect()
+    }
+
+    fn for_each_term(&self, visit: &mut dyn FnMut(&T)) {
+        self.negation.iter().for_each(|negation| visit(&negation.term));
+        self.terms.for_each_atom(visit);
     }
 }
 
-pub struct BackwardChaining<T: 'static> {
+pub struct BackwardChaining<T: Term> {
     knowledge: Knowledge<T>,
 }
 
@@ -89,17 +100,17 @@ impl<T: Term> BackwardChaining<T> {
         let mut terms = Terms::new();
         let mut interned = Rules::default();
         for Rule { variables, premises, conclusion } in rules {
-            let mut seen: HashMap<_, _> = variables
-                .into_iter()
-                .enumerate()
-                .map(|(number, variable)| (Hashed::new(variable), terms.variable(number)))
-                .collect();
+            let mut seen = Seen::new();
+            for (number, variable) in variables.into_iter().enumerate() {
+                let id = terms.variable(number, variable.sort());
+                seen.insert(Hashed::new(variable), id);
+            }
             let conclusion = terms.read(conclusion, &mut seen);
             let premises = premises.into_iter().map(|premise| terms.read(premise, &mut seen)).collect();
             interned.by_conclusion.add(&terms, conclusion);
             interned.rules.push(InternedRule { conclusion, premises });
         }
-        let negation = negation.map(|negation| terms.read(negation, &mut HashMap::new()));
+        let negation = negation.map(|term| Negation { id: terms.read(term.clone(), &mut Seen::new()), term });
         let limits = Limits::default();
         let knowledge = Knowledge { terms, rules: Arc::new(interned), facts: Facts::default(), negation, limits };
         BackwardChaining { knowledge }
@@ -117,11 +128,11 @@ impl<T: Term> Engine<T> for BackwardChaining<T> {
     }
 
     fn for_each_term(&self, visit: &mut dyn FnMut(&T)) {
-        self.knowledge.terms.for_each_atom(visit);
+        self.knowledge.for_each_term(visit);
     }
 }
 
-struct BackwardChainingSession<T: 'static> {
+struct BackwardChainingSession<T: Term> {
     knowledge: Knowledge<T>,
 }
 
@@ -129,14 +140,15 @@ impl<T: Term> Session<T> for BackwardChainingSession<T> {
     fn ask(&self, query: &T) -> Answer {
         let Knowledge { terms, rules, facts, limits, .. } = &self.knowledge;
         let mut terms = Terms::above(terms);
-        let query = terms.read(query.clone(), &mut HashMap::new());
+        let mut seen = Seen::new();
         let mut steps = Steps::new(limits.steps);
-        match Search::new(&mut terms, rules, facts, &mut steps).derives(query) {
+        let goal = terms.read(query.clone(), &mut seen);
+        match Search::new(&mut terms, rules, facts, &mut steps).derives(goal) {
             Ok(true) => return Answer::True,
             Ok(false) => {}
             Err(OutOfSteps) => return Answer::Unknown,
         }
-        for opposite in self.knowledge.opposites(&mut terms, query) {
+        for opposite in self.knowledge.opposites(&mut terms, &mut seen, query, goal) {
             if let Ok(true) = Search::new(&mut terms, rules, facts, &mut steps).derives(opposite) {
                 return Answer::False;
             }
@@ -149,6 +161,6 @@ impl<T: Term> Session<T> for BackwardChainingSession<T> {
     }
 
     fn for_each_term(&self, visit: &mut dyn FnMut(&T)) {
-        self.knowledge.terms.for_each_atom(visit);
+        self.knowledge.for_each_term(visit);
     }
 }

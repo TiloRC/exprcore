@@ -13,12 +13,20 @@ struct Parts {
 struct Counted(Arc<Parts>);
 
 impl Term for Counted {
+    type Sort = ();
+
     fn head(&self) -> Option<Self> {
         self.0.head_and_args.first().cloned()
     }
 
     fn args(&self) -> Vec<Self> {
         self.0.head_and_args[1..].to_vec()
+    }
+
+    fn sort(&self) {}
+
+    fn apply(&self, arg: &Self) -> Option<Self> {
+        Some(apply(self, arg))
     }
 }
 

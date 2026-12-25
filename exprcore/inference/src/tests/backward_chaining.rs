@@ -190,6 +190,66 @@ fn a_variable_can_be_the_head_of_an_application_or_a_whole_conclusion() {
     assert_eq!(session.assume(&[atom("absurd")]).ask(&call("k", [&x])), True);
 }
 
+fn rule_about(variables: &[&Toy], premises: &[&Toy], conclusion: &Toy) -> Rule<Toy> {
+    Rule {
+        variables: variables.iter().copied().cloned().collect(),
+        premises: premises.iter().copied().cloned().collect(),
+        conclusion: conclusion.clone(),
+    }
+}
+
+#[test]
+fn a_variable_that_is_a_whole_premise_or_a_whole_conclusion_stands_only_for_terms_of_its_sort() {
+    let [item, fact, other_fact, goal, other_goal] = ["i:Item", "x:Item", "x:Other", "g:Item", "g:Other"].map(atom);
+    let everything = session(&[rule_about(&[&item], &[], &item)], &[]);
+    assert_eq!([&goal, &other_goal].map(|e| everything.ask(e)), [True, Unknown]);
+    let from_a_fact = engine(&[rule_about(&[&item], &[&item], &other_goal)]);
+    assert_eq!([&fact, &other_fact].map(|e| from_a_fact.assume(slice::from_ref(e)).ask(&other_goal)), [True, Unknown]);
+}
+
+#[test]
+fn a_variable_in_an_argument_stands_only_for_terms_of_its_sort() {
+    let [item, fact, other_fact] = ["i:Item", "x:Item", "x:Other"].map(atom);
+    let applied = call("f:Item", [&other_fact]);
+    let session = session(&[rule_about(&[&item], &[&p(&item)], &q(&item))], &[p(&fact), p(&other_fact), p(&applied)]);
+    assert_eq!([&fact, &other_fact, &applied].map(|e| session.ask(&q(e))), [True, Unknown, True]);
+}
+
+#[test]
+fn a_variable_keeps_its_sort_when_it_is_bound_to_another_variable() {
+    let [i, j, k] = ["i:Item", "j:Item", "k:Other"].map(atom);
+    let [fact, other_fact, goal] = ["x:Item", "x:Other", "goal"].map(atom);
+    let same = |a, b| call("Same", [a, b]);
+    let reflexive = |e| rule_about(&[e], &[], &same(e, e));
+    let through = rule_about(&[&i, &j], &[&same(&i, &j), &p(&j)], &goal);
+    let mixed = rule_about(&[&i, &k], &[&same(&i, &k)], &goal);
+    for (rules, expected) in [
+        ([reflexive(&i), through.clone()], [True, Unknown]),
+        ([reflexive(&k), through], [Unknown, Unknown]),
+        ([reflexive(&i), mixed.clone()], [Unknown, Unknown]),
+        ([reflexive(&k), mixed], [Unknown, Unknown]),
+    ] {
+        assert_eq!([&fact, &other_fact].map(|e| session(&rules, &[p(e)]).ask(&goal)), expected);
+    }
+}
+
+#[test]
+fn questions_that_differ_only_in_the_sort_of_a_variable_are_answered_apart() {
+    let [item, other, fact, goal, never] = ["i:Item", "i:Other", "x:Other", "goal", "never"].map(atom);
+    let rules = [rule_about(&[&item], &[&p(&item), &never], &goal), rule_about(&[&other], &[&p(&other)], &goal)];
+    assert_eq!(session(&rules, &[p(&fact)]).ask(&goal), True);
+}
+
+#[test]
+fn the_negation_is_derived_only_for_a_query_that_it_applies_to() {
+    let [v, item, absurd] = ["v", "x:Item", "absurd"].map(atom);
+    let session = session(&[rule_about(&[&v], &[&absurd], &not(&v)), implies(&[], absurd.clone())], &[]);
+    assert_eq!(session.ask(&atom("x")), False);
+    assert_eq!(session.ask(&item), Unknown);
+    let everything = engine(&[rule_about(&[&v], &[], &v)]).assume(&[]);
+    assert_eq!([atom("x"), item].map(|e| everything.ask(&e)), [True, Unknown]);
+}
+
 #[test]
 fn a_variable_is_never_matched_with_a_term_that_contains_it() {
     let (a, b) = (atom("a"), atom("b"));

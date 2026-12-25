@@ -76,6 +76,8 @@ fn shape(term: &Toy) -> Shape {
 }
 
 impl Term for Toy {
+    type Sort = String;
+
     fn head(&self) -> Option<Self> {
         count(|calls| calls.head += 1);
         match shape(self) {
@@ -90,6 +92,20 @@ impl Term for Toy {
             Shape::Atom(_) => Vec::new(),
             Shape::Application(parts) => parts[1..].iter().copied().map(Toy).collect(),
         }
+    }
+
+    fn sort(&self) -> String {
+        let mut term = self.clone();
+        loop {
+            match shape(&term) {
+                Shape::Atom(name) => return name.split_once(':').map_or("", |(_, sort)| sort).to_string(),
+                Shape::Application(parts) => term = Toy(parts[0]),
+            }
+        }
+    }
+
+    fn apply(&self, arg: &Self) -> Option<Self> {
+        (self.sort() == arg.sort()).then(|| apply(self, [arg]))
     }
 }
 

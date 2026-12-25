@@ -23,8 +23,12 @@ pub enum Answer {
 }
 
 pub trait Term: Clone + Eq + Hash + Send + Sync + 'static {
+    type Sort: Clone + Eq + Hash + Send + Sync + 'static;
+
     fn head(&self) -> Option<Self>;
     fn args(&self) -> Vec<Self>;
+    fn sort(&self) -> Self::Sort;
+    fn apply(&self, arg: &Self) -> Option<Self>;
 }
 
 pub trait Engine<T: Term>: Send + Sync {

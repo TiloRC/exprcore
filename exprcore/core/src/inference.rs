@@ -5,9 +5,10 @@ use std::hash::{Hash, Hasher};
 use exprcore_inference::{Answer, Limits, Rule, Term};
 use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::PyList;
+use pyo3::types::{PyList, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
 
+use crate::application::apply;
 use crate::expr::{label, Expr, View};
 use crate::support::describe;
 
@@ -59,58 +60,53 @@ impl Hash for HeldExpr {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Hash)]
-enum CoreTerm {
-    Expression(HeldExpr),
-    Head(HeldExpr),
-    KindOfHead(usize),
-}
-
-impl CoreTerm {
-    fn expression(e: &Bound<'_, Expr>) -> Self {
-        CoreTerm::Expression(HeldExpr(e.clone().unbind()))
-    }
-
-    fn head_of_an_application(e: &Bound<'_, Expr>) -> Self {
-        CoreTerm::Head(HeldExpr(e.clone().unbind()))
+impl HeldExpr {
+    fn of(e: &Bound<'_, Expr>) -> Self {
+        HeldExpr(e.clone().unbind())
     }
 }
 
-impl Term for CoreTerm {
+impl Term for HeldExpr {
+    type Sort = usize;
+
     fn head(&self) -> Option<Self> {
-        match self {
-            CoreTerm::Expression(e) => Python::attach(|py| match e.0.get().view(py) {
-                View::Apply { head, .. } => Some(CoreTerm::head_of_an_application(head)),
-                _ => None,
-            }),
-            CoreTerm::Head(e) => Some(CoreTerm::KindOfHead(e.0.get().kind_data().id())),
-            CoreTerm::KindOfHead(_) => None,
-        }
+        Python::attach(|py| match self.0.get().view(py) {
+            View::Apply { head, .. } => Some(HeldExpr::of(head)),
+            _ => None,
+        })
     }
 
     fn args(&self) -> Vec<Self> {
-        match self {
-            CoreTerm::Expression(e) => Python::attach(|py| match e.0.get().view(py) {
-                View::Apply { args, .. } => args
-                    .iter_borrowed()
-                    .map(|arg| CoreTerm::expression(&arg.cast().expect("an argument is an expression")))
-                    .collect(),
-                _ => Vec::new(),
-            }),
-            CoreTerm::Head(e) => vec![CoreTerm::Expression(e.clone())],
-            CoreTerm::KindOfHead(_) => Vec::new(),
-        }
+        Python::attach(|py| match self.0.get().view(py) {
+            View::Apply { args, .. } => args
+                .iter_borrowed()
+                .map(|arg| HeldExpr::of(&arg.cast().expect("an argument is an expression")))
+                .collect(),
+            _ => Vec::new(),
+        })
+    }
+
+    fn sort(&self) -> usize {
+        self.0.get().kind_data().id()
+    }
+
+    fn apply(&self, arg: &Self) -> Option<Self> {
+        unless_failed(None, |py| match apply(self.0.bind(py), &PyTuple::new(py, [&arg.0])?) {
+            Ok(e) => Ok(Some(HeldExpr(e.unbind()))),
+            Err(error) if error.is_instance_of::<PyTypeError>(py) => Ok(None),
+            Err(error) => Err(error),
+        })
     }
 }
 
 fn traverse(
     visit: &PyVisit<'_>,
-    for_each_term: impl FnOnce(&mut dyn FnMut(&CoreTerm)),
+    for_each_term: impl FnOnce(&mut dyn FnMut(&HeldExpr)),
 ) -> Result<(), PyTraverseError> {
     let mut visited = Ok(());
     for_each_term(&mut |term| {
-        if let (Ok(()), CoreTerm::Expression(e) | CoreTerm::Head(e)) = (&visited, term) {
-            visited = visit.call(&e.0);
+        if visited.is_ok() {
+            visited = visit.call(&term.0);
         }
     });
     visited
@@ -131,13 +127,12 @@ fn expressions<'py>(values: &Bound<'py, PyAny>, expected: &str) -> PyResult<Vec<
     Ok(found)
 }
 
-fn facts_to_assume(facts: &Bound<'_, PyAny>) -> PyResult<Vec<CoreTerm>> {
-    Ok(expressions(facts, "assume expects expressions")?.iter().map(CoreTerm::expression).collect())
+fn facts_to_assume(facts: &Bound<'_, PyAny>) -> PyResult<Vec<HeldExpr>> {
+    Ok(expressions(facts, "assume expects expressions")?.iter().map(HeldExpr::of).collect())
 }
 
-fn negation_head(negation: Option<&Bound<'_, PyAny>>) -> PyResult<Option<CoreTerm>> {
-    let expected = "negation must be an expression";
-    negation.map(|negation| Ok(CoreTerm::head_of_an_application(expression(negation, expected)?))).transpose()
+fn negation_head(negation: Option<&Bound<'_, PyAny>>) -> PyResult<Option<HeldExpr>> {
+    negation.map(|e| Ok(HeldExpr::of(expression(e, "negation must be an expression")?))).transpose()
 }
 
 fn cannot_be_copied(name: &str) -> PyErr {
@@ -161,7 +156,17 @@ fn symbols_of_a_rule<'py>(parts: Vec<Bound<'py, Expr>>) -> PyResult<Vec<Bound<'p
             continue;
         }
         match e.get().view(e.py()) {
-            View::Symbol { .. } => symbols.push(e),
+            View::Symbol { name } => {
+                let kind = e.get().kind_data();
+                if kind.signature().is_some() {
+                    return Err(PyValueError::new_err(format!(
+                        "a rule cannot contain {name} yet: {name} is a symbol of {}, \
+                         and a symbol of a rule cannot stand for a function",
+                        kind.name()
+                    )));
+                }
+                symbols.push(e);
+            }
             View::Apply { head, args } => {
                 if takes_a_symbol(head) {
                     let head = label(head)?;
@@ -190,12 +195,12 @@ struct Implication {
 }
 
 impl Implication {
-    fn rule(&self, py: Python<'_>) -> Rule<CoreTerm> {
-        let terms = |parts: &[Py<Expr>]| parts.iter().map(|e| CoreTerm::expression(e.bind(py))).collect();
+    fn rule(&self, py: Python<'_>) -> Rule<HeldExpr> {
+        let terms = |parts: &[Py<Expr>]| parts.iter().map(|e| HeldExpr::of(e.bind(py))).collect();
         Rule {
             variables: terms(&self.variables),
             premises: terms(&self.premises),
-            conclusion: CoreTerm::expression(self.conclusion.bind(py)),
+            conclusion: HeldExpr::of(self.conclusion.bind(py)),
         }
     }
 }
@@ -229,12 +234,12 @@ impl Implication {
 }
 
 #[pyclass(frozen, module = "exprcore.inference")]
-struct Session(Box<dyn exprcore_inference::Session<CoreTerm>>);
+struct Session(Box<dyn exprcore_inference::Session<HeldExpr>>);
 
 #[pymethods]
 impl Session {
     fn ask(&self, query: &Bound<'_, PyAny>) -> PyResult<Option<bool>> {
-        let query = CoreTerm::expression(expression(query, "ask expects an expression")?);
+        let query = HeldExpr::of(expression(query, "ask expects an expression")?);
         Ok(match or_first_failure(|| self.0.ask(&query))? {
             Answer::True => Some(true),
             Answer::False => Some(false),
@@ -257,7 +262,7 @@ impl Session {
 }
 
 #[pyclass(frozen, subclass, module = "exprcore.inference")]
-struct Engine(Box<dyn exprcore_inference::Engine<CoreTerm>>);
+struct Engine(Box<dyn exprcore_inference::Engine<HeldExpr>>);
 
 #[pymethods]
 impl Engine {
