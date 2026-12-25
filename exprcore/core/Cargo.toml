@@ -9,7 +9,10 @@ name = "exprcore"
 crate-type = ["cdylib"]
 
 [dependencies]
-pyo3 = { version = "0.30", features = ["extension-module", "abi3-py311", "multiple-pymethods"] }
+pyo3 = { version = "0.30", features = ["abi3-py311", "multiple-pymethods"] }
+
+[features]
+extension-module = ["pyo3/extension-module"]
 
 [profile.release]
 opt-level = 3

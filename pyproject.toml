@@ -29,6 +29,7 @@ python-source = "extensions"
 include = ["exprcore/**/*.py"]
 python-packages = ["exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
 module-name = "exprcore.core._compiled"
+features = ["extension-module"]
 exclude = [
     { path = "extensions/exprcore/**/*", format = "wheel" },
     { path = "exprcore/core/Cargo.*", format = "wheel" },
