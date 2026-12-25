@@ -39,6 +39,6 @@ exclude = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "exprcore/tests", "exprcore/core/tests", "exprcore/essentials/tests", "exprcore/assumptions/tests", "exprcore/rewriting/tests", "exprcore/normalising/tests", "extensions/exprcore_logic/tests", "extensions/exprcore_numbers/tests", "extensions/exprcore_matrices/tests"]
+testpaths = ["tests", "exprcore/tests", "exprcore/core/tests", "exprcore/essentials/tests", "exprcore/definedness/tests", "exprcore/evaluating/tests", "exprcore/rewriting/tests", "exprcore/normalising/tests", "extensions/exprcore_logic/tests", "extensions/exprcore_numbers/tests", "extensions/exprcore_matrices/tests"]
 markers = ["fuzz", "wheel"]
 addopts = "-m 'not fuzz and not wheel'"

@@ -58,8 +58,8 @@ import re as _re
 from fractions import Fraction
 
 import exprcore_logic as logic
-from exprcore.assumptions import BoolKind, false, true
 from exprcore.core import Expr, Many
+from exprcore.essentials.booleans import BoolKind, false, true
 from exprcore.essentials.functions import is_lambda
 from exprcore.essentials.registration import _is_declared_function
 from exprcore.rewriting import Rule, is_flat, is_unordered

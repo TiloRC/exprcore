@@ -1,9 +1,11 @@
 import pytest
 
-from exprcore.assumptions import BoolKind, evaluate_literals, register_domain, register_literal_evaluator, true
 from exprcore.core import Many, declare_constant, declare_function, symbol
+from exprcore.definedness import register_domain
+from exprcore.essentials.booleans import BoolKind, true
 from exprcore.essentials.functions import Lambda
 from exprcore.essentials.registration import register, registration_handler
+from exprcore.evaluating import evaluate_literals, register_literal_evaluator
 from exprcore.normalising import Properties, register_properties
 from exprcore.rewriting import flat, is_flat, is_unordered, unordered
 from exprcore_numbers.lean import to_lean_facts

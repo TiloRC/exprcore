@@ -1,8 +1,10 @@
 import operator
 
-from exprcore.assumptions import BoolKind, register_domain, register_literal_evaluator, true
 from exprcore.core import declare_function, symbol, symbols
+from exprcore.definedness import register_domain
+from exprcore.essentials.booleans import BoolKind, true
 from exprcore.essentials.syntax import set_operator
+from exprcore.evaluating import register_literal_evaluator
 from exprcore_logic import And
 
 from ._numbers import compare_literals_with, keep_literal

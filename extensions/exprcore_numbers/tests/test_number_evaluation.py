@@ -5,7 +5,7 @@ import pytest
 from exprcore_numbers import (
     Add, BoolKind, E, Eq, Ge, Gt, Le, Literal, Lt, Mul, Ne, NumberKind, Pow, declare_kind, literal_constant, re, sin,
 )
-from exprcore.assumptions import evaluate_literals
+from exprcore.evaluating import evaluate_literals
 from exprcore_numbers._numbers import MAX_BITS
 from exprcore.core import declare_literal, symbol
 

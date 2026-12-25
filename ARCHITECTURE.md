@@ -47,8 +47,7 @@ flowchart TD
     ctx --> bk
     ctx -.-> app
     app -.-> lits
-    reg --> fn
-    reg --> ex
+    reg --> fn & ex
     ops --> app
     ops --> mac
     ops -.-> pv
@@ -89,8 +88,9 @@ Each row imports the core as well. No layer imports from `exprcore.essentials` i
 
 | Package | Imports |
 | --- | --- |
-| `exprcore.assumptions` | `booleans`, `functions`, `registration` |
-| `exprcore.rewriting` | `booleans`, `functions`, `registration`, `syntax`, `exprcore.assumptions` |
+| `exprcore.definedness` | `booleans`, `functions`, `registration` |
+| `exprcore.evaluating` | `registration` |
+| `exprcore.rewriting` | `booleans`, `functions`, `registration`, `syntax`, `exprcore.definedness` |
 | `exprcore.normalising` | `functions`, `registration`, `exprcore.rewriting` |
 | `exprcore_logic` | any of the above |
 | `exprcore_numbers` | any of the above, `exprcore_logic` |

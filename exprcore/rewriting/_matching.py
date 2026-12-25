@@ -24,8 +24,8 @@ A condition holds when ask returns True for it.
     (Mul(x, Pow(x, -1)), 1)
 """
 
-from exprcore.assumptions import _has_a_value, _holds, _substitute
 from exprcore.core import Expr
+from exprcore.definedness import _has_a_value, _holds, _substitute
 from exprcore.essentials.functions import is_lambda
 from exprcore.essentials.registration import _is_declared_function
 

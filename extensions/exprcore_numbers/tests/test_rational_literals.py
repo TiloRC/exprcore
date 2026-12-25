@@ -2,7 +2,7 @@ from fractions import Fraction
 
 import pytest
 
-from exprcore.assumptions import _has_a_value
+from exprcore.definedness import _has_a_value
 from exprcore.rewriting import rewrite, rule
 from exprcore_numbers import (
     Add, E, Many, Mul, NumberKind, Pow, Rational, accept_plain_values, declare_function, declare_kind, declare_literal,

@@ -4,17 +4,12 @@ import sys
 
 import exprcore_numbers
 import pytest
-from exprcore import assumptions, core, essentials, normalising, rewriting
+from exprcore import core, definedness, essentials, evaluating, normalising, rewriting
 from exprcore.essentials import booleans, context, functions, registration, syntax
 from exprcore_numbers import arithmetic, constants, elementary, kinds, relational
 
-LAYERS = [core, essentials, assumptions, rewriting, normalising]
+LAYERS = [core, essentials, definedness, evaluating, rewriting, normalising]
 ESSENTIALS = [booleans, context, functions, registration, syntax]
-REEXPORTS = {
-    "exprcore.assumptions.BoolKind": "exprcore.essentials.booleans.BoolKind",
-    "exprcore.assumptions.false": "exprcore.essentials.booleans.false",
-    "exprcore.assumptions.true": "exprcore.essentials.booleans.true",
-}
 NAMES_ESSENTIALS_LEAVES_IN_THEIR_SUBMODULE = {
     "exprcore.essentials.context.extend",
     "exprcore.essentials.context.map",
@@ -34,10 +29,8 @@ ESSENTIALS_NAMES = {
     registration: {"declare_function_attribute", "register", "registration_handler"},
     syntax: {"accept_plain_values", "accepts_plain_values", "set_operator"},
 }
-ASSUMPTIONS_NAMES = {
-    "BoolKind", "domain_of", "evaluate_literals", "false",
-    "register_domain", "register_literal_evaluator", "true",
-}
+DEFINEDNESS_NAMES = {"domain_of", "register_domain"}
+EVALUATING_NAMES = {"evaluate_literals", "register_literal_evaluator"}
 REWRITING_NAMES = {"Rule", "flat", "is_flat", "is_unordered", "rewrite", "rule", "unordered"}
 NORMALISING_NAMES = {"Properties", "property_rules", "register_properties"}
 
@@ -50,7 +43,8 @@ def test_import_exprcore_exposes_no_name():
 
 def test_each_layer_exports_its_names():
     assert {module: set(module.__all__) for module in ESSENTIALS} == ESSENTIALS_NAMES
-    assert set(assumptions.__all__) == ASSUMPTIONS_NAMES
+    assert set(definedness.__all__) == DEFINEDNESS_NAMES
+    assert set(evaluating.__all__) == EVALUATING_NAMES
     assert set(rewriting.__all__) == REWRITING_NAMES
     assert set(normalising.__all__) == NORMALISING_NAMES
     for layer in LAYERS:
@@ -66,16 +60,16 @@ def test_each_layer_exposes_only_the_names_it_exports():
         assert public == set(layer.__all__), layer.__name__
 
 
-def test_only_the_listed_names_are_exported_by_two_layers():
+def test_no_name_is_exported_by_two_layers():
     first, again = {}, {}
-    for layer in [core, *ESSENTIALS, assumptions, rewriting, normalising]:
+    for layer in [core, *ESSENTIALS, definedness, evaluating, rewriting, normalising]:
         assert len(set(layer.__all__)) == len(layer.__all__), layer.__name__
         for name in layer.__all__:
             path = f"{layer.__name__}.{name}"
             home = first.setdefault(id(getattr(layer, name)), path)
             if home != path:
                 again[path] = home
-    assert again == REEXPORTS
+    assert again == {}
 
 
 def test_essentials_exports_the_names_of_its_submodules_as_the_same_objects():
@@ -107,7 +101,7 @@ def test_import_exprcore_numbers_exposes_the_machinery_and_the_numbers():
     for name in MACHINERY_NAMES:
         layer = next(layer for layer in LAYERS if hasattr(layer, name))
         assert getattr(exprcore_numbers, name) is getattr(layer, name), name
-    assert exprcore_numbers.BoolKind is assumptions.BoolKind is booleans.BoolKind
+    assert exprcore_numbers.BoolKind is booleans.BoolKind
     assert exprcore_numbers.declare_function is core.declare_function
     assert exprcore_numbers.Lt is relational.Lt
 

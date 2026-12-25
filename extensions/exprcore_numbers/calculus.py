@@ -35,8 +35,9 @@ An expression is not accepted where a function is expected.
     TypeError: Integral expects FunctionKind((NumberKind,), NumberKind), got NumberKind: Mul(x, x)
 """
 
-from exprcore.assumptions import register_domain, true
 from exprcore.core import FunctionKind, declare_function, symbols
+from exprcore.definedness import register_domain
+from exprcore.essentials.booleans import true
 
 from .kinds import NumberKind
 

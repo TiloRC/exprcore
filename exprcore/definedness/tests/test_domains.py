@@ -1,6 +1,7 @@
 import pytest
-from exprcore.assumptions import domain_of, false, register_domain, true
 from exprcore.core import declare_function, literal_constant
+from exprcore.definedness import domain_of, register_domain
+from exprcore.essentials.booleans import false, true
 from exprcore.rewriting import rewrite
 from exprcore_numbers import BoolKind, Eq, Lambda, Lt, Ne, NumberKind, Pow, log, sin, symbol, symbols, tan
 from exprcore_numbers.arithmetic_rules import rules
