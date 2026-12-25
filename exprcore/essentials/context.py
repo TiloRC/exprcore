@@ -1,12 +1,39 @@
-from exprcore.core import Expr, Literal
+import operator
+
+from exprcore.core import Expr, Literal, _register_argument_type
 
 from .booleans import BoolKind
 
 __all__ = ["CExpr", "Context", "extend", "map"]
 
 
+_NODES_PRINTED_IN_AN_ERROR = 1000
+
+
+def _has_too_many_nodes(e):
+    count, pending = 1, [e]
+    while pending and count <= _NODES_PRINTED_IN_AN_ERROR:
+        e = pending.pop()
+        if not e.is_atom:
+            count += 1 + len(e.args)
+            pending += [e.head, *e.args]
+    return count > _NODES_PRINTED_IN_AN_ERROR
+
+
+def _printed(value):
+    if isinstance(value, Context):
+        return f"Context({', '.join([_printed(assumption) for assumption in value.assumptions])})"
+    if isinstance(value, CExpr):
+        return f"CExpr({_printed(value.expr)}, {_printed(value.context)})"
+    if not isinstance(value, Expr) or not _has_too_many_nodes(value):
+        return repr(value)
+    while not value.is_atom:
+        value = value.head
+    return f"{value!r}(...)"
+
+
 def _described(value):
-    return f"{value.kind if isinstance(value, Expr) else type(value).__name__}: {value!r}"
+    return f"{value.kind if isinstance(value, Expr) else type(value).__name__}: {_printed(value)}"
 
 
 def _hint(arguments):
@@ -28,6 +55,12 @@ def _check_assumption(value):
             hint = _hint(repr(value))
         raise TypeError(f"Context expects BoolKind expressions, got {_described(value)}{hint}")
     hash(value)
+
+
+def _way_to_wrap(value):
+    if isinstance(value, Expr):
+        return "wrap an expression with ctx(expr)"
+    return "wrap an expression with ctx(expr) and a plain value with ctx(literal_constant(value, kind))"
 
 
 class _Unchangeable:
@@ -93,8 +126,10 @@ class Context(_Unchangeable):
 class CExpr(_Unchangeable):
     """A constrained expression: an expression paired with a context.
 
-    >>> from exprcore.core import declare_kind, symbol, symbols
-    >>> x = symbol("x", declare_kind("Item"))
+    >>> from exprcore.core import declare_function, declare_kind, symbol, symbols
+    >>> from exprcore.essentials.syntax import set_operator
+    >>> Item = declare_kind("Item")
+    >>> x = symbol("x", Item)
     >>> p, q = symbols("p q", BoolKind)
     >>> ctx = Context(p)
     >>> e = CExpr(x, ctx)
@@ -109,9 +144,31 @@ class CExpr(_Unchangeable):
     Traceback (most recent call last):
         ...
     TypeError: CExpr expects an expression, got CExpr: CExpr(x, Context(p))
+
+    Functions, macros and operators keep the context of the first CExpr, and refuse a bare expression or a different context beside it.
+
+    >>> Pair = declare_function("Pair", Item, Item, returns=Item)
+    >>> set_operator(Pair, "+")
+    >>> Pair(e, ctx(x)), e + e, (e + e).context is ctx
+    (CExpr(Pair(x, x), Context(p)), CExpr(Pair(x, x), Context(p)), True)
+    >>> x + e
+    Traceback (most recent call last):
+        ...
+    TypeError: + expects a CExpr on both sides, got Item: x; wrap an expression with ctx(expr)
+    >>> other = Context(q)(x)
+    >>> e + other
+    Traceback (most recent call last):
+        ...
+    TypeError: + expects operands with equal contexts, got Context(p) and Context(q); wrap each .expr again with one context, as in (ctx1 & ctx2)(a.expr)
+    >>> both = e.context & other.context
+    >>> both(e.expr) + both(other.expr)
+    CExpr(Pair(x, x), Context(p, q))
     """
 
     __slots__ = ("context", "expr")
+
+    def __init_subclass__(cls):
+        raise TypeError("CExpr cannot be subclassed")
 
     def __new__(cls, expr, context):
         _check_expression("CExpr expects", expr)
@@ -136,6 +193,78 @@ class CExpr(_Unchangeable):
 
     def __repr__(self):
         return f"CExpr({self.expr!r}, {self.context!r})"
+
+    def __add__(self, other):
+        return _operated("+", operator.add, self, other)
+
+    def __radd__(self, other):
+        return _operated("+", operator.add, other, self)
+
+    def __sub__(self, other):
+        return _operated("-", operator.sub, self, other)
+
+    def __rsub__(self, other):
+        return _operated("-", operator.sub, other, self)
+
+    def __mul__(self, other):
+        return _operated("*", operator.mul, self, other)
+
+    def __rmul__(self, other):
+        return _operated("*", operator.mul, other, self)
+
+    def __truediv__(self, other):
+        return _operated("/", operator.truediv, self, other)
+
+    def __rtruediv__(self, other):
+        return _operated("/", operator.truediv, other, self)
+
+    def __pow__(self, other, *modulus):
+        return _operated("**", pow, self, other, *modulus)
+
+    def __rpow__(self, other, *modulus):
+        return _operated("**", pow, other, self, *modulus)
+
+    def __neg__(self):
+        return CExpr(-self.expr, self.context)
+
+    def __lt__(self, other):
+        return _operated("<", operator.lt, self, other)
+
+    def __le__(self, other):
+        return _operated("<=", operator.le, self, other)
+
+    def __gt__(self, other):
+        return _operated(">", operator.gt, self, other)
+
+    def __ge__(self, other):
+        return _operated(">=", operator.ge, self, other)
+
+
+def _shared_context(operands, caller, expected, role="operands"):
+    for operand in operands:
+        if not isinstance(operand, CExpr):
+            raise TypeError(f"{caller()} expects {expected}, got {_described(operand)}; {_way_to_wrap(operand)}")
+    context = operands[0].context
+    for operand in operands:
+        if operand.context != context:
+            raise TypeError(
+                f"{caller()} expects {role} with equal contexts, got {_printed(context)} and {_printed(operand.context)}; "
+                f"wrap each .expr again with one context, as in (ctx1 & ctx2)(a.expr)"
+            )
+    return context
+
+
+def _operated(sign, apply, left, right, *modulus):
+    context = _shared_context((left, right), lambda: sign, "a CExpr on both sides")
+    return CExpr(apply(left.expr, right.expr, *modulus), context)
+
+
+def _called(f, arguments):
+    context = _shared_context(arguments, lambda: _printed(f), "a CExpr for every argument or for none", "arguments")
+    return CExpr(f(*[argument.expr for argument in arguments]), context)
+
+
+_register_argument_type(CExpr, _called)
 
 
 def map(f, *operands):
@@ -171,16 +300,7 @@ def map(f, *operands):
     """
     if not operands:
         raise TypeError("map expects at least one CExpr after the function; ctx(expr) makes one")
-    for operand in operands:
-        if not isinstance(operand, CExpr):
-            raise TypeError(f"map expects CExpr operands, got {_described(operand)}; wrap an expression with ctx(expr)")
-    context = operands[0].context
-    for operand in operands:
-        if operand.context != context:
-            raise TypeError(
-                f"map expects operands with equal contexts, got {context!r} and {operand.context!r}; "
-                f"wrap each .expr again with one context, as in (ctx1 & ctx2)(a.expr)"
-            )
+    context = _shared_context(operands, lambda: "map", "CExpr operands")
     result = f(*(operand.expr for operand in operands))
     _check_expression("the function given to map must return", result)
     return CExpr(result, context)
@@ -214,7 +334,7 @@ def extend(g, e):
     (CExpr(Open(x), Context(p)), CExpr(x, Context()))
     """
     if not isinstance(e, CExpr):
-        raise TypeError(f"extend expects a CExpr, got {_described(e)}; wrap an expression with ctx(expr)")
+        raise TypeError(f"extend expects a CExpr, got {_described(e)}; {_way_to_wrap(e)}")
     result = g(e)
     _check_expression("the function given to extend must return", result)
     return CExpr(result, e.context)

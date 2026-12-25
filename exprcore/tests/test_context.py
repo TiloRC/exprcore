@@ -25,6 +25,10 @@ three = literal_constant(3, Item)
 unhashable = literal_constant([1], Box)
 
 
+WRAP = "; wrap an expression with ctx(expr)"
+WRAP_A_VALUE = WRAP + " and a plain value with ctx(literal_constant(value, kind))"
+
+
 def raises(message):
     return pytest.raises(TypeError, match=f"^{re.escape(message)}$")
 
@@ -163,6 +167,11 @@ def test_an_expression_is_paired_only_with_a_context(value, written):
         CExpr(x, value)
 
 
+def test_a_constrained_expression_cannot_be_subclassed():
+    with raises("CExpr cannot be subclassed"):
+        type("Child", (CExpr,), {})
+
+
 def test_constrained_expressions_are_equal_when_both_parts_are():
     a, b = ctx(x), other(x)
     assert a.expr == b.expr
@@ -252,11 +261,12 @@ def test_map_needs_an_operand():
 
 
 @pytest.mark.parametrize("value, written", [
-    (x, "Item: x"), (3, "int: 3"), (Item(3), "Literal: Item(3)"), (ctx, "Context: Context(p)"),
+    (x, "Item: x" + WRAP), (3, "int: 3" + WRAP_A_VALUE), (Item(3), "Literal: Item(3)" + WRAP_A_VALUE),
+    (ctx, "Context: Context(p)" + WRAP_A_VALUE),
 ])
 def test_map_takes_only_constrained_expressions(value, written):
     for operands in ([value], [ctx(x), value], [value, ctx(x)]):
-        with raises(f"map expects CExpr operands, got {written}; wrap an expression with ctx(expr)"):
+        with raises(f"map expects CExpr operands, got {written}"):
             map(never, *operands)
 
 
@@ -285,9 +295,11 @@ def test_extend_gives_the_function_the_expression_and_its_context():
     assert seen[0] is e
 
 
-@pytest.mark.parametrize("value, written", [(x, "Item: x"), (3, "int: 3"), (ctx, "Context: Context(p)")])
+@pytest.mark.parametrize("value, written", [
+    (x, "Item: x" + WRAP), (3, "int: 3" + WRAP_A_VALUE), (ctx, "Context: Context(p)" + WRAP_A_VALUE),
+])
 def test_extend_takes_a_constrained_expression(value, written):
-    with raises(f"extend expects a CExpr, got {written}; wrap an expression with ctx(expr)"):
+    with raises(f"extend expects a CExpr, got {written}"):
         extend(never, value)
 
 

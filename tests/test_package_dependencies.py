@@ -64,6 +64,7 @@ PACKAGES_ABOVE_EXPRCORE = ["exprcore_logic", "exprcore_numbers", "exprcore_matri
 PACKAGES = ["exprcore", *PACKAGES_ABOVE_EXPRCORE]
 HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE = {
     "exprcore.essentials.context": [
+        "_register_argument_type",
     ],
     "exprcore.essentials.functions": [
         "_FunctionMacro",
