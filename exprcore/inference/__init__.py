@@ -70,7 +70,8 @@ def implies(premises, conclusion):
     conclusion : expression
         What then holds. Each symbol in the rule stands for any expression of
         its kind, the same one throughout the rule, even a symbol that is
-        also in the assumptions. A Lambda in a premise or in the conclusion
+        also in the assumptions. A declared function such as Gt stands only
+        for itself. A Lambda, or a symbol whose kind is a FunctionKind,
         raises ValueError.
 
     Returns
