@@ -10,10 +10,10 @@ const PREDICATES: usize = 3;
 
 type Literal = (bool, usize, [usize; 2]);
 
-struct Random(u64);
+pub(super) struct Random(pub(super) u64);
 
 impl Random {
-    fn below(&mut self, limit: usize) -> usize {
+    pub(super) fn below(&mut self, limit: usize) -> usize {
         self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         ((self.0 >> 33) % limit as u64) as usize
     }

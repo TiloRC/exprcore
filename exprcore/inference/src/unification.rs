@@ -76,7 +76,7 @@ impl Substitution {
             if term == variable {
                 return Ok(true);
             }
-            if let (false, Node::Application(parts)) = (term.scope == Scope::Ground, terms.node(term.id)) {
+            if let (false, Node::Application(parts, _)) = (term.scope == Scope::Ground, terms.node(term.id)) {
                 if visited.insert(term) {
                     pending.extend(parts.iter().map(|&part| Scoped::new(terms, part, term.scope)));
                 }
@@ -99,13 +99,16 @@ impl Substitution {
             if a == b {
                 continue;
             }
+            if terms.sort(a.id) != terms.sort(b.id) {
+                return Ok(false);
+            }
             if a.scope == Scope::Ground && b.scope == Scope::Ground {
                 return Ok(false);
             }
             let (variable, term) = match (terms.node(a.id), terms.node(b.id)) {
                 (Node::Variable(..), _) => (a, b),
                 (_, Node::Variable(..)) => (b, a),
-                (Node::Application(x), Node::Application(y)) if x.len() == y.len() => {
+                (Node::Application(x, _), Node::Application(y, _)) if x.len() == y.len() => {
                     if unified.insert((a, b)) {
                         pending.extend(x.iter().zip(y.iter()).rev().map(|(&x, &y)| {
                             (Scoped::new(terms, x, a.scope), Scoped::new(terms, y, b.scope))
@@ -115,7 +118,7 @@ impl Substitution {
                 }
                 _ => return Ok(false),
             };
-            if terms.sort(variable.id) != terms.sort(term.id) || self.occurs(terms, variable, term, steps)? {
+            if self.occurs(terms, variable, term, steps)? {
                 return Ok(false);
             }
             self.bindings.insert(variable, term);
@@ -146,7 +149,7 @@ impl Substitution {
                         results.push(id);
                         continue;
                     }
-                    if let Node::Application(parts) = terms.node(term.id) {
+                    if let Node::Application(parts, _) = terms.node(term.id) {
                         pending.push(Building::Build(term, parts.len()));
                         pending.extend(parts.iter().rev().map(|&part| {
                             Building::Visit(Scoped::new(terms, part, term.scope))

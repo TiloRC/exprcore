@@ -2,8 +2,9 @@ use std::sync::Arc;
 
 use crate::hashed::{HashSet, Hashed};
 use crate::index::Index;
+use crate::negation::opposites;
 use crate::search::Search;
-use crate::terms::{Id, Node, Seen, Terms};
+use crate::terms::{Id, Seen, Terms};
 use crate::unification::Steps;
 use crate::{Answer, Engine, Session, Term};
 
@@ -44,17 +45,11 @@ pub(crate) struct Facts {
 }
 
 #[derive(Clone)]
-struct Negation<T> {
-    term: T,
-    id: Id,
-}
-
-#[derive(Clone)]
 struct Knowledge<T: Term> {
     terms: Terms<'static, T>,
     rules: Arc<Rules>,
     facts: Facts,
-    negation: Option<Negation<T>>,
+    negation: Option<T>,
     limits: Limits,
 }
 
@@ -73,19 +68,8 @@ impl<T: Term> Knowledge<T> {
         extended
     }
 
-    fn opposites(&self, terms: &mut Terms<'_, T>, seen: &mut Seen<T>, query: &T, id: Id) -> Vec<Id> {
-        let Some(negation) = &self.negation else {
-            return Vec::new();
-        };
-        let negated = match terms.node(id) {
-            Node::Application(parts) if parts.len() == 2 && parts[0] == negation.id => Some(parts[1]),
-            _ => None,
-        };
-        negation.term.apply(query).map(|negation| terms.read(negation, seen)).into_iter().chain(negated).collect()
-    }
-
     fn for_each_term(&self, visit: &mut dyn FnMut(&T)) {
-        self.negation.iter().for_each(|negation| visit(&negation.term));
+        self.negation.iter().for_each(&mut *visit);
         self.terms.for_each_atom(visit);
     }
 }
@@ -109,7 +93,6 @@ impl<T: Term> BackwardChaining<T> {
             interned.by_conclusion.add(&terms, conclusion);
             interned.rules.push(InternedRule { conclusion, premises });
         }
-        let negation = negation.map(|term| Negation { id: terms.read(term.clone(), &mut Seen::default()), term });
         let limits = Limits::default();
         let knowledge = Knowledge { terms, rules: Arc::new(interned), facts: Facts::default(), negation, limits };
         BackwardChaining { knowledge }
@@ -141,20 +124,20 @@ impl<T: Term> Session<T> for BackwardChainingSession<T> {
         let mut terms = Terms::above(terms);
         let mut seen = Seen::default();
         let mut left = limits.steps;
-        let mut is_derived = |terms: &mut Terms<'_, T>, goal: Id, is_last: bool| {
+        let mut is_derived = |goal: &T, is_last: bool| {
+            let goal = terms.read(goal.clone(), &mut seen);
             let share = if is_last { left } else { left / 2 };
             let mut steps = Steps::new(share);
-            let is_derived = Search::new(terms, rules, facts, &mut steps).derives(goal);
+            let is_derived = Search::new(&mut terms, rules, facts, &mut steps).derives(goal);
             left -= share - steps.left();
             is_derived
         };
-        let goal = terms.read(query.clone(), &mut seen);
-        if is_derived(&mut terms, goal, negation.is_none()) {
+        if is_derived(query, negation.is_none()) {
             return Answer::True;
         }
-        let opposites = self.knowledge.opposites(&mut terms, &mut seen, query, goal);
+        let opposites = opposites(negation.as_ref(), query);
         let last = opposites.len().saturating_sub(1);
-        if opposites.into_iter().enumerate().any(|(i, opposite)| is_derived(&mut terms, opposite, i == last)) {
+        if opposites.iter().enumerate().any(|(i, opposite)| is_derived(opposite, i == last)) {
             Answer::False
         } else {
             Answer::Unknown

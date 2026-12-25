@@ -178,8 +178,9 @@ def test_a_rule_or_a_negation_with_a_literal_that_cannot_be_hashed_is_refused():
     for rule in (implies([P(leaf([1]))], p), implies([], P(leaf([1])))):
         with raises(TypeError, "unhashable literal in expression"):
             BackwardChaining([rule])
-    with raises(TypeError, "unhashable literal in expression"):
-        BackwardChaining([], negation=not_in(leaf([1])))
+    for engine in (Lookup, partial(BackwardChaining, [])):
+        with raises(TypeError, "unhashable literal in expression"):
+            engine(negation=not_in(leaf([1])))
 
 
 @pytest.mark.parametrize("engine", ENGINES)

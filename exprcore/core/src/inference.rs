@@ -160,7 +160,12 @@ fn facts_to_assume(facts: &Bound<'_, PyAny>) -> PyResult<Vec<HeldExpr>> {
 }
 
 fn negation_head(negation: Option<&Bound<'_, PyAny>>) -> PyResult<Option<HeldExpr>> {
-    negation.map(|e| Ok(HeldExpr::of(expression(e, "negation must be an expression")?))).transpose()
+    let Some(negation) = negation else {
+        return Ok(None);
+    };
+    let negation = expression(negation, "negation must be an expression")?;
+    negation.hash()?;
+    Ok(Some(HeldExpr::of(negation)))
 }
 
 fn cannot_be_copied(name: &str) -> PyErr {

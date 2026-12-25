@@ -10,7 +10,7 @@ pub(crate) struct Id(usize);
 pub(crate) enum Node<S> {
     Atom,
     Variable(usize, S),
-    Application(Arc<[Id]>),
+    Application(Arc<[Id]>, S),
 }
 
 #[derive(Clone)]
@@ -20,14 +20,20 @@ struct Interned<S> {
     sort: S,
 }
 
-pub(crate) struct Seen<T> {
+pub(crate) struct Seen<T: Term> {
     pub(crate) variables: ComparedInOrder<T, Id>,
     by_identity: HashMap<usize, (T, Id)>,
 }
 
-impl<T> Default for Seen<T> {
+impl<T: Term> Default for Seen<T> {
     fn default() -> Self {
         Seen { variables: ComparedInOrder::default(), by_identity: HashMap::default() }
+    }
+}
+
+impl<T: Term> Seen<T> {
+    fn variable(&self, term: &T) -> Option<Id> {
+        if self.variables.is_empty() { None } else { self.variables.get(&Hashed::new(term.clone())).copied() }
     }
 }
 
@@ -92,7 +98,8 @@ impl<T: Term> Terms<'_, T> {
     }
 
     pub(crate) fn application(&mut self, parts: &[Id], sort: T::Sort) -> Id {
-        self.intern(Node::Application(parts.into()), sort, |terms| parts.iter().all(|&part| terms.is_ground(part)))
+        let node = Node::Application(parts.into(), sort.clone());
+        self.intern(node, sort, |terms| parts.iter().all(|&part| terms.is_ground(part)))
     }
 
     pub(crate) fn above<'a>(below: &'a Terms<'a, T>) -> Terms<'a, T> {
@@ -103,9 +110,9 @@ impl<T: Term> Terms<'_, T> {
         self.atoms.get(term).copied().or_else(|| self.below?.known_atom(term))
     }
 
-    fn atom(&mut self, term: Hashed<T>, sort: T::Sort) -> Id {
+    fn atom(&mut self, term: Hashed<T>) -> Id {
         self.known_atom(&term).unwrap_or_else(|| {
-            let id = self.add(Node::Atom, true, sort);
+            let id = self.add(Node::Atom, true, term.sort().clone());
             self.atoms.insert_new(term, id);
             id
         })
@@ -125,6 +132,10 @@ impl<T: Term> Terms<'_, T> {
                         read.push(id);
                         continue;
                     }
+                    if let Some(variable) = seen.variable(&term) {
+                        read.push(variable);
+                        continue;
+                    }
                     if let Some(head) = term.head() {
                         let args = term.args();
                         pending.push(Reading::Build(term, 1 + args.len()));
@@ -132,9 +143,7 @@ impl<T: Term> Terms<'_, T> {
                         pending.push(Reading::Read(head));
                         continue;
                     }
-                    let atom = Hashed::new(term.clone());
-                    let variable = seen.variables.get(&atom).copied();
-                    let id = variable.unwrap_or_else(|| self.atom(atom, term.sort()));
+                    let id = self.atom(Hashed::new(term.clone()));
                     (term, id)
                 }
                 Reading::Build(term, count) => {

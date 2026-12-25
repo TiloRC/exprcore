@@ -10,7 +10,7 @@ struct Shape {
 
 fn shape_of<T: Term>(terms: &Terms<'_, T>, id: Id) -> Option<Shape> {
     let (head, length) = match terms.node(id) {
-        Node::Application(parts) => (parts[0], parts.len()),
+        Node::Application(parts, _) => (parts[0], parts.len()),
         _ => (id, 0),
     };
     terms.is_ground(head).then_some(Shape { head, length })

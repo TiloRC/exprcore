@@ -76,5 +76,5 @@ fn a_question_reads_only_the_top_of_a_term() {
     let session = Lookup::new(Some(atom("Not"))).assume(&[nested(10, &atom("p"))]);
     let query = nested(20, &atom("p"));
     let calls = calls_during(|| assert_eq!(session.ask(&query), Unknown));
-    assert_eq!(calls, Calls { head: 1, args: 0, eq: 1, hash: 1 });
+    assert_eq!(calls, Calls { head: 1, args: 0, eq: 1, hash: 2 });
 }

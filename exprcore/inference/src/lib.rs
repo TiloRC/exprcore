@@ -6,6 +6,7 @@ mod backward_chaining;
 mod hashed;
 mod index;
 mod lookup;
+mod negation;
 mod search;
 mod terms;
 #[cfg(test)]
