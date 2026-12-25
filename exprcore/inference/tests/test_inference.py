@@ -86,7 +86,7 @@ def test_a_nested_session_knows_more_and_leaves_the_outer_session_unchanged(engi
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_facts_can_be_any_iterable_and_can_be_none_at_all(engine):
-    for facts in ([Gt(x, 0)], (Gt(x, 0),), {Gt(x, 0)}, iter([Gt(x, 0)])):
+    for facts in ([Gt(x, 0)], (Gt(x, 0),), iter([Gt(x, 0)]), dict.fromkeys([Gt(x, 0)])):
         assert engine().assume(facts).ask(Gt(x, 0)) is True
     assert engine().assume([]).ask(Gt(x, 0)) is None
 
@@ -94,6 +94,21 @@ def test_facts_can_be_any_iterable_and_can_be_none_at_all(engine):
 def test_rules_and_premises_can_be_any_iterable():
     engine = BackwardChaining(implies(iter([premise]), Q(i)) for premise in [P(i), P(following(i))])
     assert engine.assume([P(following(k))]).ask(Q(k)) is True
+
+
+@pytest.mark.parametrize("unordered", [set, frozenset, type("Facts", (set,), {})])
+def test_a_set_is_refused_because_it_has_no_order(unordered):
+    name = "frozenset" if unordered is frozenset else "set"
+    reason = f"got a {name}: pass a list or a tuple, because a {name} has no order"
+    for engine in (Lookup(), BackwardChaining([])):
+        for assume in (engine.assume, engine.assume([]).assume):
+            for facts in (unordered(), unordered([P(k)])):
+                with raises(f"assume expects expressions, {reason}"):
+                    assume(facts)
+    with raises(f"the premises of a rule must be expressions, {reason}"):
+        implies(unordered([P(i), P(j)]), Q(i))
+    with raises(f"BackwardChaining expects rules made by implies, {reason}"):
+        BackwardChaining(unordered([implies([P(i)], Q(i))]))
 
 
 @pytest.mark.parametrize("engine", ENGINES)

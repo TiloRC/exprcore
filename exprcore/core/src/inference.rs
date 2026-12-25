@@ -5,7 +5,7 @@ use std::hash::{Hash, Hasher};
 use exprcore_inference::{Answer, Limits, Rule, Term};
 use pyo3::exceptions::{PyAttributeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyList, PyTuple};
+use pyo3::types::{PyFrozenSet, PyIterator, PyList, PySet, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
 
 use crate::application::apply;
@@ -123,12 +123,21 @@ fn expression<'a, 'py>(e: &'a Bound<'py, PyAny>, expected: &str) -> PyResult<&'a
     }
 }
 
+fn in_order<'py>(values: &Bound<'py, PyAny>, expected: &str) -> PyResult<Bound<'py, PyIterator>> {
+    let unordered = if values.is_instance_of::<PySet>() {
+        "set"
+    } else if values.is_instance_of::<PyFrozenSet>() {
+        "frozenset"
+    } else {
+        return values.try_iter();
+    };
+    Err(PyTypeError::new_err(format!(
+        "{expected}, got a {unordered}: pass a list or a tuple, because a {unordered} has no order"
+    )))
+}
+
 fn expressions<'py>(values: &Bound<'py, PyAny>, expected: &str) -> PyResult<Vec<Bound<'py, Expr>>> {
-    let mut found = Vec::new();
-    for value in values.try_iter()? {
-        found.push(expression(&value?, expected)?.clone());
-    }
-    Ok(found)
+    in_order(values, expected)?.map(|value| Ok(expression(&value?, expected)?.clone())).collect()
 }
 
 fn facts_to_assume(facts: &Bound<'_, PyAny>) -> PyResult<Vec<HeldExpr>> {
@@ -318,13 +327,11 @@ impl BackwardChaining {
         max_steps: usize,
     ) -> PyResult<PyClassInitializer<Self>> {
         let mut read = Vec::new();
-        for rule in rules.try_iter()? {
+        let expected = "BackwardChaining expects rules made by implies";
+        for rule in in_order(rules, expected)? {
             let rule = rule?;
             let Ok(implication) = rule.cast_exact::<Implication>() else {
-                return Err(PyTypeError::new_err(format!(
-                    "BackwardChaining expects rules made by implies, got {}",
-                    describe(&rule)
-                )));
+                return Err(PyTypeError::new_err(format!("{expected}, got {}", describe(&rule))));
             };
             read.push(implication.get().rule(rule.py()));
         }
