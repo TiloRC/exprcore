@@ -10,7 +10,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyFrozenSet, PyIterator, PyList, PySet, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
 
-use crate::application::{apply, printed_argument};
+use crate::application::{apply, printed_argument, takes_only};
 use crate::expr::{label, Expr, View};
 use crate::support::describe;
 
@@ -97,10 +97,12 @@ impl Term for HeldExpr {
     }
 
     fn apply(&self, arg: &Self) -> Option<Self> {
-        unless_failed(None, |py| match apply(self.0.bind(py), &PyTuple::new(py, [&arg.0])?) {
-            Ok(e) => Ok(Some(HeldExpr(e.unbind()))),
-            Err(error) if error.is_instance_of::<PyTypeError>(py) => Ok(None),
-            Err(error) => Err(error),
+        unless_failed(None, |py| {
+            let (head, arg) = (self.0.bind(py), arg.0.bind(py));
+            if !takes_only(head, arg) {
+                return Ok(None);
+            }
+            Ok(Some(HeldExpr(apply(head, &PyTuple::new(py, [arg])?)?.unbind())))
         })
     }
 }

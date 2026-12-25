@@ -3,7 +3,9 @@ import threading
 from functools import partial
 
 import pytest
-from exprcore.core import FunctionKind, declare_function, declare_kind, declare_literal, literal_constant, symbol, symbols
+from exprcore.core import (
+    FunctionKind, Many, Symbol, declare_function, declare_kind, declare_literal, literal_constant, symbol, symbols,
+)
 from exprcore.essentials.booleans import BoolKind
 from exprcore.inference import BackwardChaining, Lookup, implies
 from exprcore_logic import Not
@@ -181,6 +183,50 @@ def test_a_rule_or_a_negation_with_a_literal_that_cannot_be_hashed_is_refused():
     for engine in (Lookup, partial(BackwardChaining, [])):
         with raises(TypeError, "unhashable literal in expression"):
             engine(negation=not_in(leaf([1])))
+
+
+class Unprintable:
+    def __init__(self, error):
+        self.error = error
+
+    def __repr__(self):
+        raise self.error
+
+
+declare_literal(Unprintable, kind=Thing)
+
+
+@pytest.mark.parametrize("error", [RuntimeError, TypeError, GeneratorExit])
+@pytest.mark.parametrize("rules", [[], [implies([P(t)], Q(t))]])
+def test_a_question_never_prints_the_query(error, rules):
+    value = leaf(Unprintable(error("printed")))
+    same_kind = declare_function("same_kind", Symbol(Thing), returns=Thing)
+    curried = declare_function("curried", Thing, returns=FunctionKind((Thing,), BoolKind))
+    for negation in (Not, P, same_kind, curried(value), declare_function("several", Thing, Many(Thing), returns=Thing)):
+        for make in (Lookup, partial(BackwardChaining, rules)):
+            nothing = make(negation=negation).assume([])
+            assert nothing.ask(value) is None and nothing.ask(P(value)) is None
+    for negation in (P, curried(value)):
+        for make in (Lookup, partial(BackwardChaining, rules)):
+            assert make(negation=negation).assume([value]).ask(negation(value)) is False
+            assert make(negation=negation).assume([negation(value)]).ask(value) is False
+
+
+def test_a_negation_applies_to_what_it_can_be_called_with():
+    two = declare_function("two", BoolKind, BoolKind, returns=BoolKind)
+    many = declare_function("many", Many(BoolKind), returns=BoolKind)
+    one_and_many = declare_function("one_and_many", BoolKind, Many(BoolKind), returns=BoolKind)
+    of_a_symbol = declare_function("of_a_symbol", Symbol(BoolKind), returns=BoolKind)
+    cases = [(Not, p, Not(p)), (many, p, many(p)), (one_and_many, p, one_and_many(p)), (of_a_symbol, p, of_a_symbol(p))]
+    for make in (Lookup, partial(BackwardChaining, [])):
+        for negation, e, negated in cases:
+            assert make(negation=negation).assume([negated]).ask(e) is False
+            assert make(negation=negation).assume([e]).ask(negated) is False
+        others = [(two, two(p, q)), (many, many()), (many, many(p, q)), (one_and_many, one_and_many(p, q)), (q, p)]
+        for negation, e in others:
+            assert make(negation=negation).assume([e]).ask(p) is (True if e is p else None)
+            assert make(negation=negation).assume([p]).ask(e) is (True if e is p else None)
+        assert make(negation=of_a_symbol).assume([p]).ask(Not(p)) is None
 
 
 @pytest.mark.parametrize("engine", ENGINES)

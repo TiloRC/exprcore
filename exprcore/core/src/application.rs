@@ -267,6 +267,17 @@ fn apply_after<'py, E: From<PyErr>>(
     Ok(new_application(sig.output(), head, args, digest)?)
 }
 
+pub(crate) fn takes_only(head: &Bound<'_, Expr>, arg: &Bound<'_, Expr>) -> bool {
+    let Some(sig) = head.get().kind_data().signature() else {
+        return false;
+    };
+    let takes_one = sig.fixed() == 1 || (sig.has_run() && sig.fixed() == 0);
+    takes_one && same_kind(sig.input_at(0), arg.get().kind_data()) && match head.get().view(head.py()) {
+        View::Declared { symbols: Some(symbols), .. } => !symbols[0] || arg.get().is_symbol(),
+        _ => true,
+    }
+}
+
 pub(crate) fn apply<'py>(head: &Bound<'py, Expr>, args: &Bound<'py, PyTuple>) -> PyResult<Bound<'py, Expr>> {
     apply_after(head, args, |_| Ok(()))
 }

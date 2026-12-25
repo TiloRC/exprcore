@@ -30,7 +30,7 @@ ARROWS_OF_ISSUE_182 = {
 }
 ARROWS_ISSUE_182_DOES_NOT_DRAW = {
     ("application", "literals"): {"literal_constant_arguments"},
-    ("inference", "application"): {"apply", "printed_argument"},
+    ("inference", "application"): {"apply", "printed_argument", "takes_only"},
     ("inference", "expr"): {"Expr", "View", "label"},
     ("operators", "plain_values"): {"plain_values_accepted"},
     ("order", "expr"): {"Expr", "View"},
