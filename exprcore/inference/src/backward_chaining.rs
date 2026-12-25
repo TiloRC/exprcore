@@ -1,0 +1,144 @@
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use crate::hashed::Hashed;
+use crate::index::Index;
+use crate::search::Search;
+use crate::terms::{Id, Node, Terms};
+use crate::{Answer, Engine, Session, Term};
+
+#[derive(Clone, Debug)]
+pub struct Rule<T> {
+    pub variables: Vec<T>,
+    pub premises: Vec<T>,
+    pub conclusion: T,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    pub depth: usize,
+    pub steps: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits { depth: 1_000, steps: 100_000 }
+    }
+}
+
+pub(crate) struct InternedRule {
+    pub(crate) conclusion: Id,
+    pub(crate) premises: Vec<Id>,
+}
+
+#[derive(Default)]
+pub(crate) struct Rules {
+    pub(crate) rules: Vec<InternedRule>,
+    pub(crate) by_conclusion: Index,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct Facts {
+    pub(crate) facts: Vec<Id>,
+    pub(crate) known: HashSet<Id>,
+    pub(crate) index: Index,
+}
+
+#[derive(Clone)]
+struct Knowledge<T: 'static> {
+    terms: Terms<'static, T>,
+    rules: Arc<Rules>,
+    facts: Facts,
+    negation: Option<Id>,
+    limits: Limits,
+}
+
+impl<T: Term> Knowledge<T> {
+    fn with(&self, more: &[T]) -> Self {
+        let mut extended = self.clone();
+        let Knowledge { terms, facts, .. } = &mut extended;
+        let mut seen = HashMap::new();
+        for fact in more {
+            let id = terms.read(fact.clone(), &mut seen);
+            if facts.known.insert(id) {
+                facts.facts.push(id);
+                facts.index.add(terms, id);
+            }
+        }
+        extended
+    }
+
+    fn opposites(&self, terms: &mut Terms<'_, T>, query: Id) -> Vec<Id> {
+        let Some(negation) = self.negation else {
+            return Vec::new();
+        };
+        let negated = match terms.node(query) {
+            Node::Application(parts) if parts.len() == 2 && parts[0] == negation => Some(parts[1]),
+            _ => None,
+        };
+        [terms.application(&[negation, query])].into_iter().chain(negated).collect()
+    }
+}
+
+pub struct BackwardChaining<T: 'static> {
+    knowledge: Knowledge<T>,
+}
+
+impl<T: Term> BackwardChaining<T> {
+    pub fn new(rules: Vec<Rule<T>>, negation: Option<T>) -> Self {
+        let mut terms = Terms::new();
+        let mut interned = Rules::default();
+        for Rule { variables, premises, conclusion } in rules {
+            let mut seen: HashMap<_, _> = variables
+                .into_iter()
+                .enumerate()
+                .map(|(number, variable)| (Hashed::new(variable), terms.variable(number)))
+                .collect();
+            let conclusion = terms.read(conclusion, &mut seen);
+            let premises = premises.into_iter().map(|premise| terms.read(premise, &mut seen)).collect();
+            interned.by_conclusion.add(&terms, conclusion);
+            interned.rules.push(InternedRule { conclusion, premises });
+        }
+        let negation = negation.map(|negation| terms.read(negation, &mut HashMap::new()));
+        let limits = Limits::default();
+        let knowledge = Knowledge { terms, rules: Arc::new(interned), facts: Facts::default(), negation, limits };
+        BackwardChaining { knowledge }
+    }
+
+    pub fn with_limits(mut self, limits: Limits) -> Self {
+        self.knowledge.limits = limits;
+        self
+    }
+}
+
+impl<T: Term> Engine<T> for BackwardChaining<T> {
+    fn assume(&self, facts: &[T]) -> Box<dyn Session<T>> {
+        Box::new(BackwardChainingSession { knowledge: self.knowledge.with(facts) })
+    }
+}
+
+struct BackwardChainingSession<T: 'static> {
+    knowledge: Knowledge<T>,
+}
+
+impl<T: Term> Session<T> for BackwardChainingSession<T> {
+    fn ask(&self, query: &T) -> Answer {
+        let Knowledge { terms, rules, facts, limits, .. } = &self.knowledge;
+        let mut terms = Terms::above(terms);
+        let query = terms.read(query.clone(), &mut HashMap::new());
+        let is_derivable = |terms: &mut Terms<'_, T>, goal| Search::new(terms, rules, facts, *limits).derives(goal);
+        if is_derivable(&mut terms, query) {
+            return Answer::True;
+        }
+        let opposites = self.knowledge.opposites(&mut terms, query);
+        if opposites.into_iter().any(|opposite| is_derivable(&mut terms, opposite)) {
+            Answer::False
+        } else {
+            Answer::Unknown
+        }
+    }
+
+    fn assume(&self, more: &[T]) -> Box<dyn Session<T>> {
+        Box::new(BackwardChainingSession { knowledge: self.knowledge.with(more) })
+    }
+}
