@@ -158,6 +158,7 @@ of 0.
 
 ## Layers
 
-`exprcore.core`, then `exprcore.assumptions`, then `exprcore.rewriting`, then `exprcore.normalising`: each imports only from the ones before it.
+`exprcore.core` imports nothing else of exprcore. In `exprcore.essentials`, the submodules `booleans`, `functions`, `registration` and `syntax` import only the core, and `context` imports the core and `booleans`.
+Then `exprcore.assumptions`, `exprcore.rewriting` and `exprcore.normalising`: each imports only from the ones before it, and from a submodule of `exprcore.essentials` rather than the package itself.
 `exprcore_logic`, `exprcore_numbers` and `exprcore_matrices` import from exprcore, and exprcore imports none of them.
 `tests/test_package_dependencies.py` checks this and lists each exception.
