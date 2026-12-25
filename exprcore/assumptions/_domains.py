@@ -34,10 +34,9 @@ evaluate_literals takes literals and gives a literal or None.
     (NumberKind(1), BoolKind(False))
 """
 
-from exprcore import core
 from exprcore.core import Expr, Literal, Many, symbol
 from exprcore.essentials.booleans import BoolKind
-from exprcore.essentials.registration import declare_function_attribute, registration_handler
+from exprcore.essentials.registration import _is_declared_function, declare_function_attribute, registration_handler
 
 __all__ = [
     "domain_of", "evaluate_literals", "register_domain", "register_literal_evaluator",
@@ -109,15 +108,12 @@ def _domain_parameters(head, parameters):
 
 
 def _subexpressions(e):
-    yield e
-    if not e.is_atom:
-        yield from _subexpressions(e.head)
-        for arg in e.args:
-            yield from _subexpressions(arg)
-
-
-def _is_declared_function(e):
-    return isinstance(e, Expr) and core._is_function_declaration(e)
+    stack = [e]
+    while stack:
+        e = stack.pop()
+        yield e
+        if not e.is_atom:
+            stack.extend(reversed((e.head, *e.args)))
 
 
 def _domain(function):
@@ -155,15 +151,23 @@ def domain_of(e):
     if e.head not in _domains:
         return None
     condition, parameters = _domains[e.head]
-    return _replace(condition, dict(zip(parameters, e.args)))
+    return _substitute(condition, dict(zip(parameters, e.args)))
 
 
-def _replace(e, replacements):
-    if e.is_symbol:
-        return replacements.get(e, e)
-    if e.is_atom:
-        return e
-    return _replace(e.head, replacements)(*(_replace(arg, replacements) for arg in e.args))
+def _substitute(e, replacements):
+    pending, built = [(e, False)], []
+    while pending:
+        e, parts_are_built = pending.pop()
+        if parts_are_built:
+            start = len(built) - len(e.args) - 1
+            head, *args = built[start:]
+            built[start:] = [head(*args)]
+        elif e.is_atom:
+            built.append(replacements.get(e, e) if e.is_symbol else e)
+        else:
+            pending.append((e, True))
+            pending.extend((part, False) for part in reversed((e.head, *e.args)))
+    return built.pop()
 
 
 def register_literal_evaluator(head, evaluator):
@@ -239,10 +243,13 @@ def evaluate_literals(head, args):
     if not _is_declared_function(head):
         raise TypeError(f"evaluate_literals expects a declared function, got {head!r}")
     inputs = head.kind.inputs
+    has_run = bool(inputs) and inputs[-1].family is Many
+    fixed = len(inputs) - has_run
+    if len(args) < fixed or len(args) > fixed and not has_run:
+        takes = f"at least {fixed}" if has_run else fixed
+        raise TypeError(f"evaluate_literals of {head!r} takes {takes} arguments, got {len(args)}")
     for position, arg in enumerate(args):
-        kind = inputs[min(position, len(inputs) - 1)] if inputs else None
-        if kind is not None and kind.family is Many:
-            kind = kind.params[0]
+        kind = inputs[position] if position < fixed else inputs[-1].params[0]
         if not (isinstance(arg, Literal) and arg.kind is kind):
             raise TypeError(f"evaluate_literals of {head!r} expects a literal of {kind!r}, got {arg!r}")
     evaluator = _literal_evaluators.get(head)

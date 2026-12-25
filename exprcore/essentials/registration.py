@@ -90,6 +90,10 @@ def registration_handler(name):
     return decorate
 
 
+def _is_declared_function(e):
+    return isinstance(e, Expr) and _is_function_declaration(e)
+
+
 def register(head, /, **values):
     """Register details of a function with the handlers imported so far.
 
@@ -126,7 +130,7 @@ def register(head, /, **values):
     >>> Both.properties
     Properties(is_associative=True)
     """
-    if not isinstance(head, Expr) or not _is_function_declaration(head):
+    if not _is_declared_function(head):
         raise TypeError(f"register expects a declared function, got {head!r}")
     for name in values:
         if name not in _registration_handlers:

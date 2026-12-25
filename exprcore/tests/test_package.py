@@ -6,7 +6,7 @@ import exprcore_numbers
 import pytest
 from exprcore import assumptions, core, essentials, normalising, rewriting
 from exprcore.essentials import booleans, context, functions, registration, syntax
-from exprcore_numbers import relational
+from exprcore_numbers import arithmetic, constants, elementary, kinds, relational
 
 LAYERS = [core, essentials, assumptions, rewriting, normalising]
 ESSENTIALS = [booleans, context, functions, registration, syntax]
@@ -20,12 +20,20 @@ NAMES_ESSENTIALS_LEAVES_IN_THEIR_SUBMODULE = {
     "exprcore.essentials.context.map",
 }
 MACHINERY_NAMES = {
-    "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "LiteralDeclaration", "Symbol",
-    "declare_constant", "declare_function", "declare_function_macro", "declare_kind",
-    "declare_kind_family", "declare_literal", "literal_declarations",
+    "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Literal", "LiteralDeclaration", "Symbol",
+    "accept_plain_values", "accepts_plain_values", "declare_constant", "declare_function",
+    "declare_function_macro", "declare_kind", "declare_kind_family", "declare_literal", "literal_constant",
+    "literal_declarations",
     "set_operator", "symbol", "symbols", "Lambda", "is_lambda", "BoolKind", "Many",
 }
 NUMBER_NAMES = {"NumberKind", "Rational", "Add", "Mul", "Pow", "sin", "Lt", "Eq", "pi", "E", "I"}
+ESSENTIALS_NAMES = {
+    booleans: {"BoolKind", "false", "true"},
+    context: {"CExpr", "Context", "extend", "map"},
+    functions: {"FunctionMacro", "Lambda", "declare_function_macro", "is_lambda"},
+    registration: {"declare_function_attribute", "register", "registration_handler"},
+    syntax: {"accept_plain_values", "accepts_plain_values", "set_operator"},
+}
 ASSUMPTIONS_NAMES = {
     "BoolKind", "domain_of", "evaluate_literals", "false",
     "register_domain", "register_literal_evaluator", "true",
@@ -41,6 +49,7 @@ def test_import_exprcore_exposes_no_name():
 
 
 def test_each_layer_exports_its_names():
+    assert {module: set(module.__all__) for module in ESSENTIALS} == ESSENTIALS_NAMES
     assert set(assumptions.__all__) == ASSUMPTIONS_NAMES
     assert set(rewriting.__all__) == REWRITING_NAMES
     assert set(normalising.__all__) == NORMALISING_NAMES
@@ -88,7 +97,11 @@ def test_essentials_has_no_other_attribute():
 
 
 def test_import_exprcore_numbers_exposes_the_machinery_and_the_numbers():
-    assert set(exprcore_numbers.__all__) >= MACHINERY_NAMES | NUMBER_NAMES
+    names_of_modules = {
+        name for module in (arithmetic, constants, elementary, kinds, relational) for name in module.__all__
+    }
+    assert set(exprcore_numbers.__all__) == MACHINERY_NAMES | names_of_modules
+    assert names_of_modules >= NUMBER_NAMES
     for name in exprcore_numbers.__all__:
         assert hasattr(exprcore_numbers, name), name
     for name in MACHINERY_NAMES:

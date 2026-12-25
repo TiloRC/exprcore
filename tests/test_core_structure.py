@@ -96,6 +96,16 @@ def python_methods(source):
     return found
 
 
+def functions_outside_classes(source):
+    """
+    >>> functions_outside_classes("pub(crate) fn f(n: u8) -> u8 {\\n    n\\n}\\n\\nimpl E {\\n    fn g() {\\n    }\\n}\\n")
+    ['fn f(n: u8) -> u8 {\\n    n\\n}']
+    >>> functions_outside_classes("fn f() -> u8 { 1 }\\nfn g() {\\n}\\n")
+    ['fn f() -> u8 { 1 }', 'fn g() {\\n}']
+    """
+    return re.findall(r"^(?:pub\(crate\) )?(fn (?:[^\n]*\}|.*?^\}))$", source, re.MULTILINE | re.DOTALL)
+
+
 def reachable(arrows, start):
     """
     >>> sorted(reachable({("a", "b"), ("b", "c"), ("d", "a")}, "a"))
@@ -154,6 +164,12 @@ def test_only_the_listed_methods_are_added_to_a_class_of_another_module():
             if not re.search(rf"\bstruct {name}\b", source):
                 added[module, name] = methods
     assert added == METHODS_A_MODULE_ADDS_TO_A_CLASS_OF_ANOTHER
+
+
+def test_no_function_is_written_in_two_modules():
+    found = [function for source in modules().values() for function in functions_outside_classes(source)]
+    assert len(found) > 100
+    assert {function for function in found if found.count(function) > 1} == set()
 
 
 def test_the_helpers_import_no_module():
