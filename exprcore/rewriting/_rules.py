@@ -34,7 +34,7 @@ Every symbol of the replacement must be in the pattern.
 """
 
 from exprcore.assumptions import _subexpressions
-from exprcore.core import Expr, Kind, Many, literal_constant, literal_declarations
+from exprcore.core import Expr, Kind, Literal, Many, literal_constant
 from exprcore.essentials.booleans import BoolKind
 from exprcore.essentials.functions import is_lambda
 from exprcore.essentials.registration import _is_declared_function
@@ -71,9 +71,7 @@ class Rule:
                 f"it would match every expression of its kind"
             )
         if not isinstance(replacement, Expr):
-            if not accepts_plain_values(pattern.kind) or not any(
-                type(replacement) is declaration.value_type for declaration in literal_declarations(pattern.kind)
-            ):
+            if isinstance(replacement, Literal) or not accepts_plain_values(pattern.kind):
                 raise TypeError(
                     f"the replacement must be an expression or a value that {pattern.kind!r} accepts, "
                     f"got {type(replacement).__name__}: {replacement!r}"

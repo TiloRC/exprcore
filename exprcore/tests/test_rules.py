@@ -38,6 +38,10 @@ def test_refusals():
         rule(a, a + 0)
     with pytest.raises(TypeError, match="pattern's kind NumberKind, got BoolKind"):
         rule(a + 0, a < b)
+    with pytest.raises(TypeError, match=r"^NumberKind takes a literal of type int or Fraction, got float: 0\.5$"):
+        rule(a + 0, 0.5)
+    with pytest.raises(TypeError, match=r"or a value that BoolKind accepts, got bool: True$"):
+        rule(And(symbol("p", BoolKind), true), True)
     with pytest.raises(ValueError, match="b is in the condition only"):
         rule(a + 0, a, when=Ne(b, 0))
     with pytest.raises(TypeError, match="must be a BoolKind expression, got True"):
