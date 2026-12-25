@@ -72,12 +72,17 @@ class _Unchangeable:
     def __delattr__(self, name):
         raise AttributeError(f"a {type(self).__name__} cannot be changed")
 
+    def __reduce_ex__(self, protocol):
+        raise TypeError(f"a {type(self).__name__} cannot be copied or pickled, because an expression cannot")
+
 
 class Context(_Unchangeable):
     """An immutable set of assumptions, each an expression of BoolKind.
 
-    >>> from exprcore.core import declare_kind, symbol, symbols
-    >>> x = symbol("x", declare_kind("Item"))
+    >>> from exprcore.core import declare_function, declare_kind, symbols
+    >>> from exprcore.essentials.syntax import set_operator
+    >>> Item = declare_kind("Item")
+    >>> x, y, z = symbols("x y z", Item)
     >>> p, q = symbols("p q", BoolKind)
     >>> ctx = Context(p)
     >>> ctx(x), ctx & Context(q, p), Context().assumptions, Context(q, p, q).assumptions
@@ -91,9 +96,18 @@ class Context(_Unchangeable):
     Traceback (most recent call last):
         ...
     TypeError: Context expects BoolKind expressions, got bool: True; literal_constant(True, BoolKind) is the expression that holds it
+
+    Give each comparison by itself, because Python keeps only the last comparison of x < y < z.
+
+    >>> set_operator(declare_function("Less", Item, Item, returns=BoolKind), "<")
+    >>> Context(x < y, y < z), Context(x < y < z)
+    (Context(Less(x, y), Less(y, z)), Context(Less(y, z)))
     """
 
     __slots__ = ("_set", "assumptions")
+
+    def __init_subclass__(cls):
+        raise TypeError("Context cannot be subclassed")
 
     def __new__(cls, *assumptions):
         for assumption in assumptions:
@@ -149,8 +163,8 @@ class CExpr(_Unchangeable):
 
     >>> Pair = declare_function("Pair", Item, Item, returns=Item)
     >>> set_operator(Pair, "+")
-    >>> Pair(e, ctx(x)), e + e, (e + e).context is ctx
-    (CExpr(Pair(x, x), Context(p)), CExpr(Pair(x, x), Context(p)), True)
+    >>> Pair(e, ctx(x)), e + e, (e + e).context is ctx, ctx(Pair)(e, e) == e + e
+    (CExpr(Pair(x, x), Context(p)), CExpr(Pair(x, x), Context(p)), True, True)
     >>> x + e
     Traceback (most recent call last):
         ...
@@ -172,7 +186,7 @@ class CExpr(_Unchangeable):
 
     def __new__(cls, expr, context):
         _check_expression("CExpr expects", expr)
-        if not isinstance(context, Context):
+        if type(context) is not Context:
             raise TypeError(f"CExpr expects a Context, got {_described(context)}")
         e = super().__new__(cls)
         object.__setattr__(e, "expr", expr)
@@ -191,8 +205,21 @@ class CExpr(_Unchangeable):
     def __hash__(self):
         return hash((self.expr, self.context))
 
+    def __bool__(self):
+        raise TypeError(
+            "a CExpr has no truth value; write a < b < c as the two comparisons a < b, b < c, "
+            "and join conditions with a function such as And, not with and, or, not"
+        )
+
     def __repr__(self):
         return f"CExpr({self.expr!r}, {self.context!r})"
+
+    def __call__(self, *arguments):
+        operands = (self, *arguments)
+        context = _shared_context(
+            operands, lambda: _printed(self), "a CExpr for every argument", "a function and arguments"
+        )
+        return CExpr(self.expr(*[argument.expr for argument in arguments]), context)
 
     def __add__(self, other):
         return _operated("+", operator.add, self, other)
@@ -242,7 +269,7 @@ class CExpr(_Unchangeable):
 
 def _shared_context(operands, caller, expected, role="operands"):
     for operand in operands:
-        if not isinstance(operand, CExpr):
+        if type(operand) is not CExpr:
             raise TypeError(f"{caller()} expects {expected}, got {_described(operand)}; {_way_to_wrap(operand)}")
     context = operands[0].context
     for operand in operands:

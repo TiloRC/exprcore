@@ -1,6 +1,10 @@
+import copy
+import pickle
 import re
 import subprocess
 import sys
+from dataclasses import dataclass
+from functools import partial
 
 import pytest
 from exprcore.core import (
@@ -167,9 +171,39 @@ def test_an_expression_is_paired_only_with_a_context(value, written):
         CExpr(x, value)
 
 
-def test_a_constrained_expression_cannot_be_subclassed():
-    with raises("CExpr cannot be subclassed"):
-        type("Child", (CExpr,), {})
+@pytest.mark.parametrize("base", [Context, CExpr])
+def test_contexts_and_constrained_expressions_cannot_be_subclassed(base):
+    with raises(f"{base.__name__} cannot be subclassed"):
+        type("Child", (base,), {})
+
+
+def test_a_context_cannot_be_given_the_equality_of_a_dataclass():
+    with raises("Context cannot be subclassed"):
+        @dataclass(frozen=True, init=False)
+        class Child(Context):
+            pass
+
+
+def test_a_subclass_that_a_mixin_lets_through_is_not_used():
+    class Mixin:
+        __slots__ = ()
+
+        def __init_subclass__(cls):
+            pass
+
+    @dataclass(frozen=True, init=False)
+    class ChildContext(Mixin, Context):
+        pass
+
+    class ChildCExpr(Mixin, CExpr):
+        pass
+
+    assert ChildContext(p) == ChildContext(q)
+    for pair in (ChildContext(p), lambda e: CExpr(e, ChildContext(p))):
+        with pytest.raises(TypeError, match="^CExpr expects a Context, got ChildContext: "):
+            pair(x)
+    with pytest.raises(TypeError, match="^map expects CExpr operands, got ChildCExpr: "):
+        map(never, ChildCExpr(x, ctx))
 
 
 def test_constrained_expressions_are_equal_when_both_parts_are():
@@ -220,6 +254,14 @@ def test_contexts_and_constrained_expressions_cannot_be_changed(value, name):
         setattr(value, name, x)
     with pytest.raises(AttributeError, match=message):
         delattr(value, name)
+
+
+@pytest.mark.parametrize("value", [Context(), ctx, ctx(x), Context()(x)], ids=repr)
+def test_contexts_and_constrained_expressions_cannot_be_copied_or_pickled(value):
+    protocols = range(pickle.HIGHEST_PROTOCOL + 1)
+    for use in (copy.copy, copy.deepcopy, *(partial(pickle.dumps, protocol=protocol) for protocol in protocols)):
+        with raises(f"a {type(value).__name__} cannot be copied or pickled, because an expression cannot"):
+            use(value)
 
 
 def test_calling_init_again_changes_nothing():

@@ -3,10 +3,11 @@ import re
 
 import pytest
 from exprcore.core import Many, declare_function, declare_kind, declare_literal, literal_constant, symbol, symbols
-from exprcore.essentials.booleans import BoolKind
+from exprcore.essentials.booleans import BoolKind, false
 from exprcore.essentials.context import CExpr, Context, extend, map
 from exprcore.essentials.functions import Lambda, declare_function_macro
 from exprcore.essentials.syntax import accept_plain_values
+from exprcore_logic import And
 from exprcore_numbers import Add, Gt, Lt, NumberKind, Pow, sin
 
 x, y = symbols("x y", NumberKind)
@@ -111,6 +112,26 @@ def test_pow_with_a_modulus_raises_the_error_of_the_expressions():
         pow(ctx(x), 2, 5)
 
 
+def test_a_constrained_expression_has_no_truth_value():
+    a, b, c, holds = ctx(x), ctx(y), ctx(three), ctx(p)
+    for use in (
+        lambda: bool(a),
+        lambda: bool(ctx(false)),
+        lambda: a < b < c,
+        lambda: holds and other(q),
+        lambda: holds or other(q),
+        lambda: not holds,
+        lambda: sorted([a, b]),
+    ):
+        with raises(
+            "a CExpr has no truth value; write a < b < c as the two comparisons a < b, b < c, "
+            "and join conditions with a function such as And, not with and, or, not"
+        ):
+            use()
+    assert And(a < b, b < c) == ctx(And(x < y, y < three))
+    assert a in [a, b] and c not in [a, b]
+
+
 def test_equality_stays_structural():
     assert (ctx(x) == ctx(x), ctx(x) != ctx(x), ctx(x) == ctx(y), ctx(x) == other(x), ctx(x) == x) == (
         True, False, False, False, False,
@@ -164,6 +185,54 @@ def test_errors_about_the_number_and_the_kinds_of_arguments_are_those_of_the_cal
         f(*arguments)
     with raises(str(plain.value)):
         f(*[ctx(argument) for argument in arguments])
+
+
+@pytest.mark.parametrize("f, operands", [
+    (sin, [x]), (Add, [x, y, three]), (Add, []), (Nothing, []), (Lambda((x, y), x + y), [x, y]),
+    (symbol("f", sin.kind), [x]),
+], ids=repr)
+def test_a_constrained_function_is_applied_to_constrained_arguments(f, operands):
+    e = ctx(f)(*[ctx(operand) for operand in operands])
+    assert type(e) is CExpr
+    assert e.expr == f(*operands) and e.context is ctx
+
+
+def test_a_function_that_a_constrained_call_returns_can_be_applied():
+    Shift = declare_function("Shift", NumberKind, returns=sin.kind)
+    assert Shift(ctx(x))(ctx(y)) == ctx(Shift)(ctx(x))(ctx(y)) == ctx(Shift(x)(y))
+
+
+def test_a_constrained_function_keeps_its_own_context_object():
+    f, argument = Context(p, q)(sin), Context(q, p)(x)
+    assert f(argument).context is f.context
+
+
+@pytest.mark.parametrize("value, written", [
+    (y, "NumberKind: y" + WRAP), (2, "int: 2" + WRAP_A_VALUE), (NumberKind(3), "Literal: NumberKind(3)" + WRAP_A_VALUE),
+])
+def test_a_constrained_function_refuses_an_argument_that_is_not_constrained(value, written):
+    for arguments in ([value], [ctx(x), value], [value, ctx(x)]):
+        with raises(f"CExpr(Add, Context(p)) expects a CExpr for every argument, got {written}"):
+            ctx(Add)(*arguments)
+
+
+def test_a_constrained_function_refuses_an_argument_with_another_context():
+    for arguments in ([other(x)], [ctx(x), other(y)], [other(x), other(y)]):
+        with raises(
+            "CExpr(Add, Context(p)) expects a function and arguments with equal contexts, "
+            f"got Context(p) and Context(q){JOIN}"
+        ):
+            ctx(Add)(*arguments)
+
+
+@pytest.mark.parametrize("f, arguments", [
+    (sin, []), (sin, [x, y]), (sin, [item]), (x, []), (x, [y]), (Nothing, [x]),
+], ids=repr)
+def test_errors_about_a_constrained_function_are_those_of_the_call(f, arguments):
+    with pytest.raises(TypeError) as plain:
+        f(*arguments)
+    with raises(str(plain.value)):
+        ctx(f)(*[ctx(argument) for argument in arguments])
 
 
 def test_a_lambda_does_not_bind_a_constrained_variable():
