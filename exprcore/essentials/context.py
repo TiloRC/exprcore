@@ -203,6 +203,13 @@ class CExpr(_Unchangeable):
     def __repr__(self):
         return f"CExpr({self.expr!r}, {self.context!r})"
 
+    def __call__(self, *arguments):
+        operands = (self, *arguments)
+        context = _shared_context(
+            operands, lambda: _printed(self), "a CExpr for every argument", "a function and arguments"
+        )
+        return CExpr(self.expr(*[argument.expr for argument in arguments]), context)
+
     def __add__(self, other):
         return _operated("+", operator.add, self, other)
 

@@ -187,6 +187,54 @@ def test_errors_about_the_number_and_the_kinds_of_arguments_are_those_of_the_cal
         f(*[ctx(argument) for argument in arguments])
 
 
+@pytest.mark.parametrize("f, operands", [
+    (sin, [x]), (Add, [x, y, three]), (Add, []), (Nothing, []), (Lambda((x, y), x + y), [x, y]),
+    (symbol("f", sin.kind), [x]),
+], ids=repr)
+def test_a_constrained_function_is_applied_to_constrained_arguments(f, operands):
+    e = ctx(f)(*[ctx(operand) for operand in operands])
+    assert type(e) is CExpr
+    assert e.expr == f(*operands) and e.context is ctx
+
+
+def test_a_function_that_a_constrained_call_returns_can_be_applied():
+    Shift = declare_function("Shift", NumberKind, returns=sin.kind)
+    assert Shift(ctx(x))(ctx(y)) == ctx(Shift)(ctx(x))(ctx(y)) == ctx(Shift(x)(y))
+
+
+def test_a_constrained_function_keeps_its_own_context_object():
+    f, argument = Context(p, q)(sin), Context(q, p)(x)
+    assert f(argument).context is f.context
+
+
+@pytest.mark.parametrize("value, written", [
+    (y, "NumberKind: y" + WRAP), (2, "int: 2" + WRAP_A_VALUE), (NumberKind(3), "Literal: NumberKind(3)" + WRAP_A_VALUE),
+])
+def test_a_constrained_function_refuses_an_argument_that_is_not_constrained(value, written):
+    for arguments in ([value], [ctx(x), value], [value, ctx(x)]):
+        with raises(f"CExpr(Add, Context(p)) expects a CExpr for every argument, got {written}"):
+            ctx(Add)(*arguments)
+
+
+def test_a_constrained_function_refuses_an_argument_with_another_context():
+    for arguments in ([other(x)], [ctx(x), other(y)], [other(x), other(y)]):
+        with raises(
+            "CExpr(Add, Context(p)) expects a function and arguments with equal contexts, "
+            f"got Context(p) and Context(q){JOIN}"
+        ):
+            ctx(Add)(*arguments)
+
+
+@pytest.mark.parametrize("f, arguments", [
+    (sin, []), (sin, [x, y]), (sin, [item]), (x, []), (x, [y]), (Nothing, [x]),
+], ids=repr)
+def test_errors_about_a_constrained_function_are_those_of_the_call(f, arguments):
+    with pytest.raises(TypeError) as plain:
+        f(*arguments)
+    with raises(str(plain.value)):
+        ctx(f)(*[ctx(argument) for argument in arguments])
+
+
 def test_a_lambda_does_not_bind_a_constrained_variable():
     with raises("Lambda variables must be symbols, got CExpr(x, Context(p))"):
         Lambda(ctx(x), ctx(x + 1))
