@@ -186,7 +186,7 @@ class CExpr(_Unchangeable):
 
     def __new__(cls, expr, context):
         _check_expression("CExpr expects", expr)
-        if not isinstance(context, Context):
+        if type(context) is not Context:
             raise TypeError(f"CExpr expects a Context, got {_described(context)}")
         e = super().__new__(cls)
         object.__setattr__(e, "expr", expr)
@@ -269,7 +269,7 @@ class CExpr(_Unchangeable):
 
 def _shared_context(operands, caller, expected, role="operands"):
     for operand in operands:
-        if not isinstance(operand, CExpr):
+        if type(operand) is not CExpr:
             raise TypeError(f"{caller()} expects {expected}, got {_described(operand)}; {_way_to_wrap(operand)}")
     context = operands[0].context
     for operand in operands:

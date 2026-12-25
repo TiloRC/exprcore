@@ -184,6 +184,28 @@ def test_a_context_cannot_be_given_the_equality_of_a_dataclass():
             pass
 
 
+def test_a_subclass_that_a_mixin_lets_through_is_not_used():
+    class Mixin:
+        __slots__ = ()
+
+        def __init_subclass__(cls):
+            pass
+
+    @dataclass(frozen=True, init=False)
+    class ChildContext(Mixin, Context):
+        pass
+
+    class ChildCExpr(Mixin, CExpr):
+        pass
+
+    assert ChildContext(p) == ChildContext(q)
+    for pair in (ChildContext(p), lambda e: CExpr(e, ChildContext(p))):
+        with pytest.raises(TypeError, match="^CExpr expects a Context, got ChildContext: "):
+            pair(x)
+    with pytest.raises(TypeError, match="^map expects CExpr operands, got ChildCExpr: "):
+        map(never, ChildCExpr(x, ctx))
+
+
 def test_constrained_expressions_are_equal_when_both_parts_are():
     a, b = ctx(x), other(x)
     assert a.expr == b.expr
