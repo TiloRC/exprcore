@@ -140,6 +140,7 @@ None, in Python, Rust, Lean, TOML and YAML.
 ## Markdown
 
 No README and no other Markdown file.
+`ARCHITECTURE.md` is the exception, which the owner asked for: diagrams and tables drawn by hand, with at most a few lines above each.
 
 ## The check
 
