@@ -79,8 +79,10 @@ class _Unchangeable:
 class Context(_Unchangeable):
     """An immutable set of assumptions, each an expression of BoolKind.
 
-    >>> from exprcore.core import declare_kind, symbol, symbols
-    >>> x = symbol("x", declare_kind("Item"))
+    >>> from exprcore.core import declare_function, declare_kind, symbols
+    >>> from exprcore.essentials.syntax import set_operator
+    >>> Item = declare_kind("Item")
+    >>> x, y, z = symbols("x y z", Item)
     >>> p, q = symbols("p q", BoolKind)
     >>> ctx = Context(p)
     >>> ctx(x), ctx & Context(q, p), Context().assumptions, Context(q, p, q).assumptions
@@ -94,6 +96,12 @@ class Context(_Unchangeable):
     Traceback (most recent call last):
         ...
     TypeError: Context expects BoolKind expressions, got bool: True; literal_constant(True, BoolKind) is the expression that holds it
+
+    Give each comparison by itself, because Python keeps only the last comparison of x < y < z.
+
+    >>> set_operator(declare_function("Less", Item, Item, returns=BoolKind), "<")
+    >>> Context(x < y, y < z), Context(x < y < z)
+    (Context(Less(x, y), Less(y, z)), Context(Less(y, z)))
     """
 
     __slots__ = ("_set", "assumptions")
@@ -155,8 +163,8 @@ class CExpr(_Unchangeable):
 
     >>> Pair = declare_function("Pair", Item, Item, returns=Item)
     >>> set_operator(Pair, "+")
-    >>> Pair(e, ctx(x)), e + e, (e + e).context is ctx
-    (CExpr(Pair(x, x), Context(p)), CExpr(Pair(x, x), Context(p)), True)
+    >>> Pair(e, ctx(x)), e + e, (e + e).context is ctx, ctx(Pair)(e, e) == e + e
+    (CExpr(Pair(x, x), Context(p)), CExpr(Pair(x, x), Context(p)), True, True)
     >>> x + e
     Traceback (most recent call last):
         ...

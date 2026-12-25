@@ -15,8 +15,9 @@ def declare_function_attribute(name, getter, *, declared_only):
     ==========
 
     name : str
-        The name of the attribute. A name that was already declared raises
-        ValueError, and so does one that every expression has, such as kind.
+        The name of the attribute. ValueError is raised for a name that is
+        not an identifier, is a keyword or starts with an underscore, that
+        was already declared, or that every expression has, such as kind.
     getter : callable
         Called as getter(f) each time the attribute of a function f is read,
         whether f was declared before or after the attribute. Its result is
@@ -38,6 +39,13 @@ def declare_function_attribute(name, getter, *, declared_only):
     >>> notes[f] = "swaps its arguments"
     >>> f.note
     'swaps its arguments'
+
+    In an application, the name of a parameter hides an attribute of the same name.
+
+    >>> x = symbol("x", Item)
+    >>> h = declare_function("h", symbol("arity", Item), returns=f.kind)
+    >>> h.arity, h(x).arity
+    (1, x)
     """
     if not isinstance(name, str) or not name.isidentifier() or iskeyword(name) or name.startswith("_"):
         raise ValueError(f"an attribute needs a public name such as 'domain', got {name!r}")
