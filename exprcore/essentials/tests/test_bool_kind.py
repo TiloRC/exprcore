@@ -2,8 +2,8 @@ import copy
 import pickle
 
 import pytest
-from exprcore.assumptions import false, true
 from exprcore.core import literal_constant
+from exprcore.essentials.booleans import false, true
 from exprcore_logic import And, Not, Or
 from exprcore_numbers import BoolKind, NumberKind, declare_kind, declare_literal, symbol
 from exprcore_numbers.lean import to_lean

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import exprcore_numbers as nr
 import pytest
-from exprcore.assumptions import true
+from exprcore.essentials.booleans import true
 from exprcore.rewriting import rule
 from exprcore_logic import And, Not
 from exprcore_matrices import Matrix, Trace

@@ -1,7 +1,7 @@
 """And, Not and Or build BoolKind expressions.
 
     >>> import exprcore_numbers as nr
-    >>> from exprcore.assumptions import true
+    >>> from exprcore.essentials.booleans import true
     >>> from exprcore_logic import And, Not, Or
     >>> x, y = nr.symbols("x y", nr.NumberKind)
     >>> And(x < y, Not(nr.Eq(x, y)), true)
@@ -24,8 +24,9 @@ true and false are the literal constants that hold the literals of BoolKind.
     (BoolKind(True), false, False)
 """
 
-from exprcore.assumptions import BoolKind, false, register_domain, true
 from exprcore.core import Many, declare_function
+from exprcore.definedness import register_domain
+from exprcore.essentials.booleans import BoolKind, false, true
 from exprcore.normalising import register_properties
 
 __all__ = ["And", "Not", "Or"]

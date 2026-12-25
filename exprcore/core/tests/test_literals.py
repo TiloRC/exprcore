@@ -6,14 +6,15 @@ import weakref
 from fractions import Fraction
 
 import pytest
-from exprcore.assumptions import evaluate_literals, false
 from exprcore.core import (
     Expr, Kind, Literal, Many, declare_constant, declare_function, declare_kind, declare_literal,
     literal_constant, symbol,
 )
 from exprcore.essentials import syntax
+from exprcore.essentials.booleans import false
 from exprcore.essentials.functions import declare_function_macro
 from exprcore.essentials.syntax import accept_plain_values, accepts_plain_values, set_operator
+from exprcore.evaluating import evaluate_literals
 from exprcore.rewriting import rewrite, rule
 from exprcore_logic import Or
 from exprcore_numbers import Add, BoolKind, Lt, NumberKind, Pow, Rational
@@ -229,7 +230,7 @@ def test_a_plain_str_is_refused_until_its_kind_accepts_plain_values_and_then_it_
 
 
 DEFAULT = """
-from exprcore.assumptions import true
+from exprcore.essentials.booleans import true
 from exprcore.rewriting import rule
 from exprcore_logic import Or
 from exprcore_numbers import Add, BoolKind, NumberKind, Pow, accept_plain_values, accepts_plain_values, literal_constant, symbols

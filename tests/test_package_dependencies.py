@@ -10,15 +10,19 @@ ROOT = Path(__file__).resolve().parent.parent
 MODULES = [
     "exprcore",
     "exprcore.assumptions",
-    "exprcore.assumptions._conditions",
-    "exprcore.assumptions._domains",
+    "exprcore.assumptions._context",
     "exprcore.core",
+    "exprcore.definedness",
+    "exprcore.definedness._conditions",
+    "exprcore.definedness._domains",
     "exprcore.essentials",
     "exprcore.essentials.booleans",
-    "exprcore.essentials.context",
     "exprcore.essentials.functions",
     "exprcore.essentials.registration",
     "exprcore.essentials.syntax",
+    "exprcore.evaluating",
+    "exprcore.evaluating._evaluators",
+    "exprcore.inference",
     "exprcore.normalising",
     "exprcore.normalising._properties",
     "exprcore.rewriting",
@@ -39,23 +43,53 @@ MODULES = [
 ]
 ESSENTIALS = [
     "exprcore.essentials.booleans",
-    "exprcore.essentials.context",
     "exprcore.essentials.functions",
     "exprcore.essentials.registration",
     "exprcore.essentials.syntax",
 ]
-LAYERS = ["exprcore.core", *ESSENTIALS, "exprcore.assumptions", "exprcore.rewriting", "exprcore.normalising"]
+LAYERS = [
+    "exprcore.core",
+    *ESSENTIALS,
+    "exprcore.assumptions",
+    "exprcore.inference",
+    "exprcore.definedness",
+    "exprcore.evaluating",
+    "exprcore.rewriting",
+    "exprcore.normalising",
+]
 MAY_IMPORT = {
     "exprcore.core": [],
     "exprcore.essentials": [],
     "exprcore.essentials.booleans": ["exprcore.core"],
-    "exprcore.essentials.context": ["exprcore.core", "exprcore.essentials.booleans"],
     "exprcore.essentials.functions": ["exprcore.core"],
     "exprcore.essentials.registration": ["exprcore.core"],
     "exprcore.essentials.syntax": ["exprcore.core"],
-    "exprcore.assumptions": ["exprcore.core", *ESSENTIALS],
-    "exprcore.rewriting": ["exprcore.core", *ESSENTIALS, "exprcore.assumptions"],
-    "exprcore.normalising": ["exprcore.core", *ESSENTIALS, "exprcore.assumptions", "exprcore.rewriting"],
+    "exprcore.assumptions": ["exprcore.core", "exprcore.essentials.booleans"],
+    "exprcore.inference": ["exprcore.core"],
+    "exprcore.definedness": [
+        "exprcore.core",
+        "exprcore.essentials.booleans",
+        "exprcore.essentials.functions",
+        "exprcore.essentials.registration",
+    ],
+    "exprcore.evaluating": ["exprcore.core", "exprcore.essentials.registration"],
+    "exprcore.rewriting": [
+        "exprcore.core",
+        "exprcore.essentials.booleans",
+        "exprcore.essentials.functions",
+        "exprcore.essentials.registration",
+        "exprcore.essentials.syntax",
+        "exprcore.definedness",
+    ],
+    "exprcore.normalising": [
+        "exprcore.core",
+        "exprcore.essentials.booleans",
+        "exprcore.essentials.functions",
+        "exprcore.essentials.registration",
+        "exprcore.essentials.syntax",
+        "exprcore.definedness",
+        "exprcore.rewriting",
+    ],
     "exprcore_logic": LAYERS,
     "exprcore_numbers": [*LAYERS, "exprcore_logic"],
     "exprcore_matrices": [*LAYERS, "exprcore_logic", "exprcore_numbers"],
@@ -63,7 +97,7 @@ MAY_IMPORT = {
 PACKAGES_ABOVE_EXPRCORE = ["exprcore_logic", "exprcore_numbers", "exprcore_matrices"]
 PACKAGES = ["exprcore", *PACKAGES_ABOVE_EXPRCORE]
 HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE = {
-    "exprcore.essentials.context": [
+    "exprcore.assumptions._context": [
         "_register_argument_type",
     ],
     "exprcore.essentials.functions": [
@@ -85,10 +119,15 @@ PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {
     "exprcore.essentials.syntax": [
         "_accepts_plain_values",
     ],
+    "exprcore.inference": [
+        "_BackwardChaining",
+        "_Implication",
+        "_Lookup",
+    ],
 }
 PRIVATE_NAMES_A_LAYER_GIVES_THE_LAYERS_ABOVE = {
     "exprcore.essentials.registration": {"_is_declared_function"},
-    "exprcore.assumptions": {"_has_a_value", "_holds", "_subexpressions", "_substitute"},
+    "exprcore.definedness": {"_has_a_value", "_holds", "_subexpressions", "_substitute"},
     "exprcore.rewriting": {"_check_declared_function", "_register_order"},
 }
 MAY_IMPORT_CALCULUS = {"exprcore_numbers.lean"}
@@ -154,6 +193,11 @@ def imports_inside(parent, package):
         for name, path in modules_of(package).items()
     }
     return {name: modules for name, modules in found.items() if modules}
+
+
+def imports_of_layer(layer, parent):
+    found = imports_inside(parent, "exprcore")
+    return {module for module in found if is_inside(module, layer)}
 
 
 def layer_of(module):
@@ -223,6 +267,21 @@ def test_importing_a_layer_alone_loads_only_the_layers_it_may_import(layer):
     assert loaded <= {layer, *MAY_IMPORT[layer], *packages_around_them}
 
 
+def test_the_assumptions_and_the_inference_engines_do_not_import_each_other():
+    for layer, other in (("exprcore.assumptions", "exprcore.inference"), ("exprcore.inference", "exprcore.assumptions")):
+        assert other not in MAY_IMPORT[layer]
+        assert imports_of_layer(layer, other) == set()
+        assert not any(is_inside(module, other) for module in modules_loaded_after(f"import {layer}"))
+
+
+def test_rewriting_imports_neither_the_assumptions_nor_the_inference_engines():
+    loaded = modules_loaded_after("import exprcore.rewriting")
+    for other in ("exprcore.assumptions", "exprcore.inference"):
+        assert other not in MAY_IMPORT["exprcore.rewriting"]
+        assert imports_of_layer("exprcore.rewriting", other) == set()
+        assert not any(is_inside(module, other) for module in loaded)
+
+
 def test_only_essentials_imports_a_module_by_its_name():
     found = {name for package in PACKAGES for name in imports_inside("importlib", package)}
     assert found == {"exprcore.essentials"}
@@ -261,8 +320,8 @@ def test_exprcore_registers_properties_with_the_packages_above_it_made_unimporta
     code = (
         "import sys\n"
         "sys.modules['exprcore_logic'] = sys.modules['exprcore_numbers'] = sys.modules['exprcore_matrices'] = None\n"
-        "from exprcore.assumptions import BoolKind, true\n"
         "from exprcore.core import Many, declare_function\n"
+        "from exprcore.essentials.booleans import BoolKind, true\n"
         "from exprcore.normalising import register_properties\n"
         "Both = declare_function('Both', Many(BoolKind), returns=BoolKind)\n"
         "register_properties(Both, is_associative=True, is_commutative=True, identity_element=true)\n"
@@ -279,8 +338,11 @@ def test_function_attributes_appear_when_their_layers_load():
         "F = declare_function('F', K, returns=K)\n"
         "import exprcore.essentials.registration\n"
         "assert {'domain', 'literal_evaluator', 'properties'}.isdisjoint(dir(F))\n"
-        "import exprcore.assumptions\n"
-        "assert F.domain is F.literal_evaluator is None\n"
+        "import exprcore.definedness\n"
+        "assert F.domain is None\n"
+        "assert not hasattr(F, 'literal_evaluator')\n"
+        "import exprcore.evaluating\n"
+        "assert F.literal_evaluator is None\n"
         "assert not hasattr(F, 'properties')\n"
         "import exprcore.normalising\n"
         "assert not dict(F.properties)"

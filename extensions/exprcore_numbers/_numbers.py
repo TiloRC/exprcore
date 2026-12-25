@@ -1,7 +1,7 @@
 """Exact arithmetic on number literals.
 
     >>> from exprcore_numbers import Add, Lt, Mul, NumberKind, Pow
-    >>> from exprcore.assumptions import evaluate_literals
+    >>> from exprcore.evaluating import evaluate_literals
     >>> half, zero, two = NumberKind(Fraction(1, 2)), NumberKind(0), NumberKind(2)
     >>> evaluate_literals(Add, [half, two]), evaluate_literals(Mul, [half, two]), evaluate_literals(Pow, [half, two])
     (NumberKind(Fraction(5, 2)), NumberKind(1), NumberKind(Fraction(1, 4)))
@@ -18,7 +18,7 @@
 from fractions import Fraction
 from math import prod
 
-from exprcore.assumptions import BoolKind
+from exprcore.essentials.booleans import BoolKind
 
 from .kinds import NumberKind
 

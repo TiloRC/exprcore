@@ -307,8 +307,8 @@ def register_properties(
         Not applied yet, so refused. The condition that applied_to_each needs, in
         the symbols of applied_to_each, such as IsInteger(n).
 
-    >>> from exprcore.assumptions import true
     >>> from exprcore.core import Many, declare_constant, declare_function, declare_kind, symbol
+    >>> from exprcore.essentials.booleans import true
     >>> from exprcore.essentials.syntax import accept_plain_values
     >>> from exprcore_numbers import Add, Mul, NumberKind, Pow
     >>> accept_plain_values(NumberKind)

@@ -1,10 +1,10 @@
 import pytest
 
-from exprcore.assumptions import (
-    BoolKind, domain_of, evaluate_literals, register_domain, register_literal_evaluator, true,
-)
 from exprcore.core import declare_function, symbol
+from exprcore.definedness import domain_of, register_domain
+from exprcore.essentials.booleans import BoolKind, true
 from exprcore.essentials.functions import Lambda
+from exprcore.evaluating import evaluate_literals, register_literal_evaluator
 from exprcore.normalising import register_properties
 from exprcore_numbers import Add, NumberKind
 

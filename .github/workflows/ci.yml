@@ -45,6 +45,8 @@ jobs:
         run: .venv/bin/python -m pytest
       - if: needs.changes.outputs.docstrings_only != 'true'
         run: .venv/bin/python -m pytest -m wheel
+      - if: needs.changes.outputs.docstrings_only != 'true'
+        run: cargo test --manifest-path exprcore/inference/Cargo.toml
 
   lean:
     needs: changes

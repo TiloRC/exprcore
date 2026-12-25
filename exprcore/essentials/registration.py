@@ -70,8 +70,9 @@ def registration_handler(name):
         The decorator returns the handler unchanged. register ignores the
         result of calling the handler.
 
-    >>> from exprcore.assumptions import BoolKind
+    >>> import exprcore.definedness
     >>> from exprcore.core import declare_function
+    >>> from exprcore.essentials.booleans import BoolKind
     >>> labels = {}
     >>> @registration_handler("label")
     ... def label(head, value, undo):
@@ -124,8 +125,8 @@ def register(head, /, **values):
     function
         The same head.
 
-    >>> from exprcore.assumptions import BoolKind, true
     >>> from exprcore.core import Many, declare_function
+    >>> from exprcore.essentials.booleans import BoolKind, true
     >>> from exprcore.normalising import Properties
     >>> Both = declare_function("Both", Many(BoolKind), returns=BoolKind)
     >>> register(Both, domain=true) is Both

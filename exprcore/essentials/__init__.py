@@ -6,10 +6,6 @@ _NAMES_IN = {
         "false",
         "true",
     ],
-    "context": [
-        "CExpr",
-        "Context",
-    ],
     "functions": [
         "FunctionMacro",
         "Lambda",

@@ -34,11 +34,14 @@ exclude = [
     { path = "exprcore/core/Cargo.*", format = "wheel" },
     { path = "exprcore/core/src/**/*", format = "wheel" },
     { path = "exprcore/core/target/**/*", format = "wheel" },
+    { path = "exprcore/inference/Cargo.*", format = "wheel" },
+    { path = "exprcore/inference/src/**/*", format = "wheel" },
+    { path = "exprcore/inference/target/**/*", format = "wheel" },
     { path = "**/tests/**/*", format = "wheel" },
     { path = "extensions/exprcore_numbers/lean_project/**/*", format = "wheel" },
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "exprcore/tests", "exprcore/core/tests", "exprcore/essentials/tests", "exprcore/assumptions/tests", "exprcore/rewriting/tests", "exprcore/normalising/tests", "extensions/exprcore_logic/tests", "extensions/exprcore_numbers/tests", "extensions/exprcore_matrices/tests"]
+testpaths = ["tests", "exprcore/tests", "exprcore/core/tests", "exprcore/essentials/tests", "exprcore/assumptions/tests", "exprcore/inference/tests", "exprcore/definedness/tests", "exprcore/evaluating/tests", "exprcore/rewriting/tests", "exprcore/normalising/tests", "extensions/exprcore_logic/tests", "extensions/exprcore_numbers/tests", "extensions/exprcore_matrices/tests"]
 markers = ["fuzz", "wheel"]
 addopts = "-m 'not fuzz and not wheel'"

@@ -1,5 +1,5 @@
 import pytest
-from exprcore.assumptions import true
+from exprcore.essentials.booleans import true
 from exprcore_logic import And
 from exprcore_numbers import BoolKind, Lambda, NumberKind, declare_constant, declare_function, pi, sin, symbol
 from exprcore.core import literal_constant

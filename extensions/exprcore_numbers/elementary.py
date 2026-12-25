@@ -1,4 +1,5 @@
-from exprcore.assumptions import register_domain, true
+from exprcore.definedness import register_domain
+from exprcore.essentials.booleans import true
 
 from .kinds import NumberKind
 from .relational import Ne

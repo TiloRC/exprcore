@@ -3,7 +3,7 @@ import sys
 
 import pytest
 
-from exprcore.assumptions import true
+from exprcore.essentials.booleans import true
 from exprcore.normalising import property_rules, register_properties
 from exprcore.rewriting import is_flat, is_unordered, rule
 from exprcore_numbers import Add, Lambda, Many, Mul, NumberKind, Pow, declare_function, exp, log, pi, symbol, symbols

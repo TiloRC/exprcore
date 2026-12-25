@@ -2,7 +2,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import exprcore_numbers as nr
-from exprcore.assumptions import false, true
+from exprcore.essentials.booleans import false, true
 from exprcore_logic import And, Not, Or
 from exprcore_numbers.calculus import Derivative, NumberFunction
 from exprcore_numbers.lean import to_lean_example

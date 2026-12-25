@@ -1,4 +1,3 @@
-from exprcore.assumptions import BoolKind
 from exprcore.core import (
     Expr,
     FunctionKind,
@@ -18,6 +17,7 @@ from exprcore.core import (
     symbol,
     symbols,
 )
+from exprcore.essentials.booleans import BoolKind
 from exprcore.essentials.functions import FunctionMacro, Lambda, declare_function_macro, is_lambda
 from exprcore.essentials.syntax import accept_plain_values, accepts_plain_values, set_operator
 

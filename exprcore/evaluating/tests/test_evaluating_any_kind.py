@@ -1,9 +1,8 @@
 import pytest
 
-from exprcore.assumptions import (
-    BoolKind, evaluate_literals, register_literal_evaluator,
-)
 from exprcore.core import Many, declare_function, declare_kind, declare_literal, literal_constant, symbol
+from exprcore.essentials.booleans import BoolKind
+from exprcore.evaluating import evaluate_literals, register_literal_evaluator
 
 Hours = declare_kind("HoursOnAClock")
 declare_literal(int, kind=Hours)

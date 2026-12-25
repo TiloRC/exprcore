@@ -6,9 +6,14 @@ An arrow points from a feature to a feature it needs. Blue is implemented in Rus
 
 ```mermaid
 flowchart TD
+    subgraph asm["exprcore.assumptions"]
+        ctx["Context, CExpr<br/>map, extend"]
+    end
+    subgraph inf["exprcore.inference"]
+        eng["Lookup, BackwardChaining<br/>implies"]
+    end
     subgraph ess["exprcore.essentials"]
         reg["registration<br/>register, registration_handler<br/>declare_function_attribute"]
-        ctx["context<br/>Context, CExpr<br/>map, extend"]
         subgraph bools["booleans"]
             vals["true, false<br/>bool literal"]
             bk["BoolKind"]
@@ -30,35 +35,25 @@ flowchart TD
         lits["Literal<br/>declare_literal"]
         ex["Expr, symbol<br/>Equality and hashing"]
         kinds["Kinds and kind families<br/>declare_kind"]
-        app --> ex
-        app --> sig
-        fn --> sig
-        fn --> ex
-        sig --> kinds
-        lc --> ex
-        lc --> lits
-        lits --> kinds
-        ex --> kinds
+        app --> ex & sig
+        fn --> sig & ex
+        lc --> ex & lits
+        ex & sig & lits --> kinds
     end
-    vals --> bk
-    vals --> lc
+    vals --> bk & lc
     bk --> kinds
-    ctx --> ex
-    ctx --> bk
+    ctx --> ex & bk
     ctx -.-> app
+    eng -.-> ex
     app -.-> lits
-    reg --> fn
-    reg --> ex
-    ops --> app
-    ops --> mac
+    reg --> fn & ex
+    ops --> app & mac
     ops -.-> pv
-    pv --> app
-    pv --> lc
-    lam --> app
-    lam --> fn
+    pv --> app & lc
+    lam --> app & fn
     mac --> app
     classDef native fill:#dbeafe,stroke:#2563eb,color:#172554
-    class app,fn,sig,lc,lits,ex,kinds,ops,pv,mac native
+    class app,fn,sig,lc,lits,ex,kinds,ops,pv,mac,eng native
 ```
 
 ## Where each feature lives
@@ -76,7 +71,8 @@ A name with a leading underscore is a private name of `exprcore.core` that exist
 | Ordering of expressions | no public name | `order.rs` | |
 | `repr` | `repr(e)` | `repr.rs` | |
 | Booleans | `exprcore.essentials.booleans` | `booleans.py` | public names |
-| `Context`, `CExpr` | `exprcore.essentials.context` | `context.py` | public names, and `_register_argument_type` for `f(ctx(x))`. An operator on a `CExpr` is the operator of its expressions, so it needs `syntax` loaded by someone else |
+| `Context`, `CExpr` | `exprcore.assumptions` | `_context.py` | public names, and `_register_argument_type` for `f(ctx(x))`. An operator on a `CExpr` is the operator of its expressions, so it needs `syntax` loaded by someone else |
+| Inference engines | `exprcore.inference` | the crate `exprcore/inference/src`, `inference.rs` | `_Lookup`, `_BackwardChaining`, `_Implication` |
 | Registration | `exprcore.essentials.registration` | `registration.py`, attributes in `declared.rs` | `_set_function_attribute`, `_is_function_declaration` |
 | Operators | `exprcore.essentials.syntax` | `operators.rs` | `_set_operator` |
 | Plain values | `exprcore.essentials.syntax` | `plain_values.rs` | `_accept_plain_values`, `_accepts_plain_values` |
@@ -89,8 +85,11 @@ Each row imports the core as well. No layer imports from `exprcore.essentials` i
 
 | Package | Imports |
 | --- | --- |
-| `exprcore.assumptions` | `booleans`, `functions`, `registration` |
-| `exprcore.rewriting` | `booleans`, `functions`, `registration`, `syntax`, `exprcore.assumptions` |
+| `exprcore.assumptions` | `booleans` |
+| `exprcore.inference` | |
+| `exprcore.definedness` | `booleans`, `functions`, `registration` |
+| `exprcore.evaluating` | `registration` |
+| `exprcore.rewriting` | `booleans`, `functions`, `registration`, `syntax`, `exprcore.definedness` |
 | `exprcore.normalising` | `functions`, `registration`, `exprcore.rewriting` |
 | `exprcore_logic` | any of the above |
 | `exprcore_numbers` | any of the above, `exprcore_logic` |
@@ -111,6 +110,10 @@ flowchart TD
     subgraph f["Native part of essentials.functions"]
         macros["macros"]
     end
+    subgraph i["Native part of exprcore.inference"]
+        inference["inference"]
+    end
+    crate["the crate in exprcore/inference<br/>imports nothing"]
     subgraph c["exprcore.core"]
         application["application"]
         declared["declared"]
@@ -120,26 +123,23 @@ flowchart TD
         expr["expr"]
         literals["literals"]
         kinds["kinds<br/>with signatures"]
-        application --> expr
-        declared --> expr
-        literal_constants --> expr
+        application & declared & literal_constants --> expr
         literal_constants --> literals
-        expr --> kinds
-        literals --> kinds
+        expr & literals --> kinds
         application -.->|error hint| literals
-        order -.-> expr
+        order & repr -.-> expr
         order -.->|sort keys| literals
-        repr -.-> expr
         repr -.->|printers| literals
     end
     operators --> macros
     macros --> application
     plain_values --> literal_constants
     operators -.->|accepted kinds| plain_values
+    inference -.-> application & crate
     operators ==>|hook for inequalities| expr
     plain_values ==>|hook for conversion| application
     classDef added fill:#fef3c7,stroke:#d97706,color:#78350f
-    class order,repr added
+    class order,repr,inference,crate added
 ```
 
 Yellow is a module with no box in issue 182.

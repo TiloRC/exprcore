@@ -1,8 +1,7 @@
 import operator
 
 from exprcore.core import Expr, Literal, _register_argument_type
-
-from .booleans import BoolKind
+from exprcore.essentials.booleans import BoolKind
 
 __all__ = ["CExpr", "Context", "extend", "map"]
 

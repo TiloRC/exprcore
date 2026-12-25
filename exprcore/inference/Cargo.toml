@@ -1,0 +1,11 @@
+[package]
+name = "exprcore-inference"
+version = "0.0.1"
+edition = "2021"
+license = "BSD-3-Clause"
+
+[lib]
+name = "exprcore_inference"
+
+[profile.test]
+opt-level = 2

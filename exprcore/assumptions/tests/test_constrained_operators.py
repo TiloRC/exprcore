@@ -2,9 +2,9 @@ import operator
 import re
 
 import pytest
+from exprcore.assumptions import CExpr, Context, extend, map
 from exprcore.core import Many, declare_function, declare_kind, declare_literal, literal_constant, symbol, symbols
 from exprcore.essentials.booleans import BoolKind, false
-from exprcore.essentials.context import CExpr, Context, extend, map
 from exprcore.essentials.functions import Lambda, declare_function_macro
 from exprcore.essentials.syntax import accept_plain_values
 from exprcore_logic import And
