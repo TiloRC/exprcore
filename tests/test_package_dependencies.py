@@ -80,10 +80,6 @@ HOOKS_THAT_FILL_IN_THE_CORE_FROM_ABOVE = {
 }
 PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {
     "exprcore.assumptions._domains": ["_is_function_declaration"],
-    "exprcore.essentials.context": [
-    ],
-    "exprcore.essentials.functions": [
-    ],
     "exprcore.essentials.registration": [
         "_is_function_declaration",
     ],
@@ -290,6 +286,32 @@ def test_function_attributes_appear_when_their_layers_load():
         "assert not dict(F.properties)"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_the_core_alone_has_no_operators_no_plain_values_and_no_function_attributes():
+    code = (
+        "from exprcore.core import declare_function, declare_kind, declare_literal, literal_constant, symbols\n"
+        "K = declare_kind('K')\n"
+        "declare_literal(int, kind=K)\n"
+        "x, y = symbols('x y', K)\n"
+        "f = declare_function('f', K, returns=K)\n"
+        "def error_of(action):\n"
+        "    try:\n"
+        "        action()\n"
+        "    except (TypeError, AttributeError) as error:\n"
+        "        return f'{type(error).__name__}: {error}'\n"
+        "print(f(x), f(literal_constant(2, K)))\n"
+        "for action in (lambda: x + y, lambda: f(2), lambda: f.domain, lambda: f.properties):\n"
+        "    print(error_of(action))"
+    )
+    run = subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True)
+    assert run.stdout.splitlines() == [
+        "f(x) f(2)",
+        "TypeError: unsupported operand type(s) for +: 'exprcore.Expr' and 'exprcore.Expr'",
+        "TypeError: f expects K, got int: 2; literal_constant(2, K) is the expression that holds it",
+        "AttributeError: 'Expr' object has no attribute 'domain'",
+        "AttributeError: 'Expr' object has no attribute 'properties'",
+    ]
 
 
 def test_importing_the_core_loads_no_other_module_of_exprcore_and_no_other_package():
