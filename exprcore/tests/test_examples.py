@@ -21,4 +21,4 @@ def name_of(example):
 def test_an_example_runs_in_a_new_process_and_loads_only_its_layer(example):
     run = subprocess.run([sys.executable, "-c", RUN, str(example)], capture_output=True, text=True)
     assert run.returncode == 0, run.stderr
-    assert set(run.stdout.split()) == LOADS[example.relative_to(EXAMPLES).parts[0]]
+    assert set(run.stdout.splitlines()[-1].split()) == LOADS[example.relative_to(EXAMPLES).parts[0]]
