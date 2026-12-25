@@ -1,5 +1,6 @@
 import subprocess
 import sys
+import tarfile
 import venv
 import zipfile
 from importlib.machinery import EXTENSION_SUFFIXES
@@ -53,7 +54,20 @@ def test_the_installed_wheel_imports_outside_the_checkout(wheel, tmp_path):
         [python, "-I", "-m", "pip", "install", "--no-index", "--no-deps", str(wheel)],
         cwd=tmp_path, check=True, capture_output=True,
     )
-    for module in ["exprcore.core", "exprcore.essentials.booleans"]:
+    for module in ["exprcore.core", "exprcore.essentials.booleans", "exprcore.inference"]:
         code = f"import sys, {module}\nprint(sys.modules[{module!r}].__file__)"
         run = subprocess.run([python, "-I", "-c", code], cwd=tmp_path, check=True, capture_output=True, text=True)
         assert Path(run.stdout.strip()).is_relative_to(tmp_path / "venv")
+
+
+@pytest.mark.wheel
+def test_the_source_distribution_holds_the_rust_sources_of_both_crates(tmp_path):
+    subprocess.run(
+        [sys.executable, "-m", "maturin", "sdist", "--out", str(tmp_path)], cwd=ROOT, check=True, capture_output=True,
+    )
+    [path] = tmp_path.glob("*.tar.gz")
+    with tarfile.open(path) as archive:
+        names = {name.partition("/")[2] for name in archive.getnames()}
+    for crate in ("exprcore/core", "exprcore/inference"):
+        sources = {path.relative_to(ROOT).as_posix() for path in (ROOT / crate / "src").rglob("*.rs")}
+        assert sources and sources | {f"{crate}/Cargo.toml"} <= names

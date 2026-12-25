@@ -22,6 +22,7 @@ MODULES = [
     "exprcore.essentials.syntax",
     "exprcore.evaluating",
     "exprcore.evaluating._evaluators",
+    "exprcore.inference",
     "exprcore.normalising",
     "exprcore.normalising._properties",
     "exprcore.rewriting",
@@ -50,6 +51,7 @@ LAYERS = [
     "exprcore.core",
     *ESSENTIALS,
     "exprcore.assumptions",
+    "exprcore.inference",
     "exprcore.definedness",
     "exprcore.evaluating",
     "exprcore.rewriting",
@@ -63,6 +65,7 @@ MAY_IMPORT = {
     "exprcore.essentials.registration": ["exprcore.core"],
     "exprcore.essentials.syntax": ["exprcore.core"],
     "exprcore.assumptions": ["exprcore.core", "exprcore.essentials.booleans"],
+    "exprcore.inference": ["exprcore.core"],
     "exprcore.definedness": [
         "exprcore.core",
         "exprcore.essentials.booleans",
@@ -115,6 +118,11 @@ PRIVATE_NAMES_OF_THE_CORE_READ_FROM_ABOVE = {
     ],
     "exprcore.essentials.syntax": [
         "_accepts_plain_values",
+    ],
+    "exprcore.inference": [
+        "_BackwardChaining",
+        "_Implication",
+        "_Lookup",
     ],
 }
 PRIVATE_NAMES_A_LAYER_GIVES_THE_LAYERS_ABOVE = {
@@ -187,6 +195,11 @@ def imports_inside(parent, package):
     return {name: modules for name, modules in found.items() if modules}
 
 
+def imports_of_layer(layer, parent):
+    found = imports_inside(parent, "exprcore")
+    return {module for module in found if is_inside(module, layer)}
+
+
 def layer_of(module):
     return max((layer for layer in MAY_IMPORT if is_inside(module, layer)), key=len, default=None)
 
@@ -252,6 +265,21 @@ def test_importing_a_layer_alone_loads_only_the_layers_it_may_import(layer):
     packages_around_them = {module.rpartition(".")[0] for module in loaded}
     assert layer in loaded
     assert loaded <= {layer, *MAY_IMPORT[layer], *packages_around_them}
+
+
+def test_the_assumptions_and_the_inference_engines_do_not_import_each_other():
+    for layer, other in (("exprcore.assumptions", "exprcore.inference"), ("exprcore.inference", "exprcore.assumptions")):
+        assert other not in MAY_IMPORT[layer]
+        assert imports_of_layer(layer, other) == set()
+        assert not any(is_inside(module, other) for module in modules_loaded_after(f"import {layer}"))
+
+
+def test_rewriting_imports_neither_the_assumptions_nor_the_inference_engines():
+    loaded = modules_loaded_after("import exprcore.rewriting")
+    for other in ("exprcore.assumptions", "exprcore.inference"):
+        assert other not in MAY_IMPORT["exprcore.rewriting"]
+        assert imports_of_layer("exprcore.rewriting", other) == set()
+        assert not any(is_inside(module, other) for module in loaded)
 
 
 def test_only_essentials_imports_a_module_by_its_name():

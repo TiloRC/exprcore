@@ -4,11 +4,11 @@ import sys
 
 import exprcore_numbers
 import pytest
-from exprcore import assumptions, core, definedness, essentials, evaluating, normalising, rewriting
+from exprcore import assumptions, core, definedness, essentials, evaluating, inference, normalising, rewriting
 from exprcore.essentials import booleans, functions, registration, syntax
 from exprcore_numbers import arithmetic, constants, elementary, kinds, relational
 
-LAYERS = [core, essentials, assumptions, definedness, evaluating, rewriting, normalising]
+LAYERS = [core, essentials, assumptions, inference, definedness, evaluating, rewriting, normalising]
 ESSENTIALS = [booleans, functions, registration, syntax]
 MACHINERY_NAMES = {
     "Expr", "FunctionKind", "FunctionMacro", "Kind", "KindFamily", "Literal", "LiteralDeclaration", "Symbol",
@@ -25,6 +25,7 @@ ESSENTIALS_NAMES = {
     syntax: {"accept_plain_values", "accepts_plain_values", "set_operator"},
 }
 ASSUMPTIONS_NAMES = {"CExpr", "Context", "extend", "map"}
+INFERENCE_NAMES = {"BackwardChaining", "Lookup", "implies"}
 DEFINEDNESS_NAMES = {"domain_of", "register_domain"}
 EVALUATING_NAMES = {"evaluate_literals", "register_literal_evaluator"}
 REWRITING_NAMES = {"Rule", "flat", "is_flat", "is_unordered", "rewrite", "rule", "unordered"}
@@ -40,6 +41,7 @@ def test_import_exprcore_exposes_no_name():
 def test_each_layer_exports_its_names():
     assert {module: set(module.__all__) for module in ESSENTIALS} == ESSENTIALS_NAMES
     assert set(assumptions.__all__) == ASSUMPTIONS_NAMES
+    assert set(inference.__all__) == INFERENCE_NAMES
     assert set(definedness.__all__) == DEFINEDNESS_NAMES
     assert set(evaluating.__all__) == EVALUATING_NAMES
     assert set(rewriting.__all__) == REWRITING_NAMES
@@ -59,7 +61,7 @@ def test_each_layer_exposes_only_the_names_it_exports():
 
 def test_no_name_is_exported_by_two_layers():
     first, again = {}, {}
-    for layer in [core, *ESSENTIALS, assumptions, definedness, evaluating, rewriting, normalising]:
+    for layer in [core, *ESSENTIALS, assumptions, inference, definedness, evaluating, rewriting, normalising]:
         assert len(set(layer.__all__)) == len(layer.__all__), layer.__name__
         for name in layer.__all__:
             path = f"{layer.__name__}.{name}"

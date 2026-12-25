@@ -1,11 +1,14 @@
 import doctest
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
 
-SOURCES = Path(__file__).resolve().parent.parent / "exprcore" / "core" / "src"
+ROOT = Path(__file__).resolve().parent.parent
+SOURCES = ROOT / "exprcore" / "core" / "src"
+INFERENCE_CRATE = ROOT / "exprcore" / "inference"
 ROOT_MODULE = "lib"
 HELPERS_ANY_MODULE_MAY_USE = "support"
 ARROWS_OF_ISSUE_182 = {
@@ -27,6 +30,7 @@ ARROWS_OF_ISSUE_182 = {
 }
 ARROWS_ISSUE_182_DOES_NOT_DRAW = {
     ("application", "literals"): {"literal_constant_arguments"},
+    ("inference", "expr"): {"Expr", "View", "label"},
     ("operators", "plain_values"): {"plain_values_accepted"},
     ("order", "expr"): {"Expr", "View"},
     ("order", "kinds"): {"KindRef", "same_kind"},
@@ -180,3 +184,22 @@ def test_no_arrow_leads_back_to_its_module():
     arrows = ARROWS_OF_ISSUE_182 | ARROWS_ISSUE_182_DOES_NOT_DRAW.keys()
     for module in modules():
         assert module not in reachable(arrows, module)
+
+
+def test_only_one_module_uses_the_inference_crate_and_no_module_imports_that_one():
+    assert {name for name, source in modules().items() if "exprcore_inference" in source} == {"inference"}
+    assert {name for name, imported in module_graph().items() if "inference" in imported} == set()
+
+
+def test_the_inference_crate_depends_on_nothing():
+    manifest = tomllib.loads((INFERENCE_CRATE / "Cargo.toml").read_text(encoding="utf-8"))
+    assert manifest.keys() == {"package", "lib", "profile"}
+    lock = tomllib.loads((INFERENCE_CRATE / "Cargo.lock").read_text(encoding="utf-8"))
+    assert [package["name"] for package in lock["package"]] == ["exprcore-inference"]
+    assert "build" not in manifest["package"] and not (INFERENCE_CRATE / "build.rs").exists()
+
+
+def test_the_inference_crate_does_not_mention_python():
+    sources = {path: path.read_text(encoding="utf-8") for path in (INFERENCE_CRATE / "src").rglob("*.rs")}
+    assert INFERENCE_CRATE / "src" / "lib.rs" in sources
+    assert [path for path, source in sources.items() if re.search("pyo3|python", source, re.IGNORECASE)] == []
