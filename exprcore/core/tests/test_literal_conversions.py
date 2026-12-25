@@ -66,6 +66,6 @@ def test_print_literal_must_be_a_function():
 
 
 def test_the_compiled_core_does_not_mention_fractions():
-    sources = sorted((Path(__file__).resolve().parent.parent / "core" / "src").rglob("*.rs"))
+    sources = sorted((Path(__file__).resolve().parent.parent / "src").rglob("*.rs"))
     assert sources
     assert [path.name for path in sources if "fraction" in path.read_text(encoding="utf-8").lower()] == []
