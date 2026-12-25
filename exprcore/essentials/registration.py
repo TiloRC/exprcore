@@ -1,4 +1,5 @@
 from contextlib import ExitStack
+from keyword import iskeyword
 
 from exprcore.core import Expr, _is_function_declaration, _set_function_attribute
 
@@ -38,6 +39,8 @@ def declare_function_attribute(name, getter, *, declared_only):
     >>> f.note
     'swaps its arguments'
     """
+    if not isinstance(name, str) or not name.isidentifier() or iskeyword(name) or name.startswith("_"):
+        raise ValueError(f"an attribute needs a public name such as 'domain', got {name!r}")
     _set_function_attribute(name, getter, declared_only=declared_only)
 
 

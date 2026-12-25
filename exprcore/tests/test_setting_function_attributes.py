@@ -60,12 +60,20 @@ def test_a_second_attribute_of_the_same_name_is_refused(attribute):
     assert Pair.only_once == "first" and not hasattr(symbol("f", Pair.kind), "only_once")
 
 
-@pytest.mark.parametrize("name", ["args", "kind", "is_atom", "__add__"])
+@pytest.mark.parametrize("name", ["args", "kind", "is_atom"])
 def test_an_attribute_of_every_expression_is_not_replaced(name):
     before = vars(Expr)[name]
     with pytest.raises(ValueError, match=f"^expressions already have an attribute '{name}'$"):
         declare_function_attribute(name, lambda e: None, declared_only=True)
     assert vars(Expr)[name] is before
+
+
+@pytest.mark.parametrize("name", ["__len__", "__iter__", "__add__", "__", "_private", "two words", "", "1st", "class", None, 1])
+def test_an_attribute_needs_a_public_name(name):
+    before = dict(vars(Expr))
+    with pytest.raises(ValueError, match=f"^an attribute needs a public name such as 'domain', got {name!r}$"):
+        declare_function_attribute(name, lambda e: 2, declared_only=True)
+    assert dict(vars(Expr)) == before
 
 
 def test_a_getter_that_cannot_be_called_is_refused():
