@@ -9,7 +9,7 @@ DEPTH = 100_000
 SMALL_STACK = 256 * 1024
 PRELUDE = f"""
 import threading
-from exprcore.core import declare_function, declare_kind, declare_literal, literal_constant, symbols
+from exprcore.core import Expr, Symbol, declare_function, declare_kind, declare_literal, literal_constant, symbols
 from exprcore.essentials.booleans import BoolKind
 from exprcore.inference import BackwardChaining, Lookup, implies
 
@@ -108,16 +108,22 @@ print(BackwardChaining([implies([P(shared)], Q(shared))]).assume([P(doubled(200,
 
 
 def test_a_rule_that_contains_a_large_expression_is_refused_with_a_short_message():
+    about_lambda = (
+        "a rule cannot contain Lambda yet: Lambda takes a symbol, "
+        "and a rule holds for any expression in place of its symbols"
+    )
     assert run("""
 from exprcore.essentials.functions import Lambda
 h = symbols("h", f.kind)[0]
 print(error_of(lambda: implies([], Lambda(x, doubled(200)))))
 print(error_of(lambda: implies([], P(h(doubled(200))))))
+declare_literal(Expr, kind=Item)
+print(error_of(lambda: implies([], Lambda(x, literal_constant(doubled(200), Item)))))
 """).splitlines() == [
-        "a rule cannot contain Lambda yet, got Lambda(...): Lambda takes a symbol, "
-        "and a rule holds for any expression in place of its symbols",
+        about_lambda,
         "a rule cannot contain h yet: h is a symbol of FunctionKind((Item,), Item), "
         "and a symbol of a rule cannot stand for a function",
+        about_lambda,
     ]
 
 
@@ -132,6 +138,8 @@ for value in refused:
     print(error_of(lambda: implies([], value)))
 print(error_of(lambda: BackwardChaining([([large], large)])))
 print(error_of(lambda: BackwardChaining([large])))
+declare_literal(Expr, kind=Item)
+print(error_of(lambda: BackwardChaining([P(literal_constant(large, Item))])))
 print(error_of(lambda: Lookup({large})))
 """).splitlines() == [
         message
@@ -142,9 +150,28 @@ print(error_of(lambda: Lookup({large})))
         )
     ] + [
         "BackwardChaining expects rules made by implies, got an object of type tuple",
-        "BackwardChaining expects rules made by implies, got P(...)",
+        "BackwardChaining expects rules made by implies, got an expression of kind BoolKind",
+        "BackwardChaining expects rules made by implies, got an expression of kind BoolKind",
         "negation must be an expression, got an object of type set",
     ]
+
+
+def test_long_names_and_values_are_cut_in_a_message():
+    assert run("""
+from exprcore.core import FunctionKind
+from exprcore.essentials.functions import Lambda
+long = "n" * 100_000
+kind = declare_kind(long)
+takes_a_symbol = declare_function(long, Symbol(Item), returns=BoolKind)
+for action in [
+    lambda: Lookup().assume([long]), lambda: Lookup().assume([10 ** 4000]), lambda: Lookup().assume([]).ask(long.encode()),
+    lambda: Lookup().assume([type(long, (), {})()]), lambda: BackwardChaining([long]),
+    lambda: BackwardChaining([symbols("s", kind)[0]]), lambda: implies([], takes_a_symbol(x)),
+    lambda: implies([], symbols(long, FunctionKind((Item,), BoolKind))[0]),
+    lambda: implies([], symbols("s", FunctionKind((kind,), BoolKind))[0]),
+]:
+    print(100 < len(error_of(action)) < 1000)
+""").split() == ["True"] * 9
 
 
 @pytest.mark.parametrize("build", [f"nested({DEPTH}, bad)", "doubled(200, bad)", "g(bad, doubled(200))"])

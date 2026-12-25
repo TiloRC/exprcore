@@ -322,7 +322,7 @@ def test_only_an_expression_is_a_negation(value, written):
 
 
 @pytest.mark.parametrize("value, written", [
-    (p, "p"), (rule(a + 0, a), "an object of type Rule"), (([p], q), "an object of type tuple"),
+    (p, "an expression of kind BoolKind"), (rule(a + 0, a), "an object of type Rule"), (([p], q), "an object of type tuple"),
 ])
 def test_only_what_implies_returns_is_a_rule(value, written):
     with raises(f"BackwardChaining expects rules made by implies, got {written}"):
@@ -363,7 +363,7 @@ def test_a_rule_cannot_contain_a_function_that_takes_a_symbol():
     Everywhere = declare_function("Everywhere", FunctionKind((NumberKind,), BoolKind), returns=BoolKind)
     bound = Everywhere(Lambda(a, Gt(a, 0)))
     message = (
-        "a rule cannot contain Lambda yet, got Lambda(a, Gt(a, 0)): Lambda takes a symbol, "
+        "a rule cannot contain Lambda yet: Lambda takes a symbol, "
         "and a rule holds for any expression in place of its symbols"
     )
     for premises, conclusion in (([bound], p), ([p], bound)):

@@ -10,7 +10,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyFrozenSet, PyIterator, PyList, PySet, PyTuple};
 use pyo3::{PyTraverseError, PyVisit};
 
-use crate::application::{apply, printed_argument, takes_only};
+use crate::application::{apply, takes_only};
 use crate::expr::{label, Expr, View};
 use crate::support::describe;
 
@@ -125,12 +125,23 @@ fn can_hold_expressions(value: &Bound<'_, PyAny>) -> bool {
     flags.map_or(true, |flags| flags & Py_TPFLAGS_HAVE_GC != 0)
 }
 
-fn printed(value: &Bound<'_, PyAny>) -> PyResult<String> {
-    match value.cast_exact::<Expr>() {
-        Ok(e) => printed_argument(e),
-        Err(_) if can_hold_expressions(value) => Ok(format!("an object of type {}", value.get_type().name()?)),
-        Err(_) => Ok(describe(value)),
+const CHARACTERS_PRINTED_OF_ONE_THING: usize = 200;
+
+fn shortened(text: &str) -> String {
+    match text.char_indices().nth(CHARACTERS_PRINTED_OF_ONE_THING) {
+        Some((end, _)) => format!("{}...", &text[..end]),
+        None => text.to_string(),
     }
+}
+
+fn printed(value: &Bound<'_, PyAny>) -> PyResult<String> {
+    if let Ok(e) = value.cast_exact::<Expr>() {
+        return Ok(format!("an expression of kind {}", shortened(e.get().kind_data().name())));
+    }
+    if can_hold_expressions(value) {
+        return Ok(format!("an object of type {}", shortened(&value.get_type().name()?.to_string())));
+    }
+    Ok(shortened(&describe(value)))
 }
 
 fn expression<'a, 'py>(e: &'a Bound<'py, PyAny>, expected: &str) -> PyResult<&'a Bound<'py, Expr>> {
@@ -194,21 +205,21 @@ fn symbols_of_a_rule<'py>(parts: Vec<Bound<'py, Expr>>) -> PyResult<Vec<Bound<'p
             View::Symbol { name } => {
                 let kind = e.get().kind_data();
                 if kind.signature().is_some() {
+                    let name = shortened(&name.to_string());
                     return Err(PyValueError::new_err(format!(
                         "a rule cannot contain {name} yet: {name} is a symbol of {}, \
                          and a symbol of a rule cannot stand for a function",
-                        kind.name()
+                        shortened(kind.name())
                     )));
                 }
                 symbols.push(e);
             }
             View::Apply { head, args } => {
                 if takes_a_symbol(head) {
-                    let head = label(head)?;
+                    let head = shortened(&label(head)?);
                     return Err(PyValueError::new_err(format!(
-                        "a rule cannot contain {head} yet, got {}: {head} takes a symbol, \
-                         and a rule holds for any expression in place of its symbols",
-                        printed_argument(&e)?
+                        "a rule cannot contain {head} yet: {head} takes a symbol, \
+                         and a rule holds for any expression in place of its symbols"
                     )));
                 }
                 pending.push(head.clone());
