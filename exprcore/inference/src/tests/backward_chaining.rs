@@ -338,13 +338,27 @@ fn an_endless_rule_does_not_hide_an_answer_that_another_rule_gives() {
 }
 
 #[test]
-fn a_query_whose_search_never_ends_is_not_false_even_where_its_negation_is_a_fact() {
+fn a_query_whose_search_never_ends_is_false_where_its_negation_is_a_fact() {
     let (a, x) = (atom("a"), atom("x"));
-    let endless = [implies(&[p(&call("f", [&a]))], p(&a))];
-    let session = session(&endless, &[not(&p(&x)), q(&x)]);
-    assert_eq!(session.ask(&p(&x)), Unknown);
-    assert_eq!(session.ask(&not(&p(&x))), True);
+    let endless = [implies(&[p(&call("f", [&a]))], p(&a)), implies(&[not(&p(&a))], q(&a))];
+    let session = session(&endless, &[not(&p(&x))]);
+    assert_eq!(session.ask(&p(&x)), False);
     assert_eq!(session.ask(&not(&q(&x))), False);
+    assert_eq!(session.ask(&p(&atom("y"))), Unknown);
+}
+
+#[test]
+fn an_endless_search_for_one_negation_leaves_steps_for_the_other() {
+    let (a, x) = (atom("a"), atom("x"));
+    let not_not = |e| not(&not(e));
+    let endless = [
+        implies(&[not_not(&p(&call("f", [&a])))], not_not(&p(&a))),
+        implies(&[not(&p(&call("f", [&a])))], not(&p(&a))),
+    ];
+    for steps in [4, 5, 100, 100_000] {
+        let session = engine(&endless).with_limits(Limits { steps }).assume(&[p(&x)]);
+        assert_eq!(session.ask(&not(&p(&x))), False);
+    }
 }
 
 fn answers_by_steps(rules: &[Rule<Toy>], facts: &[Toy], query: &Toy) -> Vec<Answer> {
@@ -358,26 +372,55 @@ fn assert_unknown_until_it_is(answer: Answer, answers: &[Answer]) -> usize {
     first
 }
 
-#[test]
-fn a_derivable_query_is_never_false_at_any_number_of_steps() {
-    let [a, x, end, start] = ["a", "x", "end", "start"].map(atom);
-    let long_way = [
+fn a_long_way_to_p() -> [Rule<Toy>; 3] {
+    let [a, end, start] = ["a", "end", "start"].map(atom);
+    [
         implies(&[q(&call("f", [&a]))], p(&a)),
         implies(&[call("Link", [&a, &end])], q(&call("f", [&a]))),
         implies(slice::from_ref(&start), call("Link", [&a, &end])),
-    ];
-    let facts = [start.clone(), not(&p(&x)), call("Not", [&not(&p(&x))])];
-    for query in [p(&x), not(&p(&x))] {
-        assert_unknown_until_it_is(True, &answers_by_steps(&long_way, &facts, &query));
-    }
+    ]
 }
 
 #[test]
-fn the_search_for_a_query_and_the_search_for_its_negation_share_the_steps() {
-    let (a, x) = (atom("a"), atom("x"));
-    let rules = [implies(&[p(&a)], not(&q(&a))), implies(&[call("Never", [&a])], q(&a))];
-    let first = |query, answer| assert_unknown_until_it_is(answer, &answers_by_steps(&rules, &[p(&x)], query));
-    assert!(first(&q(&x), False) > first(&not(&q(&x)), True));
+fn where_a_query_and_its_negation_both_follow_the_answer_can_depend_on_the_steps() {
+    let (x, start) = (atom("x"), atom("start"));
+    let answers = answers_by_steps(&a_long_way_to_p(), &[start.clone(), not(&p(&x))], &p(&x));
+    let first_true = answers.iter().position(|&answer| answer == True).unwrap();
+    assert_eq!(assert_unknown_until_it_is(False, &answers[..first_true]), 1);
+    assert!(answers[first_true..].iter().all(|&answer| answer == True));
+}
+
+#[test]
+fn where_the_facts_and_rules_can_all_hold_more_steps_only_turn_unknown_into_an_answer() {
+    let (x, start) = (atom("x"), atom("start"));
+    let rules = a_long_way_to_p();
+    assert_unknown_until_it_is(True, &answers_by_steps(&rules, slice::from_ref(&start), &p(&x)));
+    assert_unknown_until_it_is(False, &answers_by_steps(&rules, slice::from_ref(&start), &not(&p(&x))));
+    assert_unknown_until_it_is(False, &answers_by_steps(&rules, &[not(&p(&x))], &p(&x)));
+}
+
+#[test]
+fn the_search_for_a_query_takes_at_most_half_of_the_steps_and_only_where_there_is_a_negation() {
+    let (x, start) = (atom("x"), atom("start"));
+    let first = |negation: Option<Toy>| {
+        (0..300).position(|steps| {
+            let engine = BackwardChaining::new(a_long_way_to_p().to_vec(), negation.clone());
+            engine.with_limits(Limits { steps }).assume(slice::from_ref(&start)).ask(&p(&x)) == True
+        })
+    };
+    let alone = first(None).unwrap();
+    assert_eq!(first(Some(atom("Not"))), Some(2 * alone));
+}
+
+#[test]
+fn the_searches_for_the_negation_get_the_steps_that_the_search_for_the_query_leaves() {
+    let (x, start) = (atom("x"), atom("start"));
+    let first = |query: &Toy| {
+        let answers = answers_by_steps(&a_long_way_to_p(), slice::from_ref(&start), query);
+        answers.iter().position(|&answer| answer != Unknown).unwrap()
+    };
+    let (of_the_query, of_the_negation) = (first(&p(&x)), first(&not(&p(&x))));
+    assert!(of_the_query / 2 < of_the_negation && of_the_negation < of_the_query, "{of_the_query} {of_the_negation}");
 }
 
 #[test]

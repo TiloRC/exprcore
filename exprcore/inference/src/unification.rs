@@ -9,6 +9,10 @@ pub(crate) struct Steps {
 }
 
 impl Steps {
+    pub(crate) fn left(&self) -> usize {
+        self.left
+    }
+
     pub(crate) fn new(limit: usize) -> Self {
         Steps { left: limit }
     }

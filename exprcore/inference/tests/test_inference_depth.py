@@ -95,7 +95,7 @@ def answers():
     rules = [[implies([P(f(x))], P(x))], [implies([P(x)], P(f(x))), implies([P(x), Q(x)], Q(y))]]
     return [BackwardChaining(rule, Not, max_steps=1_000_000).assume([P(y), Not(Q(y))]).ask(Q(y)) for rule in rules]
 in_a_small_thread(answers)
-""") == "[False, None]"
+""") == "[False, False]"
 
 
 def test_shared_parts_are_read_once():

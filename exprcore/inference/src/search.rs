@@ -52,21 +52,21 @@ impl<'s, 't, T: Term> Search<'s, 't, T> {
         }
     }
 
-    pub(crate) fn derives(mut self, query: Id) -> Result<bool, OutOfSteps> {
+    pub(crate) fn derives(mut self, query: Id) -> bool {
         let root = self.goal(query);
         while !self.goals[root].is_settled {
             let Some(task) = self.tasks.pop_front() else {
-                return Ok(false);
+                return false;
             };
             let done = match task {
                 Task::Open { goal } => self.open(goal),
                 Task::Resume { derivation, answer } => self.resume(derivation, answer),
             };
-            if !self.goals[root].is_settled {
-                done?;
+            if done.is_err() {
+                break;
             }
         }
-        Ok(true)
+        self.goals[root].is_settled
     }
 
     fn goal(&mut self, term: Id) -> usize {

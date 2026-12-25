@@ -4,7 +4,7 @@ use crate::hashed::{HashSet, Hashed};
 use crate::index::Index;
 use crate::search::Search;
 use crate::terms::{Id, Node, Seen, Terms};
-use crate::unification::{OutOfSteps, Steps};
+use crate::unification::Steps;
 use crate::{Answer, Engine, Session, Term};
 
 #[derive(Clone, Debug)]
@@ -137,22 +137,28 @@ struct BackwardChainingSession<T: Term> {
 
 impl<T: Term> Session<T> for BackwardChainingSession<T> {
     fn ask(&self, query: &T) -> Answer {
-        let Knowledge { terms, rules, facts, limits, .. } = &self.knowledge;
+        let Knowledge { terms, rules, facts, negation, limits } = &self.knowledge;
         let mut terms = Terms::above(terms);
         let mut seen = Seen::default();
-        let mut steps = Steps::new(limits.steps);
+        let mut left = limits.steps;
+        let mut is_derived = |terms: &mut Terms<'_, T>, goal: Id, is_last: bool| {
+            let share = if is_last { left } else { left / 2 };
+            let mut steps = Steps::new(share);
+            let is_derived = Search::new(terms, rules, facts, &mut steps).derives(goal);
+            left -= share - steps.left();
+            is_derived
+        };
         let goal = terms.read(query.clone(), &mut seen);
-        match Search::new(&mut terms, rules, facts, &mut steps).derives(goal) {
-            Ok(true) => return Answer::True,
-            Ok(false) => {}
-            Err(OutOfSteps) => return Answer::Unknown,
+        if is_derived(&mut terms, goal, negation.is_none()) {
+            return Answer::True;
         }
-        for opposite in self.knowledge.opposites(&mut terms, &mut seen, query, goal) {
-            if let Ok(true) = Search::new(&mut terms, rules, facts, &mut steps).derives(opposite) {
-                return Answer::False;
-            }
+        let opposites = self.knowledge.opposites(&mut terms, &mut seen, query, goal);
+        let last = opposites.len().saturating_sub(1);
+        if opposites.into_iter().enumerate().any(|(i, opposite)| is_derived(&mut terms, opposite, i == last)) {
+            Answer::False
+        } else {
+            Answer::Unknown
         }
-        Answer::Unknown
     }
 
     fn assume(&self, more: &[T]) -> Box<dyn Session<T>> {

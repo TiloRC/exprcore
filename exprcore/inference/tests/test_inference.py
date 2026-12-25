@@ -225,20 +225,46 @@ def test_the_step_limit_makes_an_answer_unknown_and_never_false():
         assert answers == [None] * first + [answer] * (len(engines) - first)
 
 
-def test_a_query_that_can_be_derived_is_never_false_at_any_step_limit():
-    steps = [P(i), Precedes(i, k), Precedes(k, i), Q(i)]
-    rules = [implies([premise], conclusion) for premise, conclusion in zip(steps, steps[1:])]
-    facts = [P(m), Not(Q(m))]
-    for contradiction in ([], [implies([P(i)], Not(Q(i)))], [implies([p], Not(q))]):
-        answers = [BackwardChaining(rules + contradiction, Not, max_steps=n).assume(facts).ask(Q(m)) for n in range(200)]
-        assert set(answers) == {None, True}
-        assert answers == sorted(answers, key=bool)
+CHAIN = [P(i), Precedes(i, k), Precedes(k, i), Q(i)]
+FROM_P_TO_Q = [implies([premise], conclusion) for premise, conclusion in zip(CHAIN, CHAIN[1:])]
 
 
-def test_a_query_is_not_false_where_the_search_for_it_was_cut_off():
-    endless = implies([P(following(i))], P(i))
-    session = BackwardChaining([endless], negation=Not).assume([Not(P(k))])
-    assert session.ask(P(k)) is None and session.ask(Not(P(k))) is True
+def answers_by_steps(rules, facts, query):
+    return [BackwardChaining(rules, Not, max_steps=n).assume(facts).ask(query) for n in range(500)]
+
+
+def without_repeats(answers):
+    return [answer for answer, before in zip(answers, [..., *answers]) if answer is not before]
+
+
+def test_where_a_query_and_its_negation_both_follow_the_answer_can_depend_on_the_steps():
+    assert without_repeats(answers_by_steps(FROM_P_TO_Q, [P(m), Not(Q(m))], Q(m))) == [None, False, True]
+    contradiction = [*FROM_P_TO_Q, implies([P(i)], Not(Q(i)))]
+    assert without_repeats(answers_by_steps(contradiction, [P(m)], Q(m))) == [None, False, True]
+
+
+def test_where_the_facts_and_rules_can_all_hold_more_steps_only_turn_none_into_an_answer():
+    assert without_repeats(answers_by_steps(FROM_P_TO_Q, [P(m)], Q(m))) == [None, True]
+    assert without_repeats(answers_by_steps(FROM_P_TO_Q, [P(m)], Not(Q(m)))) == [None, False]
+    assert without_repeats(answers_by_steps(FROM_P_TO_Q, [Not(Q(m))], Q(m))) == [None, False]
+
+
+@pytest.mark.parametrize("premises", [[Gt(a, b), Gt(b, c)], [Gt(b, c), Gt(a, b)]], ids=["forwards", "backwards"])
+@pytest.mark.parametrize("max_steps", [4, 100, 100_000])
+def test_backward_chaining_answers_whatever_a_lookup_answers(premises, max_steps):
+    facts = [Gt(x, 0), Not(Gt(y, 0)), Not(Not(Gt(z, 0)))]
+    lookup = Lookup(Not).assume(facts)
+    session = BackwardChaining([*RULES, implies(premises, Gt(a, c))], Not, max_steps=max_steps).assume(facts)
+    for query, answer in [
+        (Gt(x, 0), True), (Not(Gt(x, 0)), False), (Gt(y, 0), False), (Not(Gt(y, 0)), True), (Not(Not(Gt(y, 0))), False),
+        (Not(Gt(z, 0)), False), (Not(Not(Not(Gt(z, 0)))), False),
+    ]:
+        assert (lookup.ask(query), session.ask(query)) == (answer, answer)
+
+
+def test_an_endless_search_for_one_negation_does_not_hide_the_other():
+    endless = [implies([Not(Not(P(following(i))))], Not(Not(P(i)))), implies([Not(P(following(i)))], Not(P(i)))]
+    assert BackwardChaining(endless, negation=Not).assume([P(k)]).ask(Not(P(k))) is False
 
 
 def test_an_answer_does_not_change_to_none_when_more_is_assumed():
