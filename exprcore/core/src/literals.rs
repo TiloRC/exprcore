@@ -5,6 +5,7 @@ use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
 use pyo3::types::{PyTuple, PyType};
+use pyo3::{PyTraverseError, PyVisit};
 
 use crate::kinds::{expect_kind, kind_object, same_kind, Kind, KindRef};
 use crate::support::{describe, is_same_value, mix};
@@ -228,6 +229,10 @@ impl Literal {
 
 #[pymethods]
 impl Literal {
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.value)
+    }
+
     #[getter]
     fn kind(&self, py: Python<'_>) -> PyResult<Py<Kind>> {
         kind_object(py, self.kind)

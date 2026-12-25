@@ -1,12 +1,14 @@
+import gc
 import pickle
 import subprocess
 import sys
+import weakref
 from fractions import Fraction
 
 import pytest
 from exprcore.assumptions import evaluate_literals, false
 from exprcore.core import (
-    Expr, Kind, Literal, Many, declare_function, declare_kind, declare_literal,
+    Expr, Kind, Literal, Many, declare_constant, declare_function, declare_kind, declare_literal,
     literal_constant, symbol,
 )
 from exprcore.essentials import syntax
@@ -257,3 +259,116 @@ def test_by_default_plain_values_and_literals_are_refused_where_a_number_or_a_bo
         "Add(x, 1) Mul(-1, x) Add(x, Mul(-1, y)) Or(Lt(x, y), true)\n"
         "Add(x, 1) Add(1, x) Pow(x, 2) Pow(x, 2) Lt(x, 1) Rule(Add(x, x), 2) True\n"
     )
+
+
+class Holder:
+    held = None
+
+
+HolderKind = declare_kind("HolderOfLiteralTests")
+declare_literal(Holder, kind=HolderKind)
+hold = declare_function("hold", HolderKind, returns=NumberKind)
+
+
+@pytest.mark.parametrize("expression_with", [
+    lambda leaf: leaf,
+    lambda leaf: hold(leaf) + x,
+    lambda leaf: declare_function("grab", HolderKind, returns=hold.kind)(leaf)(leaf),
+])
+def test_a_value_that_holds_an_expression_with_its_own_leaf_is_collected(expression_with):
+    holder = Holder()
+    holder.held = expression_with(literal_constant(holder, HolderKind))
+    collected = weakref.ref(holder)
+    del holder
+    gc.collect()
+    assert collected() is None
+
+
+LiteralsKind = declare_kind("LiteralsOfLiteralTests")
+declare_literal(Literal, kind=LiteralsKind)
+
+
+@pytest.mark.parametrize("held_with", [
+    lambda literal: literal,
+    lambda literal: literal_constant(LiteralsKind(literal)),
+])
+def test_a_value_that_holds_its_own_literal_is_collected(held_with):
+    holder = Holder()
+    holder.held = held_with(HolderKind(holder))
+    collected = weakref.ref(holder)
+    del holder
+    gc.collect()
+    assert collected() is None
+
+
+class Name(str):
+    held = None
+
+
+@pytest.mark.parametrize("expression_with", [
+    lambda name: symbol(name, NumberKind),
+    lambda name: declare_constant(name, NumberKind),
+    lambda name: declare_function("named", NumberKind, returns=NumberKind, names=(name,)),
+])
+def test_a_name_that_holds_an_expression_it_names_is_collected(expression_with):
+    name = Name("n")
+    name.held = expression_with(name)
+    collected = weakref.ref(name)
+    del name
+    gc.collect()
+    assert collected() is None
+
+
+class FailsToHash:
+    def __init__(self, error):
+        self.error = error
+
+    def __hash__(self):
+        if self.error is not None:
+            raise self.error
+        return 7
+
+
+FailsToHashKind = declare_kind("FailsToHashOfLiteralTests")
+declare_literal(FailsToHash, kind=FailsToHashKind)
+declare_literal(list, kind=FailsToHashKind)
+accept_plain_values(FailsToHashKind)
+take = declare_function("take", FailsToHashKind, returns=NumberKind)
+
+
+@pytest.mark.parametrize("error", [KeyboardInterrupt, RecursionError, MemoryError, ValueError])
+def test_an_error_of_hash_is_raised_where_the_leaf_is_made(error):
+    value = FailsToHash(error("from hash"))
+    for make in (lambda: literal_constant(value, FailsToHashKind), lambda: take(value)):
+        with pytest.raises(error, match="^from hash$"):
+            make()
+    value.error = None
+    assert hash(take(value)) == hash(take(value))
+
+
+def test_an_error_of_the_hash_of_a_name_is_raised_where_the_symbol_is_made():
+    class Name(str):
+        def __hash__(self):
+            raise ValueError("from hash")
+
+    with pytest.raises(ValueError, match="^from hash$"):
+        symbol(Name("n"), NumberKind)
+
+
+@pytest.mark.parametrize("value", [[1], FailsToHash(TypeError("from hash"))])
+def test_an_expression_with_an_unhashable_value_can_be_built_and_compared_but_not_hashed(value):
+    e = take(literal_constant(value, FailsToHashKind))
+    assert e == e and repr(e) == f"take({value!r})"
+    with pytest.raises(TypeError, match="^unhashable literal in expression$"):
+        hash(e)
+
+
+def test_literals_that_hold_one_object_are_equal_even_if_it_is_not_equal_to_itself():
+    Floats = declare_kind("FloatsOfLiteralTests")
+    declare_literal(float, kind=Floats)
+    half = declare_function("half", Floats, returns=Floats)
+    nan, other_nan = float("nan"), float("nan")
+    e = half(literal_constant(nan, Floats))
+    assert Floats(nan) == Floats(nan) and Floats(nan) != Floats(other_nan)
+    assert e == e.head(*(literal_constant(arg.literal) for arg in e.args)) != half(literal_constant(other_nan, Floats))
+    assert {e: "found"}[half(literal_constant(nan, Floats))] == "found"

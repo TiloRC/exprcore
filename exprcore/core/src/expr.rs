@@ -4,16 +4,18 @@ use std::sync::OnceLock;
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::pyclass::CompareOp;
-use pyo3::types::{PyBool, PyString, PyTuple};
+use pyo3::types::{PyBool, PyInt, PyString, PyTuple};
+use pyo3::{PyTraverseError, PyVisit};
 
 use crate::kinds::{expect_kind, kind_object, same_kind, Kind, KindRef};
-use crate::support::{describe, is_same_value, mix};
+use crate::support::{describe, is_same_value, mix, ComparedPairs};
 
 #[pyclass(frozen, module = "exprcore")]
 pub(crate) struct Expr {
     kind: KindRef,
     hash: Option<isize>,
     is_ground: bool,
+    can_hold_expressions: bool,
     form: Form,
 }
 
@@ -44,7 +46,7 @@ thread_local! {
 
 impl Drop for Expr {
     fn drop(&mut self) {
-        if !matches!(self.form, Form::Apply { .. }) {
+        if !self.can_hold_expressions {
             return;
         }
         let form = Python::attach(|py| {
@@ -114,38 +116,47 @@ pub(crate) fn label(e: &Bound<'_, Expr>) -> PyResult<String> {
 
 fn structural_eq<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyResult<bool> {
     let py = a.py();
-    let mut pending = vec![(a.clone(), b.clone())];
-    while let Some((a, b)) = pending.pop() {
-        if a.is(&b) {
-            continue;
-        }
-        let (a, b) = (a.get(), b.get());
-        if !same_kind(a.kind, b.kind) || matches!((a.hash, b.hash), (Some(x), Some(y)) if x != y) {
-            return Ok(false);
-        }
-        let equal = match (&a.form, &b.form) {
-            (Form::Symbol { name: x }, Form::Symbol { name: y }) => {
-                x.bind(py).as_any().eq(y.bind(py))?
+    let mut pairs = ComparedPairs::default();
+    let mut pending = Vec::new();
+    let mut next = Some((a.as_borrowed(), b.as_borrowed()));
+    while let Some((a, b)) = next {
+        if !a.is(&*b) {
+            let (x, y) = (a.get(), b.get());
+            if !same_kind(x.kind, y.kind) || matches!((x.hash, y.hash), (Some(x), Some(y)) if x != y) {
+                return Ok(false);
             }
-            (Form::Literal { value: x }, Form::Literal { value: y }) => {
-                is_same_value(x.bind(py), y.bind(py))?
-            }
-            (Form::Apply { head: h1, args: a1 }, Form::Apply { head: h2, args: a2 }) => {
-                let (a1, a2) = (a1.bind(py), a2.bind(py));
-                if a1.len() != a2.len() {
-                    return Ok(false);
+            let may_be_equal = match (&x.form, &y.form) {
+                (Form::Symbol { name: x }, Form::Symbol { name: y }) => x.bind(py).as_any().eq(y.bind(py))?,
+                (Form::Literal { value: x }, Form::Literal { value: y }) => {
+                    let (x, y) = (x.bind(py), y.bind(py));
+                    match (x.cast_exact::<Expr>(), y.cast_exact::<Expr>()) {
+                        (Ok(x), Ok(y)) => {
+                            pending.push((x.as_borrowed(), y.as_borrowed()));
+                            true
+                        }
+                        _ => is_same_value(x, y)?,
+                    }
                 }
-                for (x, y) in a1.iter().zip(a2.iter()).rev() {
-                    pending.push((x.cast_into()?, y.cast_into()?));
+                (Form::Apply { head: h1, args: a1 }, Form::Apply { head: h2, args: a2 }) => {
+                    let (a1, a2) = (a1.bind(py), a2.bind(py));
+                    let same_length = a1.len() == a2.len();
+                    if same_length && !pairs.is_repeated(&a, &b) {
+                        for (x, y) in a1.iter_borrowed().zip(a2.iter_borrowed()).rev() {
+                            if !x.is(&*y) {
+                                pending.push((x.cast()?, y.cast()?));
+                            }
+                        }
+                        pending.push((h1.bind(py).as_borrowed(), h2.bind(py).as_borrowed()));
+                    }
+                    same_length
                 }
-                pending.push((h1.bind(py).clone(), h2.bind(py).clone()));
-                true
+                _ => false,
+            };
+            if !may_be_equal {
+                return Ok(false);
             }
-            _ => false,
-        };
-        if !equal {
-            return Ok(false);
         }
+        next = pending.pop();
     }
     Ok(true)
 }
@@ -154,10 +165,18 @@ fn leaf_hash(tag: usize, kind: KindRef, part: usize) -> isize {
     [tag, kind.id(), part].into_iter().fold(0, mix) as isize
 }
 
+fn hash_unless_unhashable(value: &Bound<'_, PyAny>) -> PyResult<Option<isize>> {
+    match value.hash() {
+        Ok(hash) => Ok(Some(hash)),
+        Err(error) if error.is_instance_of::<PyTypeError>(value.py()) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 fn new_symbol<'py>(kind: KindRef, name: &Bound<'py, PyString>) -> PyResult<Bound<'py, Expr>> {
-    let hash = name.hash().ok().map(|part| leaf_hash(0, kind, part as usize));
+    let hash = hash_unless_unhashable(name)?.map(|part| leaf_hash(0, kind, part as usize));
     let form = Form::Symbol { name: name.clone().unbind() };
-    Bound::new(name.py(), Expr { kind, hash, is_ground: false, form })
+    Bound::new(name.py(), Expr { kind, hash, is_ground: false, can_hold_expressions: false, form })
 }
 
 pub(crate) fn new_declared(
@@ -170,13 +189,14 @@ pub(crate) fn new_declared(
 ) -> PyResult<Bound<'_, Expr>> {
     let hash = Some(leaf_hash(1, kind, declared_before));
     let form = Form::Declared { name, declared_before, names, symbols };
-    Bound::new(py, Expr { kind, hash, is_ground: true, form })
+    Bound::new(py, Expr { kind, hash, is_ground: true, can_hold_expressions: false, form })
 }
 
 pub(crate) fn new_literal_constant<'py>(kind: KindRef, value: &Bound<'py, PyAny>) -> PyResult<Bound<'py, Expr>> {
-    let hash = value.hash().ok().map(|part| leaf_hash(3, kind, part as usize));
+    let hash = hash_unless_unhashable(value)?.map(|part| leaf_hash(3, kind, part as usize));
+    let can_hold_expressions = !value.is_exact_instance_of::<PyInt>();
     let form = Form::Literal { value: value.clone().unbind() };
-    Bound::new(value.py(), Expr { kind, hash, is_ground: true, form })
+    Bound::new(value.py(), Expr { kind, hash, is_ground: true, can_hold_expressions, form })
 }
 
 pub(crate) struct ApplicationDigest {
@@ -213,6 +233,7 @@ pub(crate) fn new_application<'py>(
             kind,
             hash: digest.hash.map(|hash| hash as isize),
             is_ground: digest.is_ground,
+            can_hold_expressions: true,
             form: Form::Apply { head: head.clone().unbind(), args: args.unbind() },
         },
     )
@@ -220,6 +241,21 @@ pub(crate) fn new_application<'py>(
 
 #[pymethods]
 impl Expr {
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        match &self.form {
+            Form::Literal { value } => visit.call(value),
+            Form::Apply { head, args } => {
+                visit.call(head)?;
+                visit.call(args)
+            }
+            Form::Symbol { name } => visit.call(name),
+            Form::Declared { name, names, .. } => {
+                visit.call(name)?;
+                visit.call(names)
+            }
+        }
+    }
+
     #[getter]
     fn kind(&self, py: Python<'_>) -> PyResult<Py<Kind>> {
         kind_object(py, self.kind)

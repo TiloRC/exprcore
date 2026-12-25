@@ -1,13 +1,13 @@
 use std::cmp;
 
-use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::exceptions::{PyException, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyString;
 
 use crate::expr::{Expr, View};
 use crate::kinds::{same_kind, KindRef};
 use crate::literals::sort_key_for;
-use crate::support::{describe, is_same_value};
+use crate::support::{describe, is_same_value, ComparedPairs};
 
 fn different_kinds_are_not_ordered(a: &Bound<'_, Expr>, b: &Bound<'_, Expr>) -> PyErr {
     PyTypeError::new_err(format!(
@@ -51,11 +51,13 @@ fn compare_literals(
         error.set_cause(py, cause);
         error
     };
-    match (x_key.lt(&y_key), y_key.lt(&x_key)) {
-        (Ok(true), Ok(false)) => Ok(cmp::Ordering::Less),
-        (Ok(false), Ok(true)) => Ok(cmp::Ordering::Greater),
-        (Ok(_), Ok(_)) => Err(not_ordered(None)),
-        (Err(error), _) | (_, Err(error)) => Err(not_ordered(Some(error))),
+    let less = |x: &Bound<'_, PyAny>, y: &Bound<'_, PyAny>| {
+        x.lt(y).map_err(|error| if error.is_instance_of::<PyException>(py) { not_ordered(Some(error)) } else { error })
+    };
+    match (less(&x_key, &y_key)?, less(&y_key, &x_key)?) {
+        (true, false) => Ok(cmp::Ordering::Less),
+        (false, true) => Ok(cmp::Ordering::Greater),
+        _ => Err(not_ordered(None)),
     }
 }
 
@@ -68,52 +70,55 @@ fn form_rank(view: &View<'_, '_>) -> u8 {
     }
 }
 
-fn compare_without_checking_depth<'py>(
-    a: &Bound<'py, Expr>,
-    b: &Bound<'py, Expr>,
-) -> PyResult<cmp::Ordering> {
-    let py = a.py();
-    if a.is(b) {
-        return Ok(cmp::Ordering::Equal);
-    }
-    if a.get().is_ground() != b.get().is_ground() {
-        return Ok(b.get().is_ground().cmp(&a.get().is_ground()));
-    }
-    Ok(match (a.get().view(py), b.get().view(py)) {
-        (View::Literal { value: x }, View::Literal { value: y }) => {
-            compare_literals(a.get().kind_data(), x, y)?
-        }
-        (
-            View::Declared { name: x, declared_before: m, .. },
-            View::Declared { name: y, declared_before: n, .. },
-        ) => compare_names(x, y)?.then(m.cmp(&n)),
-        (View::Symbol { name: x }, View::Symbol { name: y }) => {
-            let by_name = compare_names(x, y)?;
-            if by_name.is_eq() && !same_kind(a.get().kind_data(), b.get().kind_data()) {
-                return Err(different_kinds_are_not_ordered(a, b));
-            }
-            by_name
-        }
-        (View::Apply { head: h1, args: a1 }, View::Apply { head: h2, args: a2 }) => {
-            let mut ordering = compare_expressions(h1, h2)?;
-            for (x, y) in a1.iter().zip(a2.iter()) {
-                if ordering.is_eq() {
-                    ordering = compare_expressions(&x.cast_into()?, &y.cast_into()?)?;
-                }
-            }
-            ordering.then(a1.len().cmp(&a2.len()))
-        }
-        (x, y) => form_rank(&x).cmp(&form_rank(&y)),
-    })
+enum Step<'a, 'py> {
+    Compare(Borrowed<'a, 'py, Expr>, Borrowed<'a, 'py, Expr>),
+    IfEqualSoFar(cmp::Ordering),
 }
 
 fn compare_expressions<'py>(a: &Bound<'py, Expr>, b: &Bound<'py, Expr>) -> PyResult<cmp::Ordering> {
-    if unsafe { pyo3::ffi::Py_EnterRecursiveCall(c" while comparing expressions".as_ptr()) } != 0 {
-        return Err(PyErr::fetch(a.py()));
+    let py = a.py();
+    let mut pairs = ComparedPairs::default();
+    let mut pending = vec![Step::Compare(a.as_borrowed(), b.as_borrowed())];
+    while let Some(step) = pending.pop() {
+        let ordering = match step {
+            Step::IfEqualSoFar(ordering) => ordering,
+            Step::Compare(a, b) if a.is(&*b) => cmp::Ordering::Equal,
+            Step::Compare(a, b) if a.get().is_ground() != b.get().is_ground() => {
+                b.get().is_ground().cmp(&a.get().is_ground())
+            }
+            Step::Compare(a, b) => match (a.get().view(py), b.get().view(py)) {
+                (View::Literal { value: x }, View::Literal { value: y }) => {
+                    compare_literals(a.get().kind_data(), x, y)?
+                }
+                (
+                    View::Declared { name: x, declared_before: m, .. },
+                    View::Declared { name: y, declared_before: n, .. },
+                ) => compare_names(x, y)?.then(m.cmp(&n)),
+                (View::Symbol { name: x }, View::Symbol { name: y }) => {
+                    let by_name = compare_names(x, y)?;
+                    if by_name.is_eq() && !same_kind(a.get().kind_data(), b.get().kind_data()) {
+                        return Err(different_kinds_are_not_ordered(&a, &b));
+                    }
+                    by_name
+                }
+                (View::Apply { head: h1, args: a1 }, View::Apply { head: h2, args: a2 }) => {
+                    if !pairs.is_repeated(&a, &b) {
+                        pending.push(Step::IfEqualSoFar(a1.len().cmp(&a2.len())));
+                        for (x, y) in a1.iter_borrowed().zip(a2.iter_borrowed()).rev() {
+                            pending.push(Step::Compare(x.cast()?, y.cast()?));
+                        }
+                        pending.push(Step::Compare(h1.as_borrowed(), h2.as_borrowed()));
+                    }
+                    cmp::Ordering::Equal
+                }
+                (x, y) => form_rank(&x).cmp(&form_rank(&y)),
+            },
+        };
+        if ordering.is_ne() {
+            return Ok(ordering);
+        }
     }
-    let ordering = compare_without_checking_depth(a, b);
-    unsafe { pyo3::ffi::Py_LeaveRecursiveCall() };
-    ordering
+    Ok(cmp::Ordering::Equal)
 }
 
 #[pyfunction(name = "_compare_expressions")]
