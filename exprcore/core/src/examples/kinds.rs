@@ -1,3 +1,14 @@
+//! How another module of the crate uses `kinds.rs`.
+//!
+//! A kind is made in Python and lives until the process ends. Rust holds it as a
+//! `KindRef`, a plain reference, and compares two of them with `same_kind`. A function
+//! kind also has a `Signature`: the kinds of its inputs and the kind of its output.
+//!
+//! Every example starts from Python source, because no Rust function declares a kind.
+//! `python.kind("...")` evaluates the source and reads the result with `expect_kind`,
+//! which is how a kind reaches `declared.rs`, `literals.rs` and `expr.rs`.
+//! `Point` and `Colour` are declared before each example.
+
 use std::ffi::CString;
 
 use pyo3::prelude::*;
@@ -44,6 +55,7 @@ fn a_kind_written_in_python_is_one_reference_in_rust() {
     })
 }
 
+/// `kind_object` is for handing a kind back to Python, as `e.kind` does.
 #[test]
 fn a_reference_goes_back_to_python_as_the_object_it_came_from() {
     in_python(|python| {
@@ -52,6 +64,7 @@ fn a_reference_goes_back_to_python_as_the_object_it_came_from() {
     })
 }
 
+/// The refusal is a Python `TypeError`, ready to return to whoever passed the value.
 #[test]
 fn a_value_that_is_not_a_kind_is_refused() {
     in_python(|python| {
@@ -60,6 +73,7 @@ fn a_value_that_is_not_a_kind_is_refused() {
     })
 }
 
+/// So a table of kinds is keyed by `id`, never by name. `operators.rs` and `literals.rs` do this.
 #[test]
 fn two_kinds_declared_with_one_name_are_different_and_have_different_ids() {
     in_python(|python| {
@@ -70,6 +84,8 @@ fn two_kinds_declared_with_one_name_are_different_and_have_different_ids() {
     })
 }
 
+/// Function kinds are kept in one table. Two modules that build the same one can
+/// compare their results with `same_kind`.
 #[test]
 fn a_function_kind_is_the_same_kind_whether_rust_or_python_builds_it() {
     in_python(|python| {
@@ -89,6 +105,8 @@ fn only_a_function_kind_has_a_signature() {
     })
 }
 
+/// `application.rs` checks each argument of a call this way, and `operators.rs` reads
+/// the kinds of an operator's operands.
 #[test]
 fn a_signature_says_which_kind_each_argument_must_have() {
     in_python(|python| {
@@ -99,6 +117,9 @@ fn a_signature_says_which_kind_each_argument_must_have() {
     })
 }
 
+/// A last input written `Many(K)` is called a run. `fixed` counts the inputs before it.
+/// From the run on, `input_at` gives `K` for every position, while `inputs` still holds
+/// `Many(K)` itself.
 #[test]
 fn a_last_input_of_many_is_a_run_and_takes_any_number_of_arguments() {
     in_python(|python| {
@@ -121,6 +142,7 @@ fn a_kind_made_by_many_names_its_element_and_no_other_kind_does() {
     })
 }
 
+/// `kinds.rs` has no function for this. `application.rs` and `operators.rs` each write it out.
 fn takes(signature: &Signature, given: usize) -> bool {
     given >= signature.fixed() && (signature.has_run() || given == signature.fixed())
 }
@@ -135,6 +157,7 @@ fn a_caller_counts_the_arguments_before_it_asks_for_their_kinds() {
     })
 }
 
+/// `input_at` does not check the position. Count the arguments first, as above.
 #[test]
 #[should_panic]
 fn asking_for_an_input_past_the_last_one_panics_when_there_is_no_run() {
