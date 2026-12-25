@@ -413,6 +413,20 @@ fn the_search_for_a_query_takes_at_most_half_of_the_steps_and_only_where_there_i
 }
 
 #[test]
+fn a_query_that_the_negation_does_not_apply_to_gets_all_of_the_steps() {
+    let (a, start, goal) = (atom("a"), atom("start:Item"), atom("goal:Item"));
+    let rules = [implies(slice::from_ref(&start), goal.clone()), implies(slice::from_ref(&a), atom("other"))];
+    for steps in 0..50 {
+        let [with, without] = [Some(atom("Not")), None].map(|negation| {
+            let engine = BackwardChaining::new(rules.to_vec(), negation).with_limits(Limits { steps });
+            engine.assume(slice::from_ref(&start)).ask(&goal)
+        });
+        assert_eq!(with, without);
+        assert!(steps < 20 || with == True);
+    }
+}
+
+#[test]
 fn the_searches_for_the_negation_get_the_steps_that_the_search_for_the_query_leaves() {
     let (x, start) = (atom("x"), atom("start"));
     let first = |query: &Toy| {

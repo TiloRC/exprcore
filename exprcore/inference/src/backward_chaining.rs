@@ -136,7 +136,7 @@ impl<T: Term> Session<T> for BackwardChainingSession<T> {
         let goals: Vec<_> = once((id, Answer::True)).chain(opposites.map(|opposite| (opposite, Answer::False))).collect();
         let mut left = limits.steps;
         for (i, &(goal, answer)) in goals.iter().enumerate() {
-            let is_last = i + 1 == goals.len() && (i > 0 || negation.is_none());
+            let is_last = i + 1 == goals.len();
             let share = if is_last { left } else { left / 2 };
             let mut steps = Steps::new(share);
             if Search::new(&mut terms, rules, facts, &mut steps).derives(goal) {

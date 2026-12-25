@@ -249,6 +249,16 @@ def test_where_the_facts_and_rules_can_all_hold_more_steps_only_turn_none_into_a
     assert without_repeats(answers_by_steps(FROM_P_TO_Q, [Not(Q(m))], Q(m))) == [None, False]
 
 
+def test_a_query_that_the_negation_does_not_apply_to_gets_all_of_the_steps():
+    first, last = declare_constant("first", Item), declare_constant("last", Item)
+    with_negation, without = (
+        [BackwardChaining([implies([first], last)], negation, max_steps=n).assume([first]).ask(last) for n in range(60)]
+        for negation in (Not, None)
+    )
+    assert with_negation == without
+    assert without_repeats(without) == [None, True]
+
+
 @pytest.mark.parametrize("premises", [[Gt(a, b), Gt(b, c)], [Gt(b, c), Gt(a, b)]], ids=["forwards", "backwards"])
 @pytest.mark.parametrize("max_steps", [4, 100, 100_000])
 def test_backward_chaining_answers_whatever_a_lookup_answers(premises, max_steps):
