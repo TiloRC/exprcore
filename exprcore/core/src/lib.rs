@@ -1,6 +1,7 @@
 mod application;
 mod declared;
 mod expr;
+mod inference;
 mod kinds;
 mod literal_constants;
 mod literals;
@@ -26,5 +27,6 @@ fn compiled_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     order::add_to_module(m)?;
     plain_values::add_to_module(m)?;
     operators::add_to_module(m)?;
-    macros::add_to_module(m)
+    macros::add_to_module(m)?;
+    inference::add_to_module(m)
 }

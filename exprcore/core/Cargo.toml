@@ -9,6 +9,7 @@ name = "exprcore"
 crate-type = ["cdylib"]
 
 [dependencies]
+exprcore-inference = { path = "../inference" }
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py311", "multiple-pymethods"] }
 
 [profile.release]
