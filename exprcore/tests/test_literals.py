@@ -284,6 +284,23 @@ def test_a_value_that_holds_an_expression_with_its_own_leaf_is_collected(express
     assert collected() is None
 
 
+LiteralsKind = declare_kind("LiteralsOfLiteralTests")
+declare_literal(Literal, kind=LiteralsKind)
+
+
+@pytest.mark.parametrize("held_with", [
+    lambda literal: literal,
+    lambda literal: literal_constant(LiteralsKind(literal)),
+])
+def test_a_value_that_holds_its_own_literal_is_collected(held_with):
+    holder = Holder()
+    holder.held = held_with(HolderKind(holder))
+    collected = weakref.ref(holder)
+    del holder
+    gc.collect()
+    assert collected() is None
+
+
 class Name(str):
     held = None
 
